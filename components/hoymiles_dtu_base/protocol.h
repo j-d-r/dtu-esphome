@@ -9,6 +9,8 @@ namespace esphome::hoymiles_dtu {
 static constexpr uint8_t HM_MAX_CHANNELS = 4;
 static constexpr uint8_t HM_MAX_FRAME_COUNT = 8;
 static constexpr uint8_t HM_MAX_PAYLOAD_SIZE = 96;
+/// Largest single RF packet handed to ingest_packet_ (NRF24 and CMT2300A both cap at 32 bytes).
+static constexpr uint8_t HM_MAX_PACKET_SIZE = 32;
 static constexpr uint8_t HM_RF_CHANNELS[5] = {3, 23, 40, 61, 75};
 
 static constexpr uint8_t HM_TX_REQ_INFO = 0x15;
