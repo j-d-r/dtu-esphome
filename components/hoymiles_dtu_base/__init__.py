@@ -24,7 +24,7 @@ _LOGGER = logging.getLogger(__name__)
 # block of its own - the radio components (hoymiles_dtu_rf24 for HM, hoymiles_dtu_cmt
 # for HMS) auto-load it and build their hub on top of HoymilesDtuBase. The `sensor`
 # and `text_sensor` platforms live here, so they work with either radio.
-CODEOWNERS = ["@swifty99"]
+CODEOWNERS = ["@swifty99", "@j-d-r"]
 AUTO_LOAD = ["sensor", "text_sensor"]
 
 hoymiles_dtu_ns = cg.esphome_ns.namespace("hoymiles_dtu")
