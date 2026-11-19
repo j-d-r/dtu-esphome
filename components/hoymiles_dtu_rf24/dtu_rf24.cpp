@@ -323,9 +323,12 @@ void HoymilesDtuRf24::transmit_request_(uint32_t now) {
   if (tx_attempt_ == 0) {
     uint8_t inverter_address[5];
     hm_radio_id_to_address(active_inverter_->get_radio_id(), inverter_address);
+    char addr_buf[format_hex_pretty_size(sizeof(inverter_address))];
+    char hex_buf[format_hex_pretty_size(sizeof(request_))];
     ESP_LOGD(TAG, "TX request inverter=%012llX ch=%u addr=%s len=%u data=%s", active_inverter_->get_serial(),
-             HM_RF_CHANNELS[tx_channel_index_], format_hex_pretty(inverter_address, sizeof(inverter_address)).c_str(),
-             request_len_, format_hex_pretty(request_, request_len_).c_str());
+             HM_RF_CHANNELS[tx_channel_index_],
+             format_hex_pretty_to(addr_buf, inverter_address, sizeof(inverter_address), '.'), request_len_,
+             format_hex_pretty_to(hex_buf, request_, request_len_, '.'));
   }
 #endif
 
@@ -485,8 +488,11 @@ void HoymilesDtuRf24::read_available_packets_() {
     if (!rx_payload_(packet, &len)) {
       break;
     }
+#ifdef ESPHOME_LOG_HAS_DEBUG
+    char hex_buf[format_hex_pretty_size(sizeof(packet))];
     ESP_LOGD(TAG, "RX payload ch=%u len=%u data=%s", read_register_(NRF_REG_RF_CH), len,
-             format_hex_pretty(packet, len).c_str());
+             format_hex_pretty_to(hex_buf, packet, len, '.'));
+#endif
     ingest_packet_(packet, len);
   }
   clear_status_(NRF_STATUS_RX_DR);
@@ -623,8 +629,11 @@ void HoymilesDtuRf24::transmit_scan_probe_(uint32_t now) {
     finish_scan_(now);
     return;
   }
+#ifdef ESPHOME_LOG_HAS_DEBUG
+  char hex_buf[format_hex_pretty_size(sizeof(request_))];
   ESP_LOGD(TAG, "Scan probe: %s ch=%u data=%s", scan_probe_collect_info_ ? "collect-info" : "search-id",
-           HM_RF_CHANNELS[scan_probe_channel_index_], format_hex_pretty(request_, request_len_).c_str());
+           HM_RF_CHANNELS[scan_probe_channel_index_], format_hex_pretty_to(hex_buf, request_, request_len_, '.'));
+#endif
   if (tx_payload_(request_, request_len_)) {
     request_state_ = RequestState::WAIT_TX_IRQ;
   } else {
@@ -672,8 +681,11 @@ void HoymilesDtuRf24::poll_scan_rx_(uint32_t now) {
     }
     // Log every raw reply during a scan (even ones that do not parse) so a bench test can tell "the
     // inverter answered but we misparsed" from "nothing came back at all".
+#ifdef ESPHOME_LOG_HAS_DEBUG
+    char hex_buf[format_hex_pretty_size(sizeof(packet))];
     ESP_LOGD(TAG, "Scan RX ch=%u len=%u data=%s", HM_RF_CHANNELS[scan_rx_channel_index_], len,
-             format_hex_pretty(packet, len).c_str());
+             format_hex_pretty_to(hex_buf, packet, len, '.'));
+#endif
     handle_scan_packet_(packet, len, now);
   }
   clear_status_(NRF_STATUS_RX_DR);

@@ -173,7 +173,8 @@ bool HoymilesDtuBase::build_power_limit_request_(HoymilesDtuInverter *inverter) 
 void HoymilesDtuBase::ingest_packet_(const uint8_t *packet, uint8_t len) {
   rx_packet_count_++;
   if (last_rx_payload_text_sensor_ != nullptr) {
-    last_rx_payload_text_sensor_->publish_state(format_hex_pretty(packet, len));
+    char hex_buf[format_hex_pretty_size(HM_MAX_PACKET_SIZE)];
+    last_rx_payload_text_sensor_->publish_state(format_hex_pretty_to(hex_buf, packet, len, '.'));
   }
   if (active_inverter_ == nullptr) {
     invalid_frame_count_++;
@@ -195,7 +196,8 @@ void HoymilesDtuBase::ingest_packet_(const uint8_t *packet, uint8_t len) {
   HmFrame frame;
   if (!hm_parse_frame(packet, len, active_inverter_->get_radio_id(), &frame)) {
     invalid_frame_count_++;
-    ESP_LOGW(TAG, "Ignored invalid HM frame len=%u data=%s", len, format_hex_pretty(packet, len).c_str());
+    char hex_buf[format_hex_pretty_size(HM_MAX_PACKET_SIZE)];
+    ESP_LOGW(TAG, "Ignored invalid HM frame len=%u data=%s", len, format_hex_pretty_to(hex_buf, packet, len, '.'));
     return;
   }
   for (uint8_t i = 0; i < frame_count_; i++) {
