@@ -155,15 +155,4 @@ class HoymilesDtuRf24 : public HoymilesDtuBase,
   HighFrequencyLoopRequester high_freq_;
 };
 
-template <typename... Ts>
-class ScanInvertersAction : public Action<Ts...>, public Parented<HoymilesDtuRf24> {
- public:
-  TEMPLATABLE_VALUE(uint32_t, duration)
-  TEMPLATABLE_VALUE(uint8_t, commands)
-
-  void play(const Ts &...x) override {
-    this->parent_->scan_inverters(this->duration_.value(x...), this->commands_.value(x...));
-  }
-};
-
 }  // namespace esphome::hoymiles_dtu

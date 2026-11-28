@@ -3,7 +3,6 @@
 #include "protocol.h"
 #include "esphome/components/sensor/sensor.h"
 #include "esphome/components/text_sensor/text_sensor.h"
-#include "esphome/core/automation.h"
 #include "esphome/core/component.h"
 #include "esphome/core/helpers.h"
 
@@ -24,18 +23,18 @@ class HoymilesDtuInverter {
  public:
   void set_serial(uint64_t serial);
   void set_model(HmModel model) { model_ = model; }
-  void set_ac_power_sensor(sensor::Sensor *sensor) { ac_power_sensor_ = sensor; }
-  void set_ac_voltage_sensor(sensor::Sensor *sensor) { ac_voltage_sensor_ = sensor; }
-  void set_ac_current_sensor(sensor::Sensor *sensor) { ac_current_sensor_ = sensor; }
-  void set_ac_frequency_sensor(sensor::Sensor *sensor) { ac_frequency_sensor_ = sensor; }
-  void set_reactive_power_sensor(sensor::Sensor *sensor) { reactive_power_sensor_ = sensor; }
-  void set_power_factor_sensor(sensor::Sensor *sensor) { power_factor_sensor_ = sensor; }
-  void set_temperature_sensor(sensor::Sensor *sensor) { temperature_sensor_ = sensor; }
-  void set_yield_today_sensor(sensor::Sensor *sensor) { yield_today_sensor_ = sensor; }
-  void set_yield_total_sensor(sensor::Sensor *sensor) { yield_total_sensor_ = sensor; }
-  void set_status_text_sensor(text_sensor::TextSensor *sensor) { status_text_sensor_ = sensor; }
-  void set_last_seen_text_sensor(text_sensor::TextSensor *sensor) { last_seen_text_sensor_ = sensor; }
-  void set_signal_strength_sensor(sensor::Sensor *sensor) { signal_strength_sensor_ = sensor; }
+  SUB_SENSOR(ac_power)
+  SUB_SENSOR(ac_voltage)
+  SUB_SENSOR(ac_current)
+  SUB_SENSOR(ac_frequency)
+  SUB_SENSOR(reactive_power)
+  SUB_SENSOR(power_factor)
+  SUB_SENSOR(temperature)
+  SUB_SENSOR(yield_today)
+  SUB_SENSOR(yield_total)
+  SUB_SENSOR(signal_strength)
+  SUB_TEXT_SENSOR(status)
+  SUB_TEXT_SENSOR(last_seen)
   void set_channel_dc_voltage_sensor(uint8_t channel, sensor::Sensor *sensor);
   void set_channel_dc_current_sensor(uint8_t channel, sensor::Sensor *sensor);
   void set_channel_dc_power_sensor(uint8_t channel, sensor::Sensor *sensor);
@@ -71,18 +70,6 @@ class HoymilesDtuInverter {
   uint32_t last_seen_ms_{0};
   const char *last_error_{"never polled"};
   HmTelemetry telemetry_{};
-  sensor::Sensor *ac_power_sensor_{nullptr};
-  sensor::Sensor *ac_voltage_sensor_{nullptr};
-  sensor::Sensor *ac_current_sensor_{nullptr};
-  sensor::Sensor *ac_frequency_sensor_{nullptr};
-  sensor::Sensor *reactive_power_sensor_{nullptr};
-  sensor::Sensor *power_factor_sensor_{nullptr};
-  sensor::Sensor *temperature_sensor_{nullptr};
-  sensor::Sensor *yield_today_sensor_{nullptr};
-  sensor::Sensor *yield_total_sensor_{nullptr};
-  sensor::Sensor *signal_strength_sensor_{nullptr};
-  text_sensor::TextSensor *status_text_sensor_{nullptr};
-  text_sensor::TextSensor *last_seen_text_sensor_{nullptr};
   std::array<HmChannelSensors, HM_MAX_CHANNELS> channels_{};
 };
 
@@ -98,12 +85,12 @@ class HoymilesDtuBase : public PollingComponent {
     dtu_serial_configured_ = true;
   }
   void add_inverter(HoymilesDtuInverter *inverter) { inverters_.push_back(inverter); }
-  void set_last_rx_payload_text_sensor(text_sensor::TextSensor *sensor) { last_rx_payload_text_sensor_ = sensor; }
-  void set_last_radio_error_text_sensor(text_sensor::TextSensor *sensor) { last_radio_error_text_sensor_ = sensor; }
-  void set_scan_detected_text_sensor(text_sensor::TextSensor *sensor) { scan_detected_text_sensor_ = sensor; }
-  void set_scan_severity_sensor(sensor::Sensor *sensor) { scan_severity_sensor_ = sensor; }
-  void set_scan_result_text_sensor(text_sensor::TextSensor *sensor) { scan_result_text_sensor_ = sensor; }
-  void set_scan_found_count_sensor(sensor::Sensor *sensor) { scan_found_count_sensor_ = sensor; }
+  SUB_TEXT_SENSOR(last_rx_payload)
+  SUB_TEXT_SENSOR(last_radio_error)
+  SUB_TEXT_SENSOR(scan_detected)
+  SUB_SENSOR(scan_severity)
+  SUB_TEXT_SENSOR(scan_result)
+  SUB_SENSOR(scan_found_count)
 
   // Queue an active-power-limit DevControl exchange for the first configured inverter. The radio's
   // state machine picks it up on the next idle loop, so this never blocks or transmits inline.
@@ -177,23 +164,6 @@ class HoymilesDtuBase : public PollingComponent {
   bool dev_ctrl_got_response_{false};
   bool dev_ctrl_confirmed_{false};
   std::array<HmFrame, HM_MAX_FRAME_COUNT> frames_{};
-  text_sensor::TextSensor *last_rx_payload_text_sensor_{nullptr};
-  text_sensor::TextSensor *last_radio_error_text_sensor_{nullptr};
-  text_sensor::TextSensor *scan_detected_text_sensor_{nullptr};
-  sensor::Sensor *scan_severity_sensor_{nullptr};
-  text_sensor::TextSensor *scan_result_text_sensor_{nullptr};
-  sensor::Sensor *scan_found_count_sensor_{nullptr};
-};
-
-template <typename... Ts>
-class RadioSetPowerLimitAction : public Action<Ts...>, public Parented<HoymilesDtuBase> {
- public:
-  TEMPLATABLE_VALUE(uint16_t, percent)
-  TEMPLATABLE_VALUE(bool, persistent)
-
-  void play(const Ts &...x) override {
-    this->parent_->radio_set_power_limit(this->percent_.value(x...), this->persistent_.value(x...));
-  }
 };
 
 }  // namespace esphome::hoymiles_dtu

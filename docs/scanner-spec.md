@@ -133,10 +133,11 @@ alongside `TELEMETRY` and `DEV_CONTROL`.
 ## Config surface (deferred to HIL)
 
 Gated behind an **action** (plus a `scan_on_boot` one-shot), not a recurring
-timer, because it transmits and must be an explicit, bounded event. Mirrors the
-existing `radio_set_power_limit` action wiring (`Action` + `Parented`,
-`RadioSetPowerLimitAction`); the `scan_on_boot` option schedules the same
-`scan_inverters` call once via `set_timeout`.
+timer, because it transmits and must be an explicit, bounded event. Like
+`radio_set_power_limit`, it is an `automation.register_apply_action` that
+forwards its values to the hub method (no C++ action class); the
+`scan_on_boot` option schedules the same `scan_inverters` call once via
+`set_timeout`.
 
 ```yaml
 # Action / button — a one-shot way to start a scan. Never on a recurring timer.

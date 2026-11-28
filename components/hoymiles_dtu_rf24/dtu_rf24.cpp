@@ -67,9 +67,7 @@ static constexpr uint32_t SCAN_RX_CHANNEL_DWELL_MS = 6;
 static constexpr uint32_t SCAN_DEFAULT_DURATION_MS = 20000;
 
 void HoymilesDtuRf24::setup() {
-  if (ce_pin_ == nullptr) {
-    ESP_LOGE(TAG, "CE pin is not configured");
-    mark_failed();
+  if (!this->setup_check(ce_pin_ != nullptr, LOG_STR("CE pin is not configured"))) {
     return;
   }
   ce_pin_->setup();
@@ -91,9 +89,9 @@ void HoymilesDtuRf24::setup() {
   }
   radio_ok_ = setup_radio_();
   if (!radio_ok_) {
-    ESP_LOGE(TAG, "nRF24 radio probe failed: STATUS=0x%02X CONFIG=0x%02X SETUP_AW=0x%02X", detected_status_,
+    ESP_LOGE(TAG, "nRF24 probe registers: STATUS=0x%02X CONFIG=0x%02X SETUP_AW=0x%02X", detected_status_,
              detected_config_, detected_setup_aw_);
-    mark_failed();
+    this->mark_failed(LOG_STR("nRF24 radio probe failed"));
     return;
   }
   ESP_LOGCONFIG(TAG, "nRF24 radio ready, DTU serial 0x%08X", static_cast<unsigned>(dtu_serial_));
@@ -740,12 +738,8 @@ void HoymilesDtuRf24::report_discovered_(const HmDiscoveredInverter &inverter, b
              static_cast<unsigned>(inverter.serial_suffix), channel, scan_found_count_);
   }
   ESP_LOGI(TAG, "Scan found: %s", buffer);
-  if (scan_result_text_sensor_ != nullptr) {
-    scan_result_text_sensor_->publish_state(buffer);
-  }
-  if (scan_found_count_sensor_ != nullptr) {
-    scan_found_count_sensor_->publish_state(static_cast<float>(scan_found_count_));
-  }
+  PUBLISH_STATE(scan_result_text_sensor_, buffer);
+  PUBLISH_STATE(scan_found_count_sensor_, static_cast<float>(scan_found_count_));
 }
 
 void HoymilesDtuRf24::advance_scan_probe_(uint32_t now) {
@@ -770,11 +764,9 @@ void HoymilesDtuRf24::finish_scan_(uint32_t now) {
   stop_listening_();
   ESP_LOGI(TAG, "Scan complete: %u inverter(s) found in %ums", scan_found_count_,
            static_cast<unsigned>(now - scan_started_ms_));
-  if (scan_found_count_sensor_ != nullptr) {
-    scan_found_count_sensor_->publish_state(static_cast<float>(scan_found_count_));
-  }
-  if (scan_result_text_sensor_ != nullptr && scan_found_count_ == 0) {
-    scan_result_text_sensor_->publish_state("no inverters found");
+  PUBLISH_STATE(scan_found_count_sensor_, static_cast<float>(scan_found_count_));
+  if (scan_found_count_ == 0) {
+    PUBLISH_STATE(scan_result_text_sensor_, "no inverters found");
   }
   exchange_kind_ = ExchangeKind::TELEMETRY;
   request_state_ = RequestState::IDLE;

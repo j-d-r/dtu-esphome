@@ -29,13 +29,21 @@ HoymilesDtuRf24 = hoymiles_dtu_ns.class_(
     "HoymilesDtuRf24", HoymilesDtuBase, spi.SPIDevice
 )
 HmPaLevel = hoymiles_dtu_ns.enum("HmPaLevel")
-ScanInvertersAction = hoymiles_dtu_ns.class_("ScanInvertersAction", automation.Action)
 
 # Discovery-command bitmask, kept in sync with HM_SCAN_CMD_* in dtu_rf24.h.
 SCAN_COMMAND_BITS = {
     "search_id": 0x01,
     "collect_info": 0x02,
 }
+
+
+def scan_commands_bitmask(names):
+    """HM_SCAN_CMD_* bitmask for a validated `commands:` list."""
+    bitmask = 0
+    for name in names:
+        bitmask |= SCAN_COMMAND_BITS[name]
+    return bitmask
+
 
 # `commands:` list shared by the scan_inverters action and scan_on_boot (>=1 opcode).
 SCAN_COMMANDS_SCHEMA = cv.All(
@@ -114,14 +122,11 @@ async def to_code(config):
     cg.add(var.set_pa_level(config[CONF_PA_LEVEL]))
 
     if (scan_boot := config[CONF_SCAN_ON_BOOT]) is not None:
-        bitmask = 0
-        for name in scan_boot[CONF_COMMANDS]:
-            bitmask |= SCAN_COMMAND_BITS[name]
         cg.add(
             var.set_scan_on_boot(
                 scan_boot[CONF_DELAY].total_milliseconds,
                 scan_boot[CONF_DURATION].total_milliseconds,
-                bitmask,
+                scan_commands_bitmask(scan_boot[CONF_COMMANDS]),
             )
         )
 
@@ -140,24 +145,25 @@ SCAN_INVERTERS_ACTION_SCHEMA = cv.Schema(
 )
 
 
-@automation.register_action(
+# scan_inverters() only queues the scan for the radio state machine and returns, so
+# this forwarding action needs no C++ class. Both values are constants: the const_fn
+# of each renders the C++ argument from the validated config value.
+automation.register_apply_action(
     "hoymiles_dtu_rf24.scan_inverters",
-    ScanInvertersAction,
     SCAN_INVERTERS_ACTION_SCHEMA,
-    # play() only queues the scan for the radio state machine and returns, so
-    # play_next_() always runs before play_complex() returns.
-    synchronous=True,
+    automation.ApplyCall(
+        "scan_inverters({}, {})",
+        (
+            (
+                CONF_DURATION,
+                cg.uint32,
+                lambda _config, value: f"{value.total_milliseconds}u",
+            ),
+            (
+                CONF_COMMANDS,
+                cg.uint8,
+                lambda _config, value: f"0x{scan_commands_bitmask(value):02X}",
+            ),
+        ),
+    ),
 )
-async def scan_inverters_to_code(config, action_id, template_arg, args):
-    var = cg.new_Pvariable(action_id, template_arg)
-    await cg.register_parented(var, config[CONF_ID])
-    duration = await cg.templatable(
-        config[CONF_DURATION].total_milliseconds, args, cg.uint32
-    )
-    cg.add(var.set_duration(duration))
-    bitmask = 0
-    for name in config[CONF_COMMANDS]:
-        bitmask |= SCAN_COMMAND_BITS[name]
-    commands = await cg.templatable(bitmask, args, cg.uint8)
-    cg.add(var.set_commands(commands))
-    return var
