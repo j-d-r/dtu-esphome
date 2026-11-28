@@ -1,5 +1,6 @@
 #include "dtu_base.h"
 
+#include "esphome/core/hal.h"
 #include "esphome/core/log.h"
 
 #include <cstdio>
@@ -43,7 +44,6 @@ void HoymilesDtuInverter::set_channel_yield_today_sensor(uint8_t channel, sensor
 }
 
 void HoymilesDtuInverter::publish_telemetry(const HmTelemetry &telemetry, uint32_t now) {
-  telemetry_ = telemetry;
   last_seen_ms_ = now;
   last_error_ = "";
   status_ = telemetry.ac_power > 0.1f ? PRODUCING : ONLINE;
@@ -102,6 +102,32 @@ void HoymilesDtuBase::radio_set_power_limit(uint16_t percent, bool persistent) {
   power_limit_percent_ = percent;
   power_limit_persistent_ = persistent;
   power_limit_pending_ = true;
+  this->enable_loop();
+}
+
+void HoymilesDtuBase::update() {
+  if (!radio_ok_) {
+    return;
+  }
+  // Checked once per interval, so an inverter goes offline at most one interval after its timeout.
+  const uint32_t now = millis();
+  const uint32_t offline_timeout_ms = this->get_update_interval() * 4;
+  for (auto *inverter : inverters_) {
+    inverter->mark_offline_if_expired(now, offline_timeout_ms);
+    inverter->queue_poll();
+  }
+  this->enable_loop();
+}
+
+void HoymilesDtuBase::conclude_exchange_(bool success, const char *error) {
+  if (!success) {
+    if (exchange_kind_ == ExchangeKind::DEV_CONTROL) {
+      publish_radio_error_(error);
+    } else if (active_inverter_ != nullptr) {
+      active_inverter_->set_last_error(error);
+    }
+  }
+  active_inverter_ = nullptr;
 }
 
 void HoymilesDtuBase::begin_exchange_state_(ExchangeKind kind, HoymilesDtuInverter *inverter) {
@@ -271,18 +297,6 @@ void HoymilesDtuBase::report_scan_(const HmSniffResult &sniff, uint8_t channel, 
     ESP_LOGW(TAG, "Radio scan detected: %s", buffer);
   }
   PUBLISH_STATE(scan_detected_text_sensor_, buffer);
-}
-
-void HoymilesDtuBase::expire_offline_inverters_(uint32_t now) {
-  for (auto *inverter : inverters_) {
-    inverter->mark_offline_if_expired(now, this->get_update_interval() * 4);
-  }
-}
-
-void HoymilesDtuBase::queue_poll_cycle_() {
-  for (auto *inverter : inverters_) {
-    inverter->queue_poll();
-  }
 }
 
 HoymilesDtuInverter *HoymilesDtuBase::next_due_inverter_() {

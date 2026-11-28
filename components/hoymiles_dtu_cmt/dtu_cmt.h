@@ -45,7 +45,6 @@ class HoymilesDtuCmt : public HoymilesDtuBase {
   void set_tx_power(int8_t dbm) { radio_.set_tx_power_dbm(dbm); }
 
   void setup() override;
-  void update() override;
   void loop() override;
   void dump_config() override;
 
@@ -65,6 +64,8 @@ class HoymilesDtuCmt : public HoymilesDtuBase {
 
   void start_request_(HoymilesDtuInverter *inverter, uint32_t now);
   void start_power_limit_request_(uint32_t now);
+  // Reset the exchange state and counters for `inverter` and keep the loop at full speed.
+  void start_exchange_(ExchangeKind kind, HoymilesDtuInverter *inverter);
   void transmit_channel_change_(uint32_t now);
   void transmit_request_(uint32_t now);
   void poll_tx_(uint32_t now);
@@ -87,7 +88,6 @@ class HoymilesDtuCmt : public HoymilesDtuBase {
   GPIOPin *gpio3_pin_base_{nullptr};
   InternalGPIOPin *gpio3_pin_{nullptr};
   bool gpio3_attached_{false};
-  volatile bool packet_irq_{false};
   HmCmtRegion region_{HM_REGION_EU};
   uint32_t frequency_hz_{0};
   uint8_t work_channel_{0};
