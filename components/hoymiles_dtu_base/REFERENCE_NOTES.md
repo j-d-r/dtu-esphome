@@ -140,8 +140,9 @@ Cross-checked between Ahoy and OpenDTU; where they disagree it is called out.
 
 ## ESPHome API notes
 
-- `automation.register_action(...)` requires an explicit `synchronous=`
-  keyword; action classes that complete all work inside `play()` (including
+- `automation.register_action(...)` wants an explicit `synchronous=`
+  keyword (omitting it logs a warning and falls back to `synchronous=False`,
+  not an error); action classes that complete all work inside `play()` (including
   ones that just queue state for a state machine to pick up later) should
   register with `synchronous=True`.
 - Trivially-copyable `TEMPLATABLE_VALUE(...)` fields need Python codegen to
@@ -161,6 +162,9 @@ Cross-checked between Ahoy and OpenDTU; where they disagree it is called out.
   active.
 - `GPIOPin` has no interrupt API; interrupt attachment requires
   `InternalGPIOPin::attach_interrupt(func, arg, gpio::INTERRUPT_FALLING_EDGE)`.
+  Since 2026.11.0 (#20455) `InternalGPIOPin` is an alias for the platform pin
+  class (`esp32::ESP32InternalGPIOPin`, ...) declared in `esphome/core/gpio.h`,
+  not a virtual base; the typed `attach_interrupt<T>` template is unchanged.
 - ISR handlers must not perform SPI, logging, parsing, publishing, or
   `HighFrequencyLoopRequester` state changes. The nRF IRQ handler should only
   set an ISR-safe flag and call `enable_loop_soon_any_context()`.
@@ -176,7 +180,7 @@ Cross-checked between Ahoy and OpenDTU; where they disagree it is called out.
   component's final validation can see which hosts are free.
   `get_hw_interface_list()` lists `spi2` + `spi3`, or only `spi2` on
   C2/C3/C5/C6/C61/H2/H21. Its devices never set `SPI_DEVICE_3WIRE`. A bus with
-  no MISO only gets `SPI_DEVICE_HALFDUPLEX`, so the CMT2300A cannot be an
+  no MISO only gets `SPI_DEVICE_HALFDUPLEX | SPI_DEVICE_NO_DUMMY`, so the CMT2300A cannot be an
   ordinary `spi:` device.
 - ESPHome now excludes unused built-in IDF components from the build
   (`DEFAULT_EXCLUDED_IDF_COMPONENTS` in `components/esp32/__init__.py`;
@@ -326,3 +330,36 @@ Checked against the `../esphome` checkout at tag 2026.11.1 (1731 commits after
   the radio IRQs wake them. Not yet run on hardware.
 - `protocol.cpp` stays free of `helpers.h` because `tests/native` only stubs
   `hal.h`, so `put_le32`/`put_be32` are not worth using there.
+
+### Online check, 2026-11-28
+
+- No release newer than 2026.11.1 (published 2026-11-25; 2026.11.0 was
+  2026-11-18). GitHub releases and tags show no 2026.11.2 or 2026.12.0b*, PyPI
+  `esphome` `info.version` is 2026.11.1, and the esphome.io changelog stops at
+  2026.11.0.
+- The 2026.11.1 patch PRs touch only libsodium/WireGuard, ESP32-hosted, logger,
+  http_request, ESP8266 prefs/OTA, voice_assistant, image/display and modem
+  (#22799 #22897 #22906 #22907 #22918 #22786 #23047 #23221 #22848 #23225 #23229
+  #23238 #23226). Nothing here is affected.
+- Checked against raw files at tag 2026.11.1 on GitHub. These hold:
+  `register_apply_action(name, schema, *fields, call=None, id_key=CONF_ID)`
+  registers with `synchronous=True`. `ApplyCall` takes the `const_fn(config,
+  value)` third element. `get_hw_interface_list()` gives only spi2 on
+  C2/C3/C5/C6/C61/H2/H21. `get_spi_interface()` maps to `SPI2_HOST`/`SPI3_HOST`.
+  `DEFAULT_EXCLUDED_IDF_COMPONENTS` lists `driver` but not `esp_driver_spi`.
+  `include_builtin_idf_component()` exists. `enable_loop_soon_any_context()` is
+  `IRAM_ATTR` and calls `wake_loop_any_context()`. `HighFrequencyLoopRequester`
+  is in `helpers.h`. `register_component()` calls `set_update_interval()`.
+  clang-format is 23.1.3 and clang-tidy is 23.1.4.
+- Fixed in place in "ESPHome API notes": `register_action` without
+  `synchronous=` only warns and defaults to `False`, so it is not required. A
+  no-MISO device gets `SPI_DEVICE_HALFDUPLEX | SPI_DEVICE_NO_DUMMY`
+  (`spi_esp_idf.cpp`). Added the `InternalGPIOPin` alias change (#20455),
+  which the local review missed. It needs no code change.
+- Sources: github.com/esphome/esphome/releases and /tags,
+  pypi.org/pypi/esphome/json, esphome.io/changelog/, and
+  raw.githubusercontent.com/esphome/esphome/2026.11.1/ (`esphome/automation.py`,
+  `components/spi/__init__.py`, `components/spi/spi_esp_idf.cpp`,
+  `components/esp32/__init__.py`, `components/esp32/gpio.h`, `core/gpio.h`,
+  `core/component.{h,cpp}`, `core/helpers.h`, `config_validation.py`,
+  `cpp_helpers.py`, `requirements_dev.txt`).
