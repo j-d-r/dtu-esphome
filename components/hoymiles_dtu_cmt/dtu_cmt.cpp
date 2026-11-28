@@ -21,10 +21,6 @@ static constexpr uint8_t CMT_MAX_TX_ATTEMPTS = 3;
 static constexpr uint8_t CMT_MAX_RECORD_ATTEMPTS = 2;
 
 void HoymilesDtuCmt::setup() {
-  const bool pins_set = sclk_pin_ != nullptr && sdio_pin_ != nullptr && csb_pin_ != nullptr && fcsb_pin_ != nullptr;
-  if (!this->setup_check(pins_set, LOG_STR("CMT2300A pins are not configured"))) {
-    return;
-  }
   if (!dtu_serial_configured_) {
     dtu_serial_ = hm_generate_dtu_serial();
   }
@@ -64,25 +60,11 @@ void HoymilesDtuCmt::setup() {
   }
 }
 
-void HoymilesDtuCmt::update() {
-  if (!radio_ok_) {
-    return;
-  }
-  // Only one exchange can be in flight, so queue every inverter and let loop() poll them back to
-  // back. A poll still queued from the previous cycle (radio busy the whole time) simply stays queued.
-  queue_poll_cycle_();
-}
-
 void HoymilesDtuCmt::loop() {
   if (!radio_ok_) {
     return;
   }
   const uint32_t now = millis();
-  expire_offline_inverters_(now);
-  // The GPIO3 interrupt only wakes the loop promptly; poll_rx_ reads the chip's own flags, so there
-  // is no per-interrupt work to do here beyond clearing the ISR flag.
-  packet_irq_ = false;
-
   switch (request_state_) {
     case RequestState::IDLE:
       if (power_limit_pending_) {
@@ -95,6 +77,10 @@ void HoymilesDtuCmt::loop() {
         start_request_(inverter, now);
       } else if (scan_detection_) {
         poll_monitor_(now);
+      } else {
+        // Nothing to do until update() queues the next poll or a power limit is requested; both
+        // re-enable the loop.
+        this->disable_loop();
       }
       break;
     case RequestState::TX_WAIT:
@@ -135,13 +121,8 @@ void HoymilesDtuCmt::start_request_(HoymilesDtuInverter *inverter, uint32_t now)
   if (monitoring_) {
     exit_monitor_();
   }
-  begin_exchange_state_(ExchangeKind::TELEMETRY, inverter);
+  start_exchange_(ExchangeKind::TELEMETRY, inverter);
   inverter->mark_poll_started();
-  tx_attempt_ = 0;
-  record_attempt_ = 0;
-  got_rssi_ = false;
-  high_freq_.start();
-
   if (!build_telemetry_request_(inverter, now)) {
     finish_request_(false, "request build failed", now);
     return;
@@ -158,17 +139,20 @@ void HoymilesDtuCmt::start_request_(HoymilesDtuInverter *inverter, uint32_t now)
 
 void HoymilesDtuCmt::start_power_limit_request_(uint32_t now) {
   HoymilesDtuInverter *inverter = inverters_.front();
-  begin_exchange_state_(ExchangeKind::DEV_CONTROL, inverter);
-  tx_attempt_ = 0;
-  record_attempt_ = 0;
-  got_rssi_ = false;
-  high_freq_.start();
-
+  start_exchange_(ExchangeKind::DEV_CONTROL, inverter);
   if (!build_power_limit_request_(inverter)) {
     finish_request_(false, "power-limit build failed", now);
     return;
   }
   transmit_request_(now);
+}
+
+void HoymilesDtuCmt::start_exchange_(ExchangeKind kind, HoymilesDtuInverter *inverter) {
+  begin_exchange_state_(kind, inverter);
+  tx_attempt_ = 0;
+  record_attempt_ = 0;
+  got_rssi_ = false;
+  high_freq_.start();
 }
 
 void HoymilesDtuCmt::transmit_channel_change_(uint32_t now) {
@@ -268,7 +252,7 @@ void HoymilesDtuCmt::poll_rx_(uint32_t now) {
         transmit_request_(now);
         return;
       }
-      finish_request_(false, dev_ctrl_got_response_ ? "power-limit rejected" : "no confirmation", now);
+      finish_request_(false, dev_ctrl_failure_reason_(), now);
     }
     return;
   }
@@ -334,25 +318,16 @@ void HoymilesDtuCmt::read_available_packets_(uint32_t now) {
 
 void HoymilesDtuCmt::finish_request_(bool success, const char *error, uint32_t now) {
   log_exchange_summary_(success, error, now);
-  if (exchange_kind_ == ExchangeKind::DEV_CONTROL) {
-    if (!success) {
-      publish_radio_error_(error);
-    }
-  } else if (!success && active_inverter_ != nullptr) {
-    active_inverter_->set_last_error(error);
-  }
+  conclude_exchange_(success, error);
   radio_.stop_listening();
-  active_inverter_ = nullptr;
   request_state_ = RequestState::IDLE;
   high_freq_.stop();
 }
 
 void HoymilesDtuCmt::log_exchange_summary_(bool success, const char *error, uint32_t now) {
   if (exchange_kind_ == ExchangeKind::DEV_CONTROL) {
-    const char *result =
-        success ? "ACCEPTED by inverter" : (dev_ctrl_got_response_ ? "REJECTED" : "no confirmation frame");
     ESP_LOGI(TAG, "Power limit %u%% (%s): %s -> %s", power_limit_percent_,
-             power_limit_persistent_ ? "persistent" : "non-persistent", tx_result_, result);
+             power_limit_persistent_ ? "persistent" : "non-persistent", tx_result_, dev_ctrl_outcome_(success));
     return;
   }
   const uint32_t duration_ms = now - request_started_ms_;
@@ -401,9 +376,8 @@ void HoymilesDtuCmt::exit_monitor_() {
   monitoring_ = false;
 }
 
-void IRAM_ATTR HoymilesDtuCmt::gpio3_handler(HoymilesDtuCmt *arg) {
-  arg->packet_irq_ = true;
-  arg->enable_loop_soon_any_context();
-}
+// GPIO3 only wakes the loop promptly; poll_rx_ reads the chip's own interrupt flags, so there is no
+// per-interrupt state to keep.
+void IRAM_ATTR HoymilesDtuCmt::gpio3_handler(HoymilesDtuCmt *arg) { arg->enable_loop_soon_any_context(); }
 
 }  // namespace esphome::hoymiles_dtu

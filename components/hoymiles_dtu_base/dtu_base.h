@@ -69,7 +69,6 @@ class HoymilesDtuInverter {
   bool poll_pending_{false};
   uint32_t last_seen_ms_{0};
   const char *last_error_{"never polled"};
-  HmTelemetry telemetry_{};
   std::array<HmChannelSensors, HM_MAX_CHANNELS> channels_{};
 };
 
@@ -95,6 +94,12 @@ class HoymilesDtuBase : public PollingComponent {
   // Queue an active-power-limit DevControl exchange for the first configured inverter. The radio's
   // state machine picks it up on the next idle loop, so this never blocks or transmits inline.
   void radio_set_power_limit(uint16_t percent, bool persistent);
+
+  // Once per update interval: mark inverters that stopped answering offline, queue a poll of every
+  // inverter, and wake loop(). Only one exchange can be in flight, so loop() polls them back to back;
+  // a poll still queued from the previous cycle (radio busy the whole time) simply stays queued. The
+  // radio hubs disable their loop while there is nothing to do, so whatever queues work wakes it.
+  void update() override;
 
  protected:
   enum class ExchangeKind : uint8_t {
@@ -129,13 +134,23 @@ class HoymilesDtuBase : public PollingComponent {
     }
     return frame_count_ == 0 ? "no response" : "incomplete response";
   }
+  // Shared end of a telemetry or DevControl exchange: report a failure where it belongs (the radio
+  // error sensor for DevControl, the inverter's last error otherwise) and drop the exchange target.
+  void conclude_exchange_(bool success, const char *error);
+  // Why a DevControl exchange failed, and how its outcome reads in the exchange log.
+  const char *dev_ctrl_failure_reason_() const {
+    return dev_ctrl_got_response_ ? "power-limit rejected" : "no confirmation";
+  }
+  const char *dev_ctrl_outcome_(bool success) const {
+    if (success) {
+      return "ACCEPTED by inverter";
+    }
+    return dev_ctrl_got_response_ ? "REJECTED" : "no confirmation frame";
+  }
   void publish_radio_error_(const char *error);
   // Report a passively-overheard foreign request. `channel` is the radio channel it was heard on
   // (an nRF24 RF channel, or a CMT2300A frequency channel index).
   void report_scan_(const HmSniffResult &sniff, uint8_t channel, uint32_t now);
-  void expire_offline_inverters_(uint32_t now);
-  // Queue a poll of every inverter; called once per update interval.
-  void queue_poll_cycle_();
   HoymilesDtuInverter *next_due_inverter_();
   void log_dtu_config_();
 

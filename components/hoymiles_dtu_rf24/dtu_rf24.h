@@ -48,7 +48,6 @@ class HoymilesDtuRf24 : public HoymilesDtuBase,
   void scan_inverters(uint32_t duration_ms, uint8_t commands);
 
   void setup() override;
-  void update() override;
   void loop() override;
   void dump_config() override;
 
@@ -63,10 +62,12 @@ class HoymilesDtuRf24 : public HoymilesDtuBase,
   void configure_radio_();
   void start_request_(HoymilesDtuInverter *inverter, uint32_t now);
   void start_power_limit_request_(uint32_t now);
+  // Reset the exchange state and counters for `inverter`, keep the loop at full speed, and program
+  // the inverter's address as the TX and auto-ACK address.
+  void start_exchange_(ExchangeKind kind, HoymilesDtuInverter *inverter);
   void transmit_request_(uint32_t now);
   void begin_exchange_();
   void end_exchange_();
-  void consume_irq_();
   static void irq_handler(HoymilesDtuRf24 *arg);
   void poll_tx_(uint32_t now);
   void poll_rx_(uint32_t now);
@@ -150,7 +151,6 @@ class HoymilesDtuRf24 : public HoymilesDtuBase,
   bool rx_pendular_{false};
   uint8_t tx_status_{0};
   const char *tx_result_{"not sent"};
-  volatile bool irq_pending_{false};
   bool irq_attached_{false};
   HighFrequencyLoopRequester high_freq_;
 };

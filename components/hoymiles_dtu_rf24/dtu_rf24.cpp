@@ -67,9 +67,6 @@ static constexpr uint32_t SCAN_RX_CHANNEL_DWELL_MS = 6;
 static constexpr uint32_t SCAN_DEFAULT_DURATION_MS = 20000;
 
 void HoymilesDtuRf24::setup() {
-  if (!this->setup_check(ce_pin_ != nullptr, LOG_STR("CE pin is not configured"))) {
-    return;
-  }
   ce_pin_->setup();
   ce_pin_->digital_write(false);
   if (irq_pin_ != nullptr) {
@@ -107,23 +104,11 @@ void HoymilesDtuRf24::setup() {
   }
 }
 
-void HoymilesDtuRf24::update() {
-  if (!radio_ok_) {
-    return;
-  }
-  // Only one exchange can be in flight, so queue every inverter and let loop() poll them back to
-  // back. A poll still queued from the previous cycle (radio busy the whole time) simply stays queued.
-  queue_poll_cycle_();
-}
-
 void HoymilesDtuRf24::loop() {
   if (!radio_ok_) {
     return;
   }
   const uint32_t now = millis();
-  expire_offline_inverters_(now);
-  consume_irq_();
-
   switch (request_state_) {
     case RequestState::IDLE:
       if (power_limit_pending_) {
@@ -142,6 +127,10 @@ void HoymilesDtuRf24::loop() {
         start_request_(inverter, now);
       } else if (scan_detection_) {
         poll_monitor_(now);
+      } else {
+        // Nothing to do until update() queues the next poll, or a power limit or a scan is
+        // requested; each of them re-enables the loop.
+        this->disable_loop();
       }
       break;
     case RequestState::WAIT_TX_IRQ:
@@ -190,6 +179,7 @@ void HoymilesDtuRf24::scan_inverters(uint32_t duration_ms, uint8_t commands) {
   scan_duration_ms_ = duration_ms == 0 ? SCAN_DEFAULT_DURATION_MS : duration_ms;
   scan_commands_ = commands == 0 ? (HM_SCAN_CMD_SEARCH_ID | HM_SCAN_CMD_COLLECT_INFO) : commands;
   scan_pending_ = true;
+  this->enable_loop();
 }
 
 bool HoymilesDtuRf24::setup_radio_() {
@@ -237,65 +227,45 @@ void HoymilesDtuRf24::begin_exchange_() { high_freq_.start(); }
 
 void HoymilesDtuRf24::end_exchange_() { high_freq_.stop(); }
 
-void HoymilesDtuRf24::consume_irq_() {
-  // The nRF IRQ only wakes the loop promptly; poll_tx_/poll_rx_ read STATUS directly, so there is no
-  // per-IRQ work to do here beyond clearing the ISR flag.
-  irq_pending_ = false;
-}
-
-void IRAM_ATTR HoymilesDtuRf24::irq_handler(HoymilesDtuRf24 *arg) {
-  arg->irq_pending_ = true;
-  arg->enable_loop_soon_any_context();
-}
+// The nRF IRQ only wakes the loop promptly; poll_tx_/poll_rx_ read STATUS directly, so there is no
+// per-IRQ state to keep.
+void IRAM_ATTR HoymilesDtuRf24::irq_handler(HoymilesDtuRf24 *arg) { arg->enable_loop_soon_any_context(); }
 
 void HoymilesDtuRf24::start_request_(HoymilesDtuInverter *inverter, uint32_t now) {
   if (monitoring_) {
     exit_monitor_();
   }
-  begin_exchange_state_(ExchangeKind::TELEMETRY, inverter);
+  start_exchange_(ExchangeKind::TELEMETRY, inverter);
   inverter->mark_poll_started();
-  record_attempt_ = 0;
-  tx_status_ = 0;
-  tx_result_ = "no ack";
-  irq_pending_ = false;
-  tx_attempt_ = 0;
-  begin_exchange_();
-
-  // The inverter TX/ACK address is stable for the whole exchange; program it once.
-  uint8_t inverter_address[5];
-  hm_radio_id_to_address(inverter->get_radio_id(), inverter_address);
-  write_register_(NRF_REG_TX_ADDR, inverter_address, sizeof(inverter_address));
-  write_register_(NRF_REG_RX_ADDR_P0, inverter_address, sizeof(inverter_address));
-
   if (!build_telemetry_request_(inverter, now)) {
     finish_request_(false, "request build failed", now);
     return;
   }
-
   transmit_request_(now);
 }
 
 void HoymilesDtuRf24::start_power_limit_request_(uint32_t now) {
   HoymilesDtuInverter *inverter = inverters_.front();
-  begin_exchange_state_(ExchangeKind::DEV_CONTROL, inverter);
-  record_attempt_ = 0;
-  tx_status_ = 0;
-  tx_result_ = "no ack";
-  irq_pending_ = false;
-  tx_attempt_ = 0;
-  begin_exchange_();
-
-  uint8_t inverter_address[5];
-  hm_radio_id_to_address(inverter->get_radio_id(), inverter_address);
-  write_register_(NRF_REG_TX_ADDR, inverter_address, sizeof(inverter_address));
-  write_register_(NRF_REG_RX_ADDR_P0, inverter_address, sizeof(inverter_address));
-
+  start_exchange_(ExchangeKind::DEV_CONTROL, inverter);
   if (!build_power_limit_request_(inverter)) {
     finish_request_(false, "power-limit build failed", now);
     return;
   }
-
   transmit_request_(now);
+}
+
+void HoymilesDtuRf24::start_exchange_(ExchangeKind kind, HoymilesDtuInverter *inverter) {
+  begin_exchange_state_(kind, inverter);
+  record_attempt_ = 0;
+  tx_attempt_ = 0;
+  tx_status_ = 0;
+  tx_result_ = "no ack";
+  begin_exchange_();
+  // The inverter TX/ACK address is stable for the whole exchange; program it once.
+  uint8_t inverter_address[5];
+  hm_radio_id_to_address(inverter->get_radio_id(), inverter_address);
+  write_register_(NRF_REG_TX_ADDR, inverter_address, sizeof(inverter_address));
+  write_register_(NRF_REG_RX_ADDR_P0, inverter_address, sizeof(inverter_address));
 }
 
 // Build and transmit one acquisition request. Called for the first attempt and for each
@@ -388,7 +358,7 @@ void HoymilesDtuRf24::poll_rx_(uint32_t now) {
       return;
     }
     if (now - rx_started_ms_ >= RX_TIMEOUT_MS) {
-      finish_request_(false, dev_ctrl_got_response_ ? "power-limit rejected" : "no confirmation", now);
+      finish_request_(false, dev_ctrl_failure_reason_(), now);
     }
     return;
   }
@@ -433,15 +403,8 @@ void HoymilesDtuRf24::poll_rx_(uint32_t now) {
 
 void HoymilesDtuRf24::finish_request_(bool success, const char *error, uint32_t now) {
   log_exchange_summary_(success, error, now);
-  if (exchange_kind_ == ExchangeKind::DEV_CONTROL) {
-    if (!success) {
-      publish_radio_error_(error);
-    }
-  } else if (!success && active_inverter_ != nullptr) {
-    active_inverter_->set_last_error(error);
-  }
+  conclude_exchange_(success, error);
   stop_listening_();
-  active_inverter_ = nullptr;
   request_state_ = RequestState::IDLE;
   end_exchange_();
 }
@@ -449,10 +412,8 @@ void HoymilesDtuRf24::finish_request_(bool success, const char *error, uint32_t 
 void HoymilesDtuRf24::log_exchange_summary_(bool success, const char *error, uint32_t now) {
   const uint8_t tx_channel = HM_RF_CHANNELS[tx_channel_index_];
   if (exchange_kind_ == ExchangeKind::DEV_CONTROL) {
-    const char *result =
-        success ? "ACCEPTED by inverter" : (dev_ctrl_got_response_ ? "REJECTED" : "no confirmation frame");
     ESP_LOGI(TAG, "Power limit %u%% (%s): TX_DS on ch=%u -> %s", power_limit_percent_,
-             power_limit_persistent_ ? "persistent" : "non-persistent", tx_channel, result);
+             power_limit_persistent_ ? "persistent" : "non-persistent", tx_channel, dev_ctrl_outcome_(success));
     return;
   }
 
@@ -562,11 +523,8 @@ void HoymilesDtuRf24::enter_monitor_(uint32_t now) {
 }
 
 void HoymilesDtuRf24::exit_monitor_() {
-  // Mirror stop_listening_. The next exchange reprograms pipe 0/1 and the channel, so nothing else
-  // needs restoring here.
-  set_ce_(false);
-  set_rx_mode_(false);
-  delayMicroseconds(130);
+  // The next exchange reprograms pipe 0/1 and the channel, so nothing else needs restoring here.
+  stop_listening_();
   monitoring_ = false;
 }
 
