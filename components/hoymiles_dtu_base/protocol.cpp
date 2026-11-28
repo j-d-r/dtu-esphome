@@ -15,6 +15,11 @@ static uint32_t read_u32_be(const uint8_t *data, size_t offset) {
          (static_cast<uint32_t>(data[offset + 2]) << 8) | data[offset + 3];
 }
 
+static uint32_t read_u32_le(const uint8_t *data, size_t offset) {
+  return data[offset] | (static_cast<uint32_t>(data[offset + 1]) << 8) |
+         (static_cast<uint32_t>(data[offset + 2]) << 16) | (static_cast<uint32_t>(data[offset + 3]) << 24);
+}
+
 static void write_hm_u32_le(uint8_t *data, uint32_t value) {
   data[0] = value & 0xFF;
   data[1] = (value >> 8) & 0xFF;
@@ -54,12 +59,7 @@ static uint8_t append_request_crcs(uint8_t *buffer, uint8_t len) {
 
 // True when packet[1..4] carries the inverter id of `inverter_radio_id` (the header layout above).
 static bool inverter_id_matches(const uint8_t *packet, uint64_t inverter_radio_id) {
-  for (uint8_t i = 0; i < 4; i++) {
-    if (packet[1 + i] != ((inverter_radio_id >> (8 * (i + 1))) & 0xFF)) {
-      return false;
-    }
-  }
-  return true;
+  return read_u32_le(packet, 1) == static_cast<uint32_t>(inverter_radio_id >> 8);
 }
 
 uint8_t hm_crc8(const uint8_t *data, size_t len) {
