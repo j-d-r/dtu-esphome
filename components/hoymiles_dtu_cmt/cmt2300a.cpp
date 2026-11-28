@@ -141,6 +141,9 @@ bool Cmt2300a::setup() {
   write_register(CMT_REG_EN_CTL, read_register(CMT_REG_EN_CTL) | CMT_MASK_LOCKING_EN);
   // Disable the low-frequency oscillator calibration; the sleep timer is unused.
   write_register(CMT_REG_SYS2, read_register(CMT_REG_SYS2) & 0x1F);
+  // Nothing writes the polarity bit (config_interrupt_ only changes the source selects), so read it
+  // once instead of on every flag clear.
+  int_active_low_ = (read_register(CMT_REG_INT1_CTL) & CMT_MASK_INT_POLAR) != 0;
   clear_interrupt_flags_();
 
   configure_banks_();
@@ -213,10 +216,9 @@ void Cmt2300a::config_interrupt_(uint8_t int1_sel, uint8_t int2_sel) {
 // Clear every pending interrupt flag, returning the set that was pending (in INT_FLAG /
 // INT_EN bit positions). Port of CMT2300A_ClearInterruptFlags.
 uint8_t Cmt2300a::clear_interrupt_flags_() {
-  const bool active_low = (read_register(CMT_REG_INT1_CTL) & CMT_MASK_INT_POLAR) != 0;
   uint8_t flag1 = read_register(CMT_REG_INT_FLAG);
   uint8_t flag2 = read_register(CMT_REG_INT_CLR1);
-  if (active_low) {
+  if (int_active_low_) {
     flag1 = ~flag1;
     flag2 = ~flag2;
   }

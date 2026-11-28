@@ -127,6 +127,10 @@ class Cmt2300a {
     csb_ = csb;
     fcsb_ = fcsb;
   }
+  GPIOPin *get_sclk_pin() const { return sclk_; }
+  GPIOPin *get_sdio_pin() const { return sdio_; }
+  GPIOPin *get_csb_pin() const { return csb_; }
+  GPIOPin *get_fcsb_pin() const { return fcsb_; }
 #ifdef USE_ESP32
   // Use this hardware SPI host instead of bit-banging. With `fallback` a host that cannot be claimed at
   // runtime (bus init fails) degrades to bit-banging instead of failing setup().
@@ -225,6 +229,7 @@ class Cmt2300a {
   bool hardware_spi_active_{false};
   bool sdio_is_output_{true};
   bool rx_mode_{false};
+  bool int_active_low_{false};  // INT1_CTL polarity, read once in setup()
 };
 
 }  // namespace esphome::hoymiles_dtu

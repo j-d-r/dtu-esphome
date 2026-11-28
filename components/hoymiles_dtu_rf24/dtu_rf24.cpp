@@ -4,7 +4,6 @@
 #include "esphome/core/log.h"
 
 #include <cstdio>
-#include <cstring>
 
 namespace esphome::hoymiles_dtu {
 
@@ -72,7 +71,6 @@ void HoymilesDtuRf24::setup() {
   if (irq_pin_ != nullptr) {
     irq_pin_->setup();
     irq_pin_->attach_interrupt(&HoymilesDtuRf24::irq_handler, this, gpio::INTERRUPT_FALLING_EDGE);
-    irq_attached_ = true;
   } else if (irq_pin_base_ != nullptr) {
     irq_pin_base_->setup();
     ESP_LOGW(TAG, "IRQ pin is not an internal GPIO; using high-frequency polling fallback during exchanges");
@@ -81,9 +79,7 @@ void HoymilesDtuRf24::setup() {
   }
 
   spi_setup();
-  if (!dtu_serial_configured_) {
-    dtu_serial_ = hm_generate_dtu_serial();
-  }
+  dtu_serial_ = hm_generate_dtu_serial();
   radio_ok_ = setup_radio_();
   if (!radio_ok_) {
     ESP_LOGE(TAG, "nRF24 probe registers: STATUS=0x%02X CONFIG=0x%02X SETUP_AW=0x%02X", detected_status_,
@@ -105,33 +101,11 @@ void HoymilesDtuRf24::setup() {
 }
 
 void HoymilesDtuRf24::loop() {
-  if (!radio_ok_) {
-    return;
-  }
+  // A failed radio marks the component failed in setup(), which stops loop() for good.
   const uint32_t now = millis();
   switch (request_state_) {
     case RequestState::IDLE:
-      if (power_limit_pending_) {
-        if (monitoring_) {
-          exit_monitor_();
-        }
-        power_limit_pending_ = false;
-        start_power_limit_request_(now);
-      } else if (scan_pending_) {
-        if (monitoring_) {
-          exit_monitor_();
-        }
-        scan_pending_ = false;
-        start_scan_(now);
-      } else if (HoymilesDtuInverter *inverter = next_due_inverter_()) {
-        start_request_(inverter, now);
-      } else if (scan_detection_) {
-        poll_monitor_(now);
-      } else {
-        // Nothing to do until update() queues the next poll, or a power limit or a scan is
-        // requested; each of them re-enables the loop.
-        this->disable_loop();
-      }
+      run_idle_(now);
       break;
     case RequestState::WAIT_TX_IRQ:
       poll_tx_(now);
@@ -147,7 +121,8 @@ void HoymilesDtuRf24::dump_config() {
   LOG_PIN("  CS Pin: ", this->cs_);
   LOG_PIN("  CE Pin: ", this->ce_pin_);
   LOG_PIN("  IRQ Pin: ", this->irq_pin_base_);
-  ESP_LOGCONFIG(TAG, "  IRQ mode: %s", irq_attached_ ? "falling-edge interrupt" : "high-frequency polling fallback");
+  ESP_LOGCONFIG(TAG, "  IRQ mode: %s",
+                irq_pin_ != nullptr ? "falling-edge interrupt" : "high-frequency polling fallback");
   ESP_LOGCONFIG(TAG, "  Radio: %s", radio_ok_ ? "nRF24 connected" : "not connected");
   ESP_LOGCONFIG(TAG, "  STATUS=0x%02X CONFIG=0x%02X SETUP_AW=0x%02X RF_SETUP=0x%02X", detected_status_,
                 detected_config_, detected_setup_aw_, detected_rf_setup_);
@@ -223,44 +198,24 @@ void HoymilesDtuRf24::configure_radio_() {
   delay(5);
 }
 
-void HoymilesDtuRf24::begin_exchange_() { high_freq_.start(); }
-
-void HoymilesDtuRf24::end_exchange_() { high_freq_.stop(); }
-
 // The nRF IRQ only wakes the loop promptly; poll_tx_/poll_rx_ read STATUS directly, so there is no
 // per-IRQ state to keep.
 void IRAM_ATTR HoymilesDtuRf24::irq_handler(HoymilesDtuRf24 *arg) { arg->enable_loop_soon_any_context(); }
 
-void HoymilesDtuRf24::start_request_(HoymilesDtuInverter *inverter, uint32_t now) {
-  if (monitoring_) {
-    exit_monitor_();
+bool HoymilesDtuRf24::start_radio_work(uint32_t now) {
+  if (!scan_pending_) {
+    return false;
   }
-  start_exchange_(ExchangeKind::TELEMETRY, inverter);
-  inverter->mark_poll_started();
-  if (!build_telemetry_request_(inverter, now)) {
-    finish_request_(false, "request build failed", now);
-    return;
-  }
-  transmit_request_(now);
+  scan_pending_ = false;
+  leave_monitor_();
+  start_scan_(now);
+  return true;
 }
 
-void HoymilesDtuRf24::start_power_limit_request_(uint32_t now) {
-  HoymilesDtuInverter *inverter = inverters_.front();
-  start_exchange_(ExchangeKind::DEV_CONTROL, inverter);
-  if (!build_power_limit_request_(inverter)) {
-    finish_request_(false, "power-limit build failed", now);
-    return;
-  }
-  transmit_request_(now);
-}
-
-void HoymilesDtuRf24::start_exchange_(ExchangeKind kind, HoymilesDtuInverter *inverter) {
-  begin_exchange_state_(kind, inverter);
-  record_attempt_ = 0;
-  tx_attempt_ = 0;
+void HoymilesDtuRf24::begin_exchange(ExchangeKind kind, HoymilesDtuInverter *inverter) {
+  HoymilesDtuBase::begin_exchange(kind, inverter);
   tx_status_ = 0;
   tx_result_ = "no ack";
-  begin_exchange_();
   // The inverter TX/ACK address is stable for the whole exchange; program it once.
   uint8_t inverter_address[5];
   hm_radio_id_to_address(inverter->get_radio_id(), inverter_address);
@@ -271,17 +226,11 @@ void HoymilesDtuRf24::start_exchange_(ExchangeKind kind, HoymilesDtuInverter *in
 // Build and transmit one acquisition request. Called for the first attempt and for each
 // burst retransmit. Mirrors Ahoy's acquisition: advance the TX channel each attempt (cold-start
 // equivalent of its per-channel quality heuristic), transmit with auto-ack, and wait for the IRQ.
-// The request payload is built once per exchange (start_request_/start_power_limit_request_) and
+// The request payload is built once per exchange (start_request_/start_power_limit_request_ in the base) and
 // reused for every retransmit in the burst, same as Ahoy keeps one payload for a whole burst.
-void HoymilesDtuRf24::transmit_request_(uint32_t now) {
-  if (active_inverter_ == nullptr) {
-    finish_request_(false, "no inverter", now);
-    return;
-  }
-
-  // Round-robin {3,23,40,61,75}. RX reply lands rxOffset=3 indices away (HM).
+void HoymilesDtuRf24::transmit_request(uint32_t now) {
+  // Round-robin {3,23,40,61,75}. The RX reply lands rxOffset=3 indices away (rx_start_channel_index_).
   tx_channel_index_ = (tx_channel_index_ + 1) % 5;
-  rx_channel_index_ = (tx_channel_index_ + 3) % 5;
 
   request_started_ms_ = now;
   stop_listening_();
@@ -301,11 +250,8 @@ void HoymilesDtuRf24::transmit_request_(uint32_t now) {
 #endif
 
   tx_result_ = "no ack";
-  if (tx_payload_(request_, request_len_)) {
-    request_state_ = RequestState::WAIT_TX_IRQ;
-  } else {
-    begin_rx_window_(now);  // can't wait for a TX IRQ; fall back to listening
-  }
+  tx_payload_(request_, request_len_);
+  request_state_ = RequestState::WAIT_TX_IRQ;
 }
 
 void HoymilesDtuRf24::poll_tx_(uint32_t now) {
@@ -313,7 +259,7 @@ void HoymilesDtuRf24::poll_tx_(uint32_t now) {
     poll_scan_tx_(now);
     return;
   }
-  const uint8_t status = read_register_(NRF_REG_STATUS);
+  const uint8_t status = command_(NRF_NOP);
   if ((status & NRF_STATUS_TX_DS) != 0) {
     // ACK from the inverter: it received the request and will stream data frames. Listen now.
     set_ce_(false);
@@ -336,9 +282,9 @@ void HoymilesDtuRf24::poll_tx_(uint32_t now) {
     clear_status_(NRF_STATUS_MAX_RT);
     command_(NRF_FLUSH_TX);
     if (++tx_attempt_ < MAX_TX_ATTEMPTS) {
-      transmit_request_(now);
+      transmit_request(now);
     } else {
-      finish_request_(false, "no ack", now);
+      finish_request(false, "no ack", now);
     }
   }
 }
@@ -354,17 +300,17 @@ void HoymilesDtuRf24::poll_rx_(uint32_t now) {
     // Single confirmation frame (0xD1): no re-request, no channel hopping — just wait out the
     // window on the parked channel (begin_rx_window_ already put us on tx_channel+3).
     if (dev_ctrl_confirmed_) {
-      finish_request_(true, "", now);
+      finish_request(true, "", now);
       return;
     }
     if (now - rx_started_ms_ >= RX_TIMEOUT_MS) {
-      finish_request_(false, dev_ctrl_failure_reason_(), now);
+      finish_request(false, dev_ctrl_failure_reason_(), now);
     }
     return;
   }
 
   if (process_response_(now)) {
-    finish_request_(true, "", now);
+    finish_request(true, "", now);
     return;
   }
   if (now - rx_started_ms_ >= RX_TIMEOUT_MS) {
@@ -376,10 +322,10 @@ void HoymilesDtuRf24::poll_rx_(uint32_t now) {
       ESP_LOGD(TAG, "Incomplete record %u/%u - re-requesting (attempt %u)", frame_count_, expected_frames_,
                record_attempt_);
       tx_attempt_ = 0;  // give the re-request a fresh acquisition burst
-      transmit_request_(now);
+      transmit_request(now);
       return;
     }
-    finish_request_(false, record_failure_reason_(), now);
+    finish_request(false, record_failure_reason_(), now);
     return;
   }
 
@@ -387,26 +333,21 @@ void HoymilesDtuRf24::poll_rx_(uint32_t now) {
     return;
   }
 
-  if (!rx_loop_channels_ && now - rx_started_ms_ > RX_INITIAL_PENDULUM_MS) {
-    rx_loop_channels_ = true;
-  }
-
-  if (rx_loop_channels_) {
+  if (now - rx_started_ms_ > RX_INITIAL_PENDULUM_MS) {
     current_rx_channel_index_ = (current_rx_channel_index_ + 4) % 5;
   } else {
     rx_pendular_ = !rx_pendular_;
-    current_rx_channel_index_ = (rx_channel_index_ + (rx_pendular_ ? 4 : 0)) % 5;
+    current_rx_channel_index_ = (rx_start_channel_index_() + (rx_pendular_ ? 4 : 0)) % 5;
   }
   set_channel_(HM_RF_CHANNELS[current_rx_channel_index_]);
   last_channel_switch_ms_ = now;
 }
 
-void HoymilesDtuRf24::finish_request_(bool success, const char *error, uint32_t now) {
+void HoymilesDtuRf24::finish_request(bool success, const char *error, uint32_t now) {
   log_exchange_summary_(success, error, now);
   conclude_exchange_(success, error);
   stop_listening_();
   request_state_ = RequestState::IDLE;
-  end_exchange_();
 }
 
 void HoymilesDtuRf24::log_exchange_summary_(bool success, const char *error, uint32_t now) {
@@ -418,9 +359,8 @@ void HoymilesDtuRf24::log_exchange_summary_(bool success, const char *error, uin
   }
 
   const uint32_t duration_ms = now - request_started_ms_;
-  const uint8_t rx_channel = HM_RF_CHANNELS[rx_channel_index_];
-  const char *result = success ? "complete" : error;
-  const uint64_t serial = active_inverter_ == nullptr ? 0 : active_inverter_->get_serial();
+  const uint8_t rx_channel = HM_RF_CHANNELS[rx_start_channel_index_()];
+  const uint64_t serial = active_inverter_->get_serial();
   if (success) {
     ESP_LOGI(TAG,
              "Exchange %012llX complete: tx_ch=%u tx=%s rx_start=%u packets=%u accepted=%u invalid=%u "
@@ -431,37 +371,45 @@ void HoymilesDtuRf24::log_exchange_summary_(bool success, const char *error, uin
     ESP_LOGW(TAG,
              "Exchange %012llX failed: reason=%s tx_ch=%u tx=%s status=0x%02X rx_start=%u packets=%u accepted=%u "
              "invalid=%u duplicate=%u duration=%ums",
-             serial, result, tx_channel, tx_result_, tx_status_, rx_channel, rx_packet_count_, frame_count_,
+             serial, error, tx_channel, tx_result_, tx_status_, rx_channel, rx_packet_count_, frame_count_,
              invalid_frame_count_, duplicate_frame_count_, static_cast<unsigned>(duration_ms));
   }
 }
 
-void HoymilesDtuRf24::read_available_packets_() {
-  uint8_t status = read_register_(NRF_REG_STATUS);
-  if ((status & NRF_STATUS_RX_DR) == 0 && (read_register_(NRF_REG_FIFO_STATUS) & NRF_FIFO_RX_EMPTY) != 0) {
+bool HoymilesDtuRf24::rx_fifo_empty_() { return (read_register_(NRF_REG_FIFO_STATUS) & NRF_FIFO_RX_EMPTY) != 0; }
+
+template <typename F>
+void HoymilesDtuRf24::drain_rx_fifo_(F &&on_packet) {
+  const uint8_t status = command_(NRF_NOP);
+  if ((status & NRF_STATUS_RX_DR) == 0 && rx_fifo_empty_()) {
     return;
   }
-  while ((read_register_(NRF_REG_FIFO_STATUS) & NRF_FIFO_RX_EMPTY) == 0) {
+  while (!rx_fifo_empty_()) {
     uint8_t packet[32];
     uint8_t len = 0;
     if (!rx_payload_(packet, &len)) {
       break;
     }
+    on_packet(packet, len);
+  }
+  clear_status_(NRF_STATUS_RX_DR);
+}
+
+void HoymilesDtuRf24::read_available_packets_() {
+  drain_rx_fifo_([this](const uint8_t *packet, uint8_t len) {
 #ifdef ESPHOME_LOG_HAS_DEBUG
-    char hex_buf[format_hex_pretty_size(sizeof(packet))];
+    char hex_buf[format_hex_pretty_size(32)];
     ESP_LOGD(TAG, "RX payload ch=%u len=%u data=%s", read_register_(NRF_REG_RF_CH), len,
              format_hex_pretty_to(hex_buf, packet, len, '.'));
 #endif
     ingest_packet_(packet, len);
-  }
-  clear_status_(NRF_STATUS_RX_DR);
+  });
 }
 
 void HoymilesDtuRf24::begin_rx_window_(uint32_t now) {
   rx_started_ms_ = now;
   last_channel_switch_ms_ = now;
-  current_rx_channel_index_ = rx_channel_index_;
-  rx_loop_channels_ = false;
+  current_rx_channel_index_ = rx_start_channel_index_();
   rx_pendular_ = false;
   start_listening_(HM_RF_CHANNELS[current_rx_channel_index_]);
   request_state_ = RequestState::RX_ACTIVE;
@@ -490,7 +438,7 @@ void HoymilesDtuRf24::stop_listening_() {
 // and reports any foreign DTU request it overhears. It never transmits a request; the radio's own
 // auto-ACK is the only emission (see dump_config note). Reuses the exchange RX config (2-byte HW
 // CRC, dynamic payload) so packets decode the same way telemetry does.
-void HoymilesDtuRf24::poll_monitor_(uint32_t now) {
+void HoymilesDtuRf24::poll_monitor(uint32_t now) {
   if (!monitoring_) {
     enter_monitor_(now);
     return;
@@ -522,30 +470,19 @@ void HoymilesDtuRf24::enter_monitor_(uint32_t now) {
   ESP_LOGD(TAG, "Scan monitor active (inverter + Search-ID address, hopping HM channels)");
 }
 
-void HoymilesDtuRf24::exit_monitor_() {
+void HoymilesDtuRf24::exit_monitor() {
   // The next exchange reprograms pipe 0/1 and the channel, so nothing else needs restoring here.
   stop_listening_();
   monitoring_ = false;
 }
 
 void HoymilesDtuRf24::read_monitor_packets_(uint32_t now) {
-  const uint8_t status = read_register_(NRF_REG_STATUS);
-  if ((status & NRF_STATUS_RX_DR) == 0 && (read_register_(NRF_REG_FIFO_STATUS) & NRF_FIFO_RX_EMPTY) != 0) {
-    return;
-  }
-  const uint64_t inverter_radio_id = inverters_.empty() ? 0 : inverters_.front()->get_radio_id();
-  while ((read_register_(NRF_REG_FIFO_STATUS) & NRF_FIFO_RX_EMPTY) == 0) {
-    uint8_t packet[32];
-    uint8_t len = 0;
-    if (!rx_payload_(packet, &len)) {
-      break;
-    }
+  drain_rx_fifo_([this, now](const uint8_t *packet, uint8_t len) {
     HmSniffResult sniff;
-    if (hm_classify_sniffed_packet(packet, len, inverter_radio_id, dtu_serial_, &sniff)) {
+    if (hm_classify_sniffed_packet(packet, len, monitor_radio_id_(), dtu_serial_, &sniff)) {
       report_scan_(sniff, HM_RF_CHANNELS[monitor_channel_index_], now);
     }
-  }
-  clear_status_(NRF_STATUS_RX_DR);
+  });
 }
 
 // Active scanner. Broadcasts the CCC report's discovery requests (Search-ID 0x02 / collect-info 0x06)
@@ -560,7 +497,7 @@ void HoymilesDtuRf24::start_scan_(uint32_t now) {
   // Start with Search-ID when it is enabled, otherwise the other command; advance_scan_probe_ then
   // alternates only between the enabled commands.
   scan_probe_collect_info_ = (scan_commands_ & HM_SCAN_CMD_SEARCH_ID) == 0;
-  begin_exchange_();
+  high_freq_.start();
   // The TX address and the pipe-0 (auto-ACK) address are the HM global Search-ID address for the
   // whole scan; only the channel and payload change per probe. Replies come back on pipe 1 (the DTU
   // address), programmed later by start_listening_.
@@ -590,15 +527,12 @@ void HoymilesDtuRf24::transmit_scan_probe_(uint32_t now) {
   ESP_LOGD(TAG, "Scan probe: %s ch=%u data=%s", scan_probe_collect_info_ ? "collect-info" : "search-id",
            HM_RF_CHANNELS[scan_probe_channel_index_], format_hex_pretty_to(hex_buf, request_, request_len_, '.'));
 #endif
-  if (tx_payload_(request_, request_len_)) {
-    request_state_ = RequestState::WAIT_TX_IRQ;
-  } else {
-    begin_scan_rx_window_(now);
-  }
+  tx_payload_(request_, request_len_);
+  request_state_ = RequestState::WAIT_TX_IRQ;
 }
 
 void HoymilesDtuRf24::poll_scan_tx_(uint32_t now) {
-  const uint8_t status = read_register_(NRF_REG_STATUS);
+  const uint8_t status = command_(NRF_NOP);
   const bool tx_ds = (status & NRF_STATUS_TX_DS) != 0;
   const bool max_rt = (status & NRF_STATUS_MAX_RT) != 0;
   // A TX_DS here means an inverter in range auto-ACKed the discovery request (report footnote 17).
@@ -629,22 +563,16 @@ void HoymilesDtuRf24::begin_scan_rx_window_(uint32_t now) {
 }
 
 void HoymilesDtuRf24::poll_scan_rx_(uint32_t now) {
-  while ((read_register_(NRF_REG_FIFO_STATUS) & NRF_FIFO_RX_EMPTY) == 0) {
-    uint8_t packet[32];
-    uint8_t len = 0;
-    if (!rx_payload_(packet, &len)) {
-      break;
-    }
-    // Log every raw reply during a scan (even ones that do not parse) so a bench test can tell "the
-    // inverter answered but we misparsed" from "nothing came back at all".
+  drain_rx_fifo_([this, now](const uint8_t *packet, uint8_t len) {
+  // Log every raw reply during a scan (even ones that do not parse) so a bench test can tell "the
+  // inverter answered but we misparsed" from "nothing came back at all".
 #ifdef ESPHOME_LOG_HAS_DEBUG
-    char hex_buf[format_hex_pretty_size(sizeof(packet))];
+    char hex_buf[format_hex_pretty_size(32)];
     ESP_LOGD(TAG, "Scan RX ch=%u len=%u data=%s", HM_RF_CHANNELS[scan_rx_channel_index_], len,
              format_hex_pretty_to(hex_buf, packet, len, '.'));
 #endif
     handle_scan_packet_(packet, len, now);
-  }
-  clear_status_(NRF_STATUS_RX_DR);
+  });
 
   if (now - scan_rx_started_ms_ >= SCAN_RX_WINDOW_MS) {
     advance_scan_probe_(now);
@@ -665,8 +593,7 @@ void HoymilesDtuRf24::handle_scan_packet_(const uint8_t *packet, uint8_t len, ui
     // either — the 0x82 opcode and the trailing CRC8 (both verified by hm_parse_search_id_response)
     // already authenticate the reply as a genuine answer to our scan. Only drop a reply whose echo
     // is neither our DTU serial nor the inverter's own serial, which would mean it was not ours.
-    if (dtu_serial_ == 0 || inverter.responder_dtu_serial == dtu_serial_ ||
-        inverter.responder_dtu_serial == inverter.serial_suffix) {
+    if (inverter.responder_dtu_serial == dtu_serial_ || inverter.responder_dtu_serial == inverter.serial_suffix) {
       report_discovered_(inverter, true, now);
     }
     return;
@@ -728,7 +655,7 @@ void HoymilesDtuRf24::finish_scan_(uint32_t now) {
   }
   exchange_kind_ = ExchangeKind::TELEMETRY;
   request_state_ = RequestState::IDLE;
-  end_exchange_();
+  high_freq_.stop();
 }
 
 void HoymilesDtuRf24::set_channel_(uint8_t channel) { write_register_(NRF_REG_RF_CH, channel); }
@@ -741,18 +668,11 @@ void HoymilesDtuRf24::set_rx_mode_(bool enabled) {
   write_register_(NRF_REG_CONFIG, config);
 }
 
-void HoymilesDtuRf24::set_ce_(bool level) {
-  if (ce_pin_ != nullptr) {
-    ce_pin_->digital_write(level);
-  }
-}
+void HoymilesDtuRf24::set_ce_(bool level) { ce_pin_->digital_write(level); }
 
 void HoymilesDtuRf24::clear_status_(uint8_t mask) { write_register_(NRF_REG_STATUS, mask); }
 
-bool HoymilesDtuRf24::tx_payload_(const uint8_t *payload, uint8_t len) {
-  if (payload == nullptr || len == 0 || len > 32) {
-    return false;
-  }
+void HoymilesDtuRf24::tx_payload_(const uint8_t *payload, uint8_t len) {
   command_(NRF_FLUSH_TX);
   clear_status_(NRF_STATUS_RX_DR | NRF_STATUS_TX_DS | NRF_STATUS_MAX_RT);
   set_rx_mode_(false);
@@ -760,7 +680,6 @@ bool HoymilesDtuRf24::tx_payload_(const uint8_t *payload, uint8_t len) {
   ESP_LOGD(TAG, "TX loaded fifo=0x%02X status=0x%02X config=0x%02X", read_register_(NRF_REG_FIFO_STATUS),
            read_register_(NRF_REG_STATUS), read_register_(NRF_REG_CONFIG));
   set_ce_(true);
-  return true;
 }
 
 bool HoymilesDtuRf24::rx_payload_(uint8_t *payload, uint8_t *len) {
@@ -769,7 +688,6 @@ bool HoymilesDtuRf24::rx_payload_(uint8_t *payload, uint8_t *len) {
     command_(NRF_FLUSH_RX);
     return false;
   }
-  memset(payload, 0, 32);
   command_(NRF_R_RX_PAYLOAD, nullptr, payload, width);
   *len = width;
   return true;

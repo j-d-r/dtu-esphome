@@ -4,7 +4,6 @@
 #include "esphome/core/log.h"
 
 #include <cstdio>
-#include <cstring>
 #include <ctime>
 
 namespace esphome::hoymiles_dtu {
@@ -19,28 +18,27 @@ void HoymilesDtuInverter::set_serial(uint64_t serial) {
   radio_id_ = hm_radio_id_from_serial(serial);
 }
 
-void HoymilesDtuInverter::set_channel_dc_voltage_sensor(uint8_t channel, sensor::Sensor *sensor) {
+void HoymilesDtuInverter::set_channel_sensor_(uint8_t channel, sensor::Sensor *HmChannelSensors::*field,
+                                              sensor::Sensor *sensor) {
   if (channel >= 1 && channel <= HM_MAX_CHANNELS) {
-    channels_[channel - 1].dc_voltage = sensor;
+    channels_[channel - 1].*field = sensor;
   }
+}
+
+void HoymilesDtuInverter::set_channel_dc_voltage_sensor(uint8_t channel, sensor::Sensor *sensor) {
+  set_channel_sensor_(channel, &HmChannelSensors::dc_voltage, sensor);
 }
 
 void HoymilesDtuInverter::set_channel_dc_current_sensor(uint8_t channel, sensor::Sensor *sensor) {
-  if (channel >= 1 && channel <= HM_MAX_CHANNELS) {
-    channels_[channel - 1].dc_current = sensor;
-  }
+  set_channel_sensor_(channel, &HmChannelSensors::dc_current, sensor);
 }
 
 void HoymilesDtuInverter::set_channel_dc_power_sensor(uint8_t channel, sensor::Sensor *sensor) {
-  if (channel >= 1 && channel <= HM_MAX_CHANNELS) {
-    channels_[channel - 1].dc_power = sensor;
-  }
+  set_channel_sensor_(channel, &HmChannelSensors::dc_power, sensor);
 }
 
 void HoymilesDtuInverter::set_channel_yield_today_sensor(uint8_t channel, sensor::Sensor *sensor) {
-  if (channel >= 1 && channel <= HM_MAX_CHANNELS) {
-    channels_[channel - 1].yield_today = sensor;
-  }
+  set_channel_sensor_(channel, &HmChannelSensors::yield_today, sensor);
 }
 
 void HoymilesDtuInverter::publish_telemetry(const HmTelemetry &telemetry, uint32_t now) {
@@ -95,10 +93,6 @@ void HoymilesDtuBase::radio_set_power_limit(uint16_t percent, bool persistent) {
     publish_radio_error_("radio not ready");
     return;
   }
-  if (inverters_.empty()) {
-    publish_radio_error_("no inverter configured");
-    return;
-  }
   power_limit_percent_ = percent;
   power_limit_persistent_ = persistent;
   power_limit_pending_ = true;
@@ -106,10 +100,9 @@ void HoymilesDtuBase::radio_set_power_limit(uint16_t percent, bool persistent) {
 }
 
 void HoymilesDtuBase::update() {
-  if (!radio_ok_) {
-    return;
-  }
-  // Checked once per interval, so an inverter goes offline at most one interval after its timeout.
+  // A failed radio marks the component failed in setup(), and ESPHome then never calls update().
+  // The offline check runs once per interval, so an inverter goes offline at most one interval after
+  // its timeout.
   const uint32_t now = millis();
   const uint32_t offline_timeout_ms = this->get_update_interval() * 4;
   for (auto *inverter : inverters_) {
@@ -123,14 +116,57 @@ void HoymilesDtuBase::conclude_exchange_(bool success, const char *error) {
   if (!success) {
     if (exchange_kind_ == ExchangeKind::DEV_CONTROL) {
       publish_radio_error_(error);
-    } else if (active_inverter_ != nullptr) {
+    } else {
       active_inverter_->set_last_error(error);
     }
   }
   active_inverter_ = nullptr;
+  high_freq_.stop();
 }
 
-void HoymilesDtuBase::begin_exchange_state_(ExchangeKind kind, HoymilesDtuInverter *inverter) {
+void HoymilesDtuBase::run_idle_(uint32_t now) {
+  if (power_limit_pending_) {
+    power_limit_pending_ = false;
+    leave_monitor_();
+    start_power_limit_request_(now);
+    return;
+  }
+  if (start_radio_work(now)) {
+    return;
+  }
+  if (HoymilesDtuInverter *inverter = next_due_inverter_()) {
+    leave_monitor_();
+    start_request_(inverter, now);
+    return;
+  }
+  if (scan_detection_) {
+    poll_monitor(now);
+    return;
+  }
+  this->disable_loop();
+}
+
+void HoymilesDtuBase::start_request_(HoymilesDtuInverter *inverter, uint32_t now) {
+  begin_exchange(ExchangeKind::TELEMETRY, inverter);
+  inverter->mark_poll_started();
+  if (!build_telemetry_request_(inverter, now)) {
+    finish_request(false, "request build failed", now);
+    return;
+  }
+  transmit_first_request(now);
+}
+
+void HoymilesDtuBase::start_power_limit_request_(uint32_t now) {
+  HoymilesDtuInverter *inverter = inverters_.front();
+  begin_exchange(ExchangeKind::DEV_CONTROL, inverter);
+  if (!build_power_limit_request_(inverter)) {
+    finish_request(false, "power-limit build failed", now);
+    return;
+  }
+  transmit_request(now);
+}
+
+void HoymilesDtuBase::begin_exchange(ExchangeKind kind, HoymilesDtuInverter *inverter) {
   exchange_kind_ = kind;
   active_inverter_ = inverter;
   frame_count_ = 0;
@@ -144,6 +180,9 @@ void HoymilesDtuBase::begin_exchange_state_(ExchangeKind kind, HoymilesDtuInvert
   dev_ctrl_got_response_ = false;
   dev_ctrl_confirmed_ = false;
   request_len_ = 0;
+  tx_attempt_ = 0;
+  record_attempt_ = 0;
+  high_freq_.start();
 }
 
 bool HoymilesDtuBase::build_telemetry_request_(HoymilesDtuInverter *inverter, uint32_t now) {

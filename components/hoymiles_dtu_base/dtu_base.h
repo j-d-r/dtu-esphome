@@ -7,7 +7,6 @@
 #include "esphome/core/helpers.h"
 
 #include <array>
-#include <string>
 #include <vector>
 
 namespace esphome::hoymiles_dtu {
@@ -61,6 +60,7 @@ class HoymilesDtuInverter {
 
  protected:
   void publish_status_();
+  void set_channel_sensor_(uint8_t channel, sensor::Sensor *HmChannelSensors::*field, sensor::Sensor *sensor);
 
   uint64_t serial_{0};
   uint64_t radio_id_{0};
@@ -79,10 +79,6 @@ class HoymilesDtuInverter {
 class HoymilesDtuBase : public PollingComponent {
  public:
   void set_scan_detection(bool enabled) { scan_detection_ = enabled; }
-  void set_dtu_serial(uint32_t dtu_serial) {
-    dtu_serial_ = dtu_serial;
-    dtu_serial_configured_ = true;
-  }
   void add_inverter(HoymilesDtuInverter *inverter) { inverters_.push_back(inverter); }
   SUB_TEXT_SENSOR(last_rx_payload)
   SUB_TEXT_SENSOR(last_radio_error)
@@ -108,8 +104,34 @@ class HoymilesDtuBase : public PollingComponent {
     SCAN,
   };
 
-  // Clear the per-exchange fragment/counter state and adopt `inverter` as the exchange target.
-  void begin_exchange_state_(ExchangeKind kind, HoymilesDtuInverter *inverter);
+  // The idle step of a hub's loop(), in priority order: a queued power limit, then the radio's own
+  // queued work (start_radio_work), then the next due inverter poll, then passive scan detection.
+  // With none of them pending the loop is disabled until update() or an action wakes it.
+  void run_idle_(uint32_t now);
+  // Start a telemetry poll of `inverter` / a DevControl power-limit exchange with the first inverter.
+  void start_request_(HoymilesDtuInverter *inverter, uint32_t now);
+  void start_power_limit_request_(uint32_t now);
+  void leave_monitor_() {
+    if (monitoring_) {
+      exit_monitor();
+    }
+  }
+  // Radio hooks for the shared exchange flow.
+  // Clear the per-exchange fragment/counter state, adopt `inverter` as the exchange target, and keep
+  // the loop at full speed. A radio overrides it to add its own per-exchange setup.
+  virtual void begin_exchange(ExchangeKind kind, HoymilesDtuInverter *inverter);
+  // Send request_ (again). The first transmission of a poll goes through transmit_first_request,
+  // which a radio overrides when it needs a preamble (the CMT2300A's channel change).
+  virtual void transmit_request(uint32_t now) = 0;
+  virtual void transmit_first_request(uint32_t now) { transmit_request(now); }
+  virtual void finish_request(bool success, const char *error, uint32_t now) = 0;
+  // Start radio-specific queued work (the nRF24 scanner); returns true when it started some.
+  virtual bool start_radio_work(uint32_t now) { return false; }
+  virtual void poll_monitor(uint32_t now) = 0;
+  // Stop passive monitoring and clear monitoring_.
+  virtual void exit_monitor() = 0;
+  // The inverter the passive scan monitor watches (the first one; the schema requires at least one).
+  uint64_t monitor_radio_id_() const { return inverters_.front()->get_radio_id(); }
   // Build the realtime-data request for `inverter` into request_/request_len_. Uses wall-clock time
   // when it is available, else uptime seconds. Returns false when the build failed.
   bool build_telemetry_request_(HoymilesDtuInverter *inverter, uint32_t now);
@@ -127,7 +149,7 @@ class HoymilesDtuBase : public PollingComponent {
   bool record_needs_retry_() const {
     return record_crc_error_ || (frame_count_ > 0 && frame_count_ < expected_frames_);
   }
-  // Why a telemetry exchange ended without a record, for finish_request_.
+  // Why a telemetry exchange ended without a record, for finish_request.
   const char *record_failure_reason_() const {
     if (record_crc_error_) {
       return "record CRC error";
@@ -135,7 +157,8 @@ class HoymilesDtuBase : public PollingComponent {
     return frame_count_ == 0 ? "no response" : "incomplete response";
   }
   // Shared end of a telemetry or DevControl exchange: report a failure where it belongs (the radio
-  // error sensor for DevControl, the inverter's last error otherwise) and drop the exchange target.
+  // error sensor for DevControl, the inverter's last error otherwise), drop the exchange target, and
+  // release the high-frequency loop.
   void conclude_exchange_(bool success, const char *error);
   // Why a DevControl exchange failed, and how its outcome reads in the exchange log.
   const char *dev_ctrl_failure_reason_() const {
@@ -156,9 +179,9 @@ class HoymilesDtuBase : public PollingComponent {
 
   std::vector<HoymilesDtuInverter *> inverters_;
   uint32_t dtu_serial_{0};
-  bool dtu_serial_configured_{false};
   bool radio_ok_{false};
   bool scan_detection_{false};
+  bool monitoring_{false};
   uint32_t scan_count_{0};
   uint32_t scan_last_report_ms_{0};
   ExchangeKind exchange_kind_{ExchangeKind::TELEMETRY};
@@ -171,6 +194,9 @@ class HoymilesDtuBase : public PollingComponent {
   uint8_t invalid_frame_count_{0};
   uint8_t duplicate_frame_count_{0};
   bool record_crc_error_{false};
+  uint8_t tx_attempt_{0};      // retransmits of the request when nothing came back, within one poll
+  uint8_t record_attempt_{0};  // whole-record re-requests when fragments are missing
+  HighFrequencyLoopRequester high_freq_;
   uint8_t request_[32]{};
   uint8_t request_len_{0};
   bool power_limit_pending_{false};
