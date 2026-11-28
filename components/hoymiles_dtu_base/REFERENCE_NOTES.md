@@ -147,6 +147,12 @@ Cross-checked between Ahoy and OpenDTU; where they disagree it is called out.
 - Trivially-copyable `TEMPLATABLE_VALUE(...)` fields need Python codegen to
   pass values through `cg.templatable(value, args, type)` before calling
   setters.
+- Both actions here (`radio_set_power_limit`, `scan_inverters`) only forward
+  values to a hub method, so since 2026-11-28 they are
+  `automation.register_apply_action` + `ApplyCall("method({}, {})", ...)` with
+  no C++ class (always synchronous). A non-templatable value that needs
+  converting (a time period, a list turned into a bitmask) gets a
+  `const_fn(config, value)` that returns the C++ argument text.
 - `Component::enable_loop_soon_any_context()` (declared in
   `esphome/core/component.h`) is `IRAM_ATTR`-safe; it sets the component's
   pending loop-enable flag and calls `wake_loop_any_context()`.
@@ -162,9 +168,9 @@ Cross-checked between Ahoy and OpenDTU; where they disagree it is called out.
   `update_interval:`; `cg.register_component()` calls `set_update_interval()`
   automatically when `CONF_UPDATE_INTERVAL` is present in config, so
   `PollingComponent` subclasses don't need to wire it by hand.
-- SPI host ownership (checked 2026-10-25 against installed 2026.10.0 and the
-  2026.6.3 tag CI uses). On ESP32, `spi:` uses the ESP-IDF SPI master driver
-  under both Arduino and ESP-IDF (`get_spi_interface()` returns
+- SPI host ownership (checked 2026-10-25 against 2026.10.0 and 2026.6.3, and
+  again 2026-11-28 against 2026.11.1, the version CI now uses). On ESP32,
+  `spi:` uses the ESP-IDF SPI master driver under both Arduino and ESP-IDF (`get_spi_interface()` returns
   `SPI2_HOST`/`SPI3_HOST`). It assigns hosts while the `spi` config is
   validated and stores each one as `interface_index` on the bus, so a
   component's final validation can see which hosts are free.
@@ -244,3 +250,79 @@ Ahoy has no HERF support. Not hardware-verified.
     (UAC 26, F 28, PAC 30, IAC 34, PF 36), T 38, length 42. OpenDTU reads both
     reactive power and the event code from offset 40, and marks Q, T and EVT
     "to be verified"; this component does the same.
+
+## OpenDTU v26.9.28 -> v26.11.11 (+ `9ea7f065`) review, 2026-11-28
+
+Source: `OpenDTU`, `git diff v26.9.28..HEAD -- lib/`.
+No new models, serial prefixes, commands or record layouts. Library changes:
+
+- **Parser hardening** (`AlarmLogParser` bounds check, `GridProfileParser`
+  unknown item definition, `StatisticsParser` signed write index and
+  `zeroFields` length, `HM_Abstract` misplaced cast in the alarm-count compare).
+  None applies here: this component parses no alarm log or grid profile, never
+  writes statistics fields back, and reads the realtime record at fixed offsets
+  behind a `min_len` check (covered by `tests/native/test_protocol.cpp`).
+- **nRF24 timing rework** (`317c9d6c`, `5c77539f` revert, `ccb1f15b`;
+  OpenDTU #3012). Not imported; it conflicts with the Ahoy model this component
+  follows, and is hardware-verified only by OpenDTU:
+  - Time slot 2596 us, channel slot 2 x 2596 = 5192 us.
+  - TX: hardware auto-retransmit off (`setRetries(2, 0)`); the DTU retries up to
+    10 times by hand on the same channel, one try per 2596 us slot.
+    This component uses `SETUP_RETR = 0x3F` (1500 us x 15) per attempt, then
+    moves to the next channel.
+  - On ACK the DTU counts itself "in sync" with that inverter: RX starts on the
+    **TX channel** and hops +1 index every 5192 us, phase-locked to the slot
+    that got the ACK. Each received packet re-anchors the phase (IRQ timestamp
+    minus estimated air time). Ahoy and this component instead start RX on
+    `txCh+3` and swing between two channels before a reverse sweep (see above).
+  - While in sync (same inverter, < 2 s since last ACK/packet), the next TX
+    waits for the start of the next RX slot and goes out on the following
+    channel; out of sync it just uses the next TX channel.
+  - `ccb1f15b` runs the radio loop from a 100 us hardware-timer task and
+    waits on a hardware timer instead of `delayMicroseconds`. ESPHome has no
+    direct equivalent; `micros()` plus `HighFrequencyLoopRequester` would be
+    the closest fit.
+  If HM reception is ever poor, a micros()-anchored 5192 us RX hop schedule
+  with per-packet re-sync is the part worth trying first, A/B on hardware.
+
+## ESPHome 2026.10.0 -> 2026.11.1 review, 2026-11-28
+
+Checked against the `../esphome` checkout at tag 2026.11.1 (1731 commits after
+2026.10.0). Next check due 2026-12-28.
+
+- Builds as-is. All 15 `tests/components/hoymiles_dtu/` fixtures compile with no
+  compiler or deprecation warnings, and `pytest tests/unit` passes (38/38).
+- None of the APIs deprecated in this range are used here: `EntityBase::get_name()`
+  (now `get_name_to()`/`get_log_name()`), named `status_momentary_warning/error`,
+  and the `TemplatableValue<std::string>` accessors.
+- SPI host facts above still hold. `get_hw_interface_list()`/`interface_index`
+  are unchanged for ESP32; nRF52 was added (`[["spi", "spi2"]]`), which
+  `_cmt_spi_host_index` never reaches because of its `CORE.is_esp32` guard.
+- Tooling: ESPHome moved to clang-tidy 23.1.4 and clang-format 23.1.3
+  (`requirements_dev.txt`, #21296). Its `.clang-tidy` added eight disabled checks
+  for 23: `bugprone-signed-bitwise`, `cppcoreguidelines-explicit-constructor`,
+  `misc-explicit-constructor`, `portability-no-assembler`,
+  `readability-redundant-lambda-parameter-list`, `readability-redundant-nested-if`,
+  `readability-trailing-comma`, `readability-trivial-switch`. Synced here on
+  2026-11-28: `.clang-tidy` checks, `scripts/clang-tidy.py` major 23, and the
+  pre-commit clang-format mirror v23.1.3.
+- New helpers, and the first version that has each (CI moved from 2026.6.3 to
+  2026.11.1 on 2026-11-28, so all of them are usable):
+  - `automation.register_apply_action` + `ApplyCall` (2026.10.0): replaces an
+    `Action` class that only forwards templatable values, e.g.
+    `ApplyCall("radio_set_power_limit({}, {})", ((CONF_PERCENT, cg.uint16),
+    (CONF_PERSISTENT, cg.bool_)))`. Adjacent apply/lambda actions merge into
+    one generated function (12-16 B RAM saved per merged action).
+  - `PUBLISH_STATE(entity, ...)` and `publish_optional()` in `entity_base.h`,
+    `setup_check(ok)` in `component.h`, `put_be16/24/32` and `put_le16/32` in
+    `helpers.h`, `pulse_reset()` in `gpio_pin.h` (all 2026.11.0).
+  - `SUB_SENSOR`/`SUB_TEXT_SENSOR` were already in 2026.6.3. ESPHome now asks
+    hubs to use them instead of hand-written setter/member pairs (#22051).
+  - Applied 2026-11-28: apply actions, `SUB_*`, `PUBLISH_STATE` and
+    `setup_check()`/`mark_failed(message)`. Not applicable: `pulse_reset()`
+    (the CMT2300A resets through a register, not a pin).
+- Both hubs now `disable_loop()` while idle with scan detection off;
+  `update()` (in the base), `radio_set_power_limit()`, `scan_inverters()` and
+  the radio IRQs wake them. Not yet run on hardware.
+- `protocol.cpp` stays free of `helpers.h` because `tests/native` only stubs
+  `hal.h`, so `put_le32`/`put_be32` are not worth using there.
