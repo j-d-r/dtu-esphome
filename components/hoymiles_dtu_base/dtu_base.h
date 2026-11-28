@@ -2,6 +2,7 @@
 
 #include "protocol.h"
 #include "esphome/components/sensor/sensor.h"
+#include "esphome/components/sensor/sensor_with_dedup.h"
 #include "esphome/components/text_sensor/text_sensor.h"
 #include "esphome/core/component.h"
 #include "esphome/core/helpers.h"
@@ -74,8 +75,9 @@ class HoymilesDtuInverter {
 
 // Radio-independent half of the DTU hub: the inverter list, the poll scheduler, the request
 // builders, fragment collection/decoding, the queued power-limit command, and every published
-// entity. The radio-specific halves derive from it and drive their own TX/RX state machine:
-// HoymilesDtuRf24 (nRF24, HM models) and HoymilesDtuCmt (CMT2300A, HMS models).
+// entity, and the exchange state machine that loop() runs. The radio-specific halves derive from
+// it and supply the TX/RX steps: HoymilesDtuRf24 (nRF24, HM models) and HoymilesDtuCmt (CMT2300A,
+// HMS models).
 class HoymilesDtuBase : public PollingComponent {
  public:
   void set_scan_detection(bool enabled) { scan_detection_ = enabled; }
@@ -83,7 +85,7 @@ class HoymilesDtuBase : public PollingComponent {
   SUB_TEXT_SENSOR(last_rx_payload)
   SUB_TEXT_SENSOR(last_radio_error)
   SUB_TEXT_SENSOR(scan_detected)
-  SUB_SENSOR(scan_severity)
+  SUB_SENSOR_WITH_DEDUP(scan_severity, uint8_t)
   SUB_TEXT_SENSOR(scan_result)
   SUB_SENSOR(scan_found_count)
 
@@ -96,8 +98,15 @@ class HoymilesDtuBase : public PollingComponent {
   // a poll still queued from the previous cycle (radio busy the whole time) simply stays queued. The
   // radio hubs disable their loop while there is nothing to do, so whatever queues work wakes it.
   void update() override;
+  // A failed radio marks the component failed in setup(), which stops loop() for good.
+  void loop() override;
 
  protected:
+  enum class RequestState : uint8_t {
+    IDLE,
+    TX_WAIT,
+    RX_ACTIVE,
+  };
   enum class ExchangeKind : uint8_t {
     TELEMETRY,
     DEV_CONTROL,
@@ -114,21 +123,33 @@ class HoymilesDtuBase : public PollingComponent {
   void leave_monitor_() {
     if (monitoring_) {
       exit_monitor();
+      monitoring_ = false;
     }
   }
+  // End a telemetry or DevControl exchange: log it, conclude_exchange_, stop the radio, and go idle.
+  void finish_request_(bool success, const char *error, uint32_t now);
   // Radio hooks for the shared exchange flow.
-  // Clear the per-exchange fragment/counter state, adopt `inverter` as the exchange target, and keep
-  // the loop at full speed. A radio overrides it to add its own per-exchange setup.
+  // Leave the scan monitor, clear the per-exchange fragment/counter state, adopt `inverter` as the
+  // exchange target, and keep the loop at full speed. A radio overrides it to add its own
+  // per-exchange setup.
   virtual void begin_exchange(ExchangeKind kind, HoymilesDtuInverter *inverter);
-  // Send request_ (again). The first transmission of a poll goes through transmit_first_request,
-  // which a radio overrides when it needs a preamble (the CMT2300A's channel change).
+  // Send request_ (again) and set request_state_ to TX_WAIT. The first transmission of a poll goes
+  // through transmit_first_request, which a radio overrides when it needs a preamble (the CMT2300A's
+  // channel change).
   virtual void transmit_request(uint32_t now) = 0;
   virtual void transmit_first_request(uint32_t now) { transmit_request(now); }
-  virtual void finish_request(bool success, const char *error, uint32_t now) = 0;
+  // The loop() steps while a transmission is in flight / while the receive window is open.
+  virtual void poll_tx(uint32_t now) = 0;
+  virtual void poll_rx(uint32_t now) = 0;
+  // The radio-specific exchange log line, and stopping the receiver, for finish_request_.
+  virtual void log_exchange_summary(bool success, const char *error, uint32_t now) = 0;
+  virtual void stop_radio() = 0;
   // Start radio-specific queued work (the nRF24 scanner); returns true when it started some.
   virtual bool start_radio_work(uint32_t now) { return false; }
+  // Passive scan monitor: enter_monitor starts listening and returns false when the radio could not;
+  // poll_monitor then runs on every idle loop until exit_monitor stops listening.
+  virtual bool enter_monitor(uint32_t now) = 0;
   virtual void poll_monitor(uint32_t now) = 0;
-  // Stop passive monitoring and clear monitoring_.
   virtual void exit_monitor() = 0;
   // The inverter the passive scan monitor watches (the first one; the schema requires at least one).
   uint64_t monitor_radio_id_() const { return inverters_.front()->get_radio_id(); }
@@ -149,7 +170,7 @@ class HoymilesDtuBase : public PollingComponent {
   bool record_needs_retry_() const {
     return record_crc_error_ || (frame_count_ > 0 && frame_count_ < expected_frames_);
   }
-  // Why a telemetry exchange ended without a record, for finish_request.
+  // Why a telemetry exchange ended without a record, for finish_request_.
   const char *record_failure_reason_() const {
     if (record_crc_error_) {
       return "record CRC error";
@@ -179,11 +200,11 @@ class HoymilesDtuBase : public PollingComponent {
 
   std::vector<HoymilesDtuInverter *> inverters_;
   uint32_t dtu_serial_{0};
-  bool radio_ok_{false};
   bool scan_detection_{false};
   bool monitoring_{false};
   uint32_t scan_count_{0};
   uint32_t scan_last_report_ms_{0};
+  RequestState request_state_{RequestState::IDLE};
   ExchangeKind exchange_kind_{ExchangeKind::TELEMETRY};
   HoymilesDtuInverter *active_inverter_{nullptr};
   uint32_t request_started_ms_{0};
@@ -194,8 +215,9 @@ class HoymilesDtuBase : public PollingComponent {
   uint8_t invalid_frame_count_{0};
   uint8_t duplicate_frame_count_{0};
   bool record_crc_error_{false};
-  uint8_t tx_attempt_{0};      // retransmits of the request when nothing came back, within one poll
-  uint8_t record_attempt_{0};  // whole-record re-requests when fragments are missing
+  uint8_t tx_attempt_{0};              // retransmits of the request when nothing came back, within one poll
+  uint8_t record_attempt_{0};          // whole-record re-requests when fragments are missing
+  const char *tx_result_{"not sent"};  // how the last transmission ended, for the exchange log
   HighFrequencyLoopRequester high_freq_;
   uint8_t request_[32]{};
   uint8_t request_len_{0};

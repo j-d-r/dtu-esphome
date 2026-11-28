@@ -48,16 +48,9 @@ class HoymilesDtuRf24 : public HoymilesDtuBase,
   void scan_inverters(uint32_t duration_ms, uint8_t commands);
 
   void setup() override;
-  void loop() override;
   void dump_config() override;
 
  protected:
-  enum class RequestState : uint8_t {
-    IDLE,
-    WAIT_TX_IRQ,
-    RX_ACTIVE,
-  };
-
   // The HM reply comes back rxOffset=3 channel indices from the TX channel; RX starts there.
   uint8_t rx_start_channel_index_() const { return (tx_channel_index_ + 3) % 5; }
   bool setup_radio_();
@@ -68,21 +61,20 @@ class HoymilesDtuRf24 : public HoymilesDtuBase,
   // Start a requested scan (scan_inverters) once the radio is idle.
   bool start_radio_work(uint32_t now) override;
   static void irq_handler(HoymilesDtuRf24 *arg);
-  void poll_tx_(uint32_t now);
-  void poll_rx_(uint32_t now);
-  void finish_request(bool success, const char *error, uint32_t now) override;
-  void log_exchange_summary_(bool success, const char *error, uint32_t now);
+  void poll_tx(uint32_t now) override;
+  void poll_rx(uint32_t now) override;
+  void log_exchange_summary(bool success, const char *error, uint32_t now) override;
+  void stop_radio() override { stop_listening_(); }
   void read_available_packets_();
   // Drain the RX FIFO, calling on_packet(packet, len) for each payload, then clear RX_DR. Costs one
-  // STATUS and one FIFO_STATUS read when nothing arrived.
+  // STATUS read when nothing arrived.
   template <typename F>
   void drain_rx_fifo_(F &&on_packet);
-  bool rx_fifo_empty_();
   // Passive scan detection: while idle, listen for foreign DTU requests to our inverter and for
   // Search-ID broadcasts, then report them. Receive-only — never transmits.
+  bool enter_monitor(uint32_t now) override;
   void poll_monitor(uint32_t now) override;
-  void enter_monitor_(uint32_t now);
-  void exit_monitor() override;
+  void exit_monitor() override { stop_listening_(); }
   void read_monitor_packets_(uint32_t now);
   // Active scanner (transmit-side discovery). A scan runs as a sequence of probes: each probe sends
   // one discovery command on one HM channel, then listens for replies on the DTU address before
@@ -143,13 +135,11 @@ class HoymilesDtuRf24 : public HoymilesDtuBase,
   uint8_t detected_config_{0xFF};
   uint8_t detected_setup_aw_{0xFF};
   uint8_t detected_rf_setup_{0xFF};
-  RequestState request_state_{RequestState::IDLE};
   uint32_t last_channel_switch_ms_{0};
   uint8_t tx_channel_index_{0};
   uint8_t current_rx_channel_index_{0};
   bool rx_pendular_{false};
   uint8_t tx_status_{0};
-  const char *tx_result_{"not sent"};
 };
 
 }  // namespace esphome::hoymiles_dtu

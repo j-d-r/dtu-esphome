@@ -41,16 +41,9 @@ class HoymilesDtuCmt : public HoymilesDtuBase {
   void set_tx_power(int8_t dbm) { radio_.set_tx_power_dbm(dbm); }
 
   void setup() override;
-  void loop() override;
   void dump_config() override;
 
  protected:
-  enum class RequestState : uint8_t {
-    IDLE,
-    TX_WAIT,
-    RX_ACTIVE,
-  };
-
   // What the in-flight transmission is. A poll of an inverter that is currently offline starts with
   // CHANNEL_CHANGE (sent on the boot frequency) and continues with REQUEST once that is on air.
   enum class TxStep : uint8_t {
@@ -61,16 +54,17 @@ class HoymilesDtuCmt : public HoymilesDtuBase {
   void transmit_first_request(uint32_t now) override;
   void transmit_channel_change_(uint32_t now);
   void transmit_request(uint32_t now) override;
-  void poll_tx_(uint32_t now);
+  void poll_tx(uint32_t now) override;
   void begin_rx_window_(uint32_t now);
-  void poll_rx_(uint32_t now);
+  void poll_rx(uint32_t now) override;
   void read_available_packets_(uint32_t now);
-  void finish_request(bool success, const char *error, uint32_t now) override;
-  void log_exchange_summary_(bool success, const char *error, uint32_t now);
+  void log_exchange_summary(bool success, const char *error, uint32_t now) override;
+  void stop_radio() override { radio_.stop_listening(); }
   // Passive, receive-only detection of foreign DTU traffic while idle. The CMT2300A has no address
   // filter, so this simply classifies everything that decodes on our working frequency.
+  bool enter_monitor(uint32_t now) override;
   void poll_monitor(uint32_t now) override;
-  void exit_monitor() override;
+  void exit_monitor() override { radio_.stop_listening(); }
   static void gpio3_handler(HoymilesDtuCmt *arg);
 
   Cmt2300a radio_;
@@ -80,10 +74,8 @@ class HoymilesDtuCmt : public HoymilesDtuBase {
   uint32_t frequency_hz_{0};
   uint8_t work_channel_{0};
   uint8_t boot_channel_{0};
-  RequestState request_state_{RequestState::IDLE};
   TxStep tx_step_{TxStep::REQUEST};
   int8_t last_rssi_dbm_{0};
-  const char *tx_result_{"not sent"};
 };
 
 }  // namespace esphome::hoymiles_dtu

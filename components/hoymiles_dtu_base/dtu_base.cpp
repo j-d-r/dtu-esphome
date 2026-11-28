@@ -89,7 +89,7 @@ void HoymilesDtuInverter::publish_status_() {
 }
 
 void HoymilesDtuBase::radio_set_power_limit(uint16_t percent, bool persistent) {
-  if (!radio_ok_) {
+  if (this->is_failed()) {
     publish_radio_error_("radio not ready");
     return;
   }
@@ -112,6 +112,28 @@ void HoymilesDtuBase::update() {
   this->enable_loop();
 }
 
+void HoymilesDtuBase::loop() {
+  const uint32_t now = millis();
+  switch (request_state_) {
+    case RequestState::IDLE:
+      run_idle_(now);
+      break;
+    case RequestState::TX_WAIT:
+      poll_tx(now);
+      break;
+    case RequestState::RX_ACTIVE:
+      poll_rx(now);
+      break;
+  }
+}
+
+void HoymilesDtuBase::finish_request_(bool success, const char *error, uint32_t now) {
+  log_exchange_summary(success, error, now);
+  conclude_exchange_(success, error);
+  stop_radio();
+  request_state_ = RequestState::IDLE;
+}
+
 void HoymilesDtuBase::conclude_exchange_(bool success, const char *error) {
   if (!success) {
     if (exchange_kind_ == ExchangeKind::DEV_CONTROL) {
@@ -127,7 +149,6 @@ void HoymilesDtuBase::conclude_exchange_(bool success, const char *error) {
 void HoymilesDtuBase::run_idle_(uint32_t now) {
   if (power_limit_pending_) {
     power_limit_pending_ = false;
-    leave_monitor_();
     start_power_limit_request_(now);
     return;
   }
@@ -135,12 +156,15 @@ void HoymilesDtuBase::run_idle_(uint32_t now) {
     return;
   }
   if (HoymilesDtuInverter *inverter = next_due_inverter_()) {
-    leave_monitor_();
     start_request_(inverter, now);
     return;
   }
   if (scan_detection_) {
-    poll_monitor(now);
+    if (monitoring_) {
+      poll_monitor(now);
+    } else {
+      monitoring_ = enter_monitor(now);
+    }
     return;
   }
   this->disable_loop();
@@ -150,7 +174,7 @@ void HoymilesDtuBase::start_request_(HoymilesDtuInverter *inverter, uint32_t now
   begin_exchange(ExchangeKind::TELEMETRY, inverter);
   inverter->mark_poll_started();
   if (!build_telemetry_request_(inverter, now)) {
-    finish_request(false, "request build failed", now);
+    finish_request_(false, "request build failed", now);
     return;
   }
   transmit_first_request(now);
@@ -160,13 +184,14 @@ void HoymilesDtuBase::start_power_limit_request_(uint32_t now) {
   HoymilesDtuInverter *inverter = inverters_.front();
   begin_exchange(ExchangeKind::DEV_CONTROL, inverter);
   if (!build_power_limit_request_(inverter)) {
-    finish_request(false, "power-limit build failed", now);
+    finish_request_(false, "power-limit build failed", now);
     return;
   }
   transmit_request(now);
 }
 
 void HoymilesDtuBase::begin_exchange(ExchangeKind kind, HoymilesDtuInverter *inverter) {
+  leave_monitor_();
   exchange_kind_ = kind;
   active_inverter_ = inverter;
   frame_count_ = 0;
@@ -182,6 +207,7 @@ void HoymilesDtuBase::begin_exchange(ExchangeKind kind, HoymilesDtuInverter *inv
   request_len_ = 0;
   tx_attempt_ = 0;
   record_attempt_ = 0;
+  tx_result_ = "not sent";
   high_freq_.start();
 }
 
@@ -208,10 +234,6 @@ void HoymilesDtuBase::ingest_packet_(const uint8_t *packet, uint8_t len) {
   if (last_rx_payload_text_sensor_ != nullptr) {
     char hex_buf[format_hex_pretty_size(HM_MAX_PACKET_SIZE)];
     last_rx_payload_text_sensor_->publish_state(format_hex_pretty_to(hex_buf, packet, len, '.'));
-  }
-  if (active_inverter_ == nullptr) {
-    invalid_frame_count_++;
-    return;
   }
   if (exchange_kind_ == ExchangeKind::DEV_CONTROL) {
     // DevControl confirmation (0xD1) doesn't fit the 0x95 realtime-frame shape hm_parse_frame
@@ -250,7 +272,7 @@ void HoymilesDtuBase::ingest_packet_(const uint8_t *packet, uint8_t len) {
 }
 
 bool HoymilesDtuBase::process_response_(uint32_t now) {
-  if (active_inverter_ == nullptr || frame_count_ < expected_frames_) {
+  if (frame_count_ < expected_frames_) {
     return false;
   }
   uint8_t payload[HM_MAX_PAYLOAD_SIZE];
@@ -315,12 +337,7 @@ void HoymilesDtuBase::report_scan_(const HmSniffResult &sniff, uint8_t channel, 
            static_cast<unsigned>(sniff.sender_dtu_serial), channel, sniff.targets_our_inverter);
   // Publish the numeric severity on every classified packet (un-throttled, de-duplicated) so an
   // escalation to a more serious opcode is surfaced immediately, not hidden behind the text throttle.
-  if (scan_severity_sensor_ != nullptr) {
-    const float value = static_cast<float>(sniff.severity);
-    if (!scan_severity_sensor_->has_state() || scan_severity_sensor_->state != value) {
-      scan_severity_sensor_->publish_state(value);
-    }
-  }
+  scan_severity_sensor_.publish_state_if_not_dup(sniff.severity);
   // Rate-limit the WARN/ERROR log and the published text so a continuous scan does not flood them;
   // the running count still climbs so Home Assistant sees each throttled update advance.
   if (scan_last_report_ms_ != 0 && now - scan_last_report_ms_ < SCAN_REPORT_THROTTLE_MS) {

@@ -17,7 +17,7 @@ gives visibility. Full background: the CCC report in `docs/hoymiles_dtu_vuln.pdf
 
 Key code:
 - `components/hoymiles_dtu_base/protocol.cpp` → `hm_classify_sniffed_packet()`
-- `components/hoymiles_dtu_rf24/dtu_rf24.cpp` → `enter_monitor_` / `poll_monitor`
+- `components/hoymiles_dtu_rf24/dtu_rf24.cpp` → `enter_monitor` / `poll_monitor`
   / `read_monitor_packets_`
 - Tunable (top of `dtu_rf24.cpp`): `MONITOR_CHANNEL_DWELL_MS` (20 ms).
 

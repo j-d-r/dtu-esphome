@@ -50,18 +50,25 @@ SCAN_COMMANDS_SCHEMA = cv.All(
     cv.ensure_list(cv.one_of(*SCAN_COMMAND_BITS, lower=True)), cv.Length(min=1)
 )
 
+# How long a scan runs and what it sends, shared by the scan_inverters action and
+# scan_on_boot.
+SCAN_OPTIONS_SCHEMA = cv.Schema(
+    {
+        cv.Optional(CONF_DURATION, default="20s"): cv.positive_time_period_milliseconds,
+        cv.Optional(
+            CONF_COMMANDS, default=["search_id", "collect_info"]
+        ): SCAN_COMMANDS_SCHEMA,
+    }
+)
+
 # A single bounded discovery scan fired once, a short delay after boot. It is
 # deliberately a one-shot, never a recurring timer: the scanner transmits, so it only
 # runs on an explicit trigger (this boot one-shot, the scan_inverters action, or a
 # button). `scan_on_boot: true` enables it with defaults; a mapping overrides the
 # delay/duration/commands.
-SCAN_ON_BOOT_SCHEMA = cv.Schema(
+SCAN_ON_BOOT_SCHEMA = SCAN_OPTIONS_SCHEMA.extend(
     {
         cv.Optional(CONF_DELAY, default="45s"): cv.positive_time_period_milliseconds,
-        cv.Optional(CONF_DURATION, default="20s"): cv.positive_time_period_milliseconds,
-        cv.Optional(
-            CONF_COMMANDS, default=["search_id", "collect_info"]
-        ): SCAN_COMMANDS_SCHEMA,
     }
 )
 
@@ -134,13 +141,9 @@ async def to_code(config):
 # Active over-the-air discovery scan. Transmits, so it only runs on an explicit
 # one-shot trigger (this action, a button, or scan_on_boot) - never a recurring timer.
 # nRF24 (HM) only; the CMT2300A hub has no scanner. See docs/scanner-spec.md.
-SCAN_INVERTERS_ACTION_SCHEMA = cv.Schema(
+SCAN_INVERTERS_ACTION_SCHEMA = SCAN_OPTIONS_SCHEMA.extend(
     {
         cv.GenerateID(): cv.use_id(HoymilesDtuRf24),
-        cv.Optional(CONF_DURATION, default="20s"): cv.positive_time_period_milliseconds,
-        cv.Optional(
-            CONF_COMMANDS, default=["search_id", "collect_info"]
-        ): SCAN_COMMANDS_SCHEMA,
     }
 )
 

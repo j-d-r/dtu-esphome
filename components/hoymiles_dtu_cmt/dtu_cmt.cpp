@@ -40,37 +40,13 @@ void HoymilesDtuCmt::setup() {
     ESP_LOGW(TAG, "GPIO3 pin is not an internal GPIO; polling the chip's interrupt flags instead");
   }
 
-  radio_ok_ = radio_.setup();
-  if (!this->setup_check(radio_ok_, LOG_STR("CMT2300A radio probe failed"))) {
+  if (!this->setup_check(radio_.setup(), LOG_STR("CMT2300A radio probe failed"))) {
     return;
   }
   // Park on the working frequency so an inverter that is already switched over is heard immediately.
   radio_.set_channel(work_channel_);
   ESP_LOGCONFIG(TAG, "CMT2300A radio ready on %.2f MHz, DTU serial 0x%08X", radio_.frequency_hz(work_channel_) / 1e6f,
                 static_cast<unsigned>(dtu_serial_));
-
-  for (auto *inverter : inverters_) {
-    if (!hm_model_is_hms(inverter->get_model())) {
-      ESP_LOGE(TAG, "Inverter %012llX is an %s: HM models use an nRF24 radio, not a CMT2300A", inverter->get_serial(),
-               hm_model_to_string(inverter->get_model()));
-    }
-  }
-}
-
-void HoymilesDtuCmt::loop() {
-  // A failed radio marks the component failed in setup(), which stops loop() for good.
-  const uint32_t now = millis();
-  switch (request_state_) {
-    case RequestState::IDLE:
-      run_idle_(now);
-      break;
-    case RequestState::TX_WAIT:
-      poll_tx_(now);
-      break;
-    case RequestState::RX_ACTIVE:
-      poll_rx_(now);
-      break;
-  }
 }
 
 void HoymilesDtuCmt::dump_config() {
@@ -83,7 +59,7 @@ void HoymilesDtuCmt::dump_config() {
   ESP_LOGCONFIG(TAG, "  SPI transport: %s",
                 radio_.using_hardware_spi() ? "hardware (3-wire half-duplex)" : "bit-banged");
   ESP_LOGCONFIG(TAG, "  Packet-received wake-up: %s", gpio3_pin_ != nullptr ? "GPIO3 interrupt" : "flag polling");
-  ESP_LOGCONFIG(TAG, "  Radio: %s", radio_ok_ ? "CMT2300A connected" : "not connected");
+  ESP_LOGCONFIG(TAG, "  Radio: %s", this->is_failed() ? "not connected" : "CMT2300A connected");
   const char *region = region_ == HM_REGION_EU
                            ? "EU (860 MHz band)"
                            : (region_ == HM_REGION_US ? "US (900 MHz band)" : "Brazil (900 MHz band)");
@@ -119,7 +95,6 @@ void HoymilesDtuCmt::transmit_channel_change_(uint32_t now) {
   }
   tx_step_ = TxStep::CHANNEL_CHANGE;
   request_started_ms_ = now;
-  tx_result_ = "not sent";
   // The inverter is listening on its boot frequency, so the command has to go out there.
   radio_.set_channel(boot_channel_);
 #ifdef ESPHOME_LOG_HAS_DEBUG
@@ -151,11 +126,11 @@ void HoymilesDtuCmt::transmit_request(uint32_t now) {
   if (radio_.begin_transmit(request_, request_len_)) {
     request_state_ = RequestState::TX_WAIT;
   } else {
-    finish_request(false, "transmit failed", now);
+    finish_request_(false, "transmit failed", now);
   }
 }
 
-void HoymilesDtuCmt::poll_tx_(uint32_t now) {
+void HoymilesDtuCmt::poll_tx(uint32_t now) {
   const bool done = radio_.transmit_done();
   if (!done && now - request_started_ms_ <= CMT_TX_TIMEOUT_MS) {
     return;
@@ -171,7 +146,7 @@ void HoymilesDtuCmt::poll_tx_(uint32_t now) {
     return;
   }
   if (!done) {
-    finish_request(false, "tx timeout", now);
+    finish_request_(false, "tx timeout", now);
     return;
   }
   begin_rx_window_(now);
@@ -180,18 +155,18 @@ void HoymilesDtuCmt::poll_tx_(uint32_t now) {
 void HoymilesDtuCmt::begin_rx_window_(uint32_t now) {
   rx_started_ms_ = now;
   if (!radio_.start_listening()) {
-    finish_request(false, "receive mode failed", now);
+    finish_request_(false, "receive mode failed", now);
     return;
   }
   request_state_ = RequestState::RX_ACTIVE;
 }
 
-void HoymilesDtuCmt::poll_rx_(uint32_t now) {
+void HoymilesDtuCmt::poll_rx(uint32_t now) {
   read_available_packets_(now);
 
   if (exchange_kind_ == ExchangeKind::DEV_CONTROL) {
     if (dev_ctrl_confirmed_) {
-      finish_request(true, "", now);
+      finish_request_(true, "", now);
       return;
     }
     if (now - rx_started_ms_ >= CMT_RX_TIMEOUT_MS) {
@@ -202,7 +177,7 @@ void HoymilesDtuCmt::poll_rx_(uint32_t now) {
         transmit_request(now);
         return;
       }
-      finish_request(false, dev_ctrl_failure_reason_(), now);
+      finish_request_(false, dev_ctrl_failure_reason_(), now);
     }
     return;
   }
@@ -210,7 +185,7 @@ void HoymilesDtuCmt::poll_rx_(uint32_t now) {
   if (process_response_(now)) {
     // A complete record means at least one packet passed the DTU-address check and set the RSSI.
     active_inverter_->publish_signal_strength(last_rssi_dbm_);
-    finish_request(true, "", now);
+    finish_request_(true, "", now);
     return;
   }
   if (now - rx_started_ms_ < CMT_RX_TIMEOUT_MS) {
@@ -231,7 +206,7 @@ void HoymilesDtuCmt::poll_rx_(uint32_t now) {
     transmit_request(now);
     return;
   }
-  finish_request(false, record_failure_reason_(), now);
+  finish_request_(false, record_failure_reason_(), now);
 }
 
 void HoymilesDtuCmt::read_available_packets_(uint32_t now) {
@@ -262,14 +237,7 @@ void HoymilesDtuCmt::read_available_packets_(uint32_t now) {
   }
 }
 
-void HoymilesDtuCmt::finish_request(bool success, const char *error, uint32_t now) {
-  log_exchange_summary_(success, error, now);
-  conclude_exchange_(success, error);
-  radio_.stop_listening();
-  request_state_ = RequestState::IDLE;
-}
-
-void HoymilesDtuCmt::log_exchange_summary_(bool success, const char *error, uint32_t now) {
+void HoymilesDtuCmt::log_exchange_summary(bool success, const char *error, uint32_t now) {
   if (exchange_kind_ == ExchangeKind::DEV_CONTROL) {
     ESP_LOGI(TAG, "Power limit %u%% (%s): %s -> %s", power_limit_percent_,
              power_limit_persistent_ ? "persistent" : "non-persistent", tx_result_, dev_ctrl_outcome_(success));
@@ -292,16 +260,16 @@ void HoymilesDtuCmt::log_exchange_summary_(bool success, const char *error, uint
   }
 }
 
-void HoymilesDtuCmt::poll_monitor(uint32_t now) {
-  if (!monitoring_) {
-    radio_.set_channel(work_channel_);
-    if (!radio_.start_listening()) {
-      return;
-    }
-    monitoring_ = true;
-    ESP_LOGD(TAG, "Scan monitor active on %.2f MHz", radio_.frequency_hz(work_channel_) / 1e6f);
-    return;
+bool HoymilesDtuCmt::enter_monitor(uint32_t now) {
+  radio_.set_channel(work_channel_);
+  if (!radio_.start_listening()) {
+    return false;
   }
+  ESP_LOGD(TAG, "Scan monitor active on %.2f MHz", radio_.frequency_hz(work_channel_) / 1e6f);
+  return true;
+}
+
+void HoymilesDtuCmt::poll_monitor(uint32_t now) {
   const uint64_t inverter_radio_id = monitor_radio_id_();
   while (radio_.packet_available()) {
     uint8_t packet[CMT_MAX_PACKET_LEN];
@@ -316,12 +284,7 @@ void HoymilesDtuCmt::poll_monitor(uint32_t now) {
   }
 }
 
-void HoymilesDtuCmt::exit_monitor() {
-  radio_.stop_listening();
-  monitoring_ = false;
-}
-
-// GPIO3 only wakes the loop promptly; poll_rx_ reads the chip's own interrupt flags, so there is no
+// GPIO3 only wakes the loop promptly; poll_rx reads the chip's own interrupt flags, so there is no
 // per-interrupt state to keep.
 void IRAM_ATTR HoymilesDtuCmt::gpio3_handler(HoymilesDtuCmt *arg) { arg->enable_loop_soon_any_context(); }
 
