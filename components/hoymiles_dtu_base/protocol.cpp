@@ -29,6 +29,39 @@ static void write_hm_u32_be(uint8_t *data, uint32_t value) {
   data[3] = value & 0xFF;
 }
 
+// The header every DTU request starts with: [0] opcode, [1..4] target inverter id, [5..8] DTU serial.
+// On-air byte order must match Ahoy exactly, or the inverter ACKs at the radio layer but rejects the
+// request at the app layer (it checks [1..4] against its own id) and routes its reply (to the
+// address derived from [5..8]) to somewhere we are not listening. The address bytes are
+// `0x01 + idbytes`, so [1..4] = inverter_address[1..4] = LSB-first of (radio_id>>8), and
+// [5..8] = dtu_address[1..4] = big-endian dtu_serial. (Ahoy's CP_U32_* macros are misnamed; this
+// reproduces their actual output, verified against a live capture: inverter id `82 80 69 89`.)
+static void write_request_header(uint8_t *buffer, uint8_t opcode, uint64_t inverter_radio_id, uint32_t dtu_serial) {
+  buffer[0] = opcode;
+  write_hm_u32_le(&buffer[1], static_cast<uint32_t>(inverter_radio_id >> 8));
+  write_hm_u32_be(&buffer[5], dtu_serial);
+}
+
+// Append the CRC16 over the control data (from [10]) and the trailing CRC8 to a request of `len`
+// bytes. Returns the new length.
+static uint8_t append_request_crcs(uint8_t *buffer, uint8_t len) {
+  const uint16_t crc16 = hm_crc16(&buffer[10], len - 10);
+  buffer[len++] = (crc16 >> 8) & 0xFF;
+  buffer[len++] = crc16 & 0xFF;
+  buffer[len] = hm_crc8(buffer, len);
+  return len + 1;
+}
+
+// True when packet[1..4] carries the inverter id of `inverter_radio_id` (the header layout above).
+static bool inverter_id_matches(const uint8_t *packet, uint64_t inverter_radio_id) {
+  for (uint8_t i = 0; i < 4; i++) {
+    if (packet[1 + i] != ((inverter_radio_id >> (8 * (i + 1))) & 0xFF)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 uint8_t hm_crc8(const uint8_t *data, size_t len) {
   uint8_t crc = 0;
   for (size_t i = 0; i < len; i++) {
@@ -93,28 +126,14 @@ uint8_t hm_build_realtime_request(uint64_t inverter_radio_id, uint32_t dtu_seria
     return 0;
   }
   memset(buffer, 0, 27);
-  buffer[0] = HM_TX_REQ_INFO;
-  // On-air byte order must match Ahoy exactly, or the inverter ACKs at the radio layer but rejects
-  // the request at the app layer (it checks [1..4] against its own id) and routes its reply (to the
-  // address derived from [5..8]) to somewhere we are not listening. The address bytes are
-  // `0x01 + idbytes`, so [1..4] = inverter_address[1..4] = LSB-first of (radio_id>>8), and
-  // [5..8] = dtu_address[1..4] = big-endian dtu_serial. (Ahoy's CP_U32_* macros are misnamed; this
-  // reproduces their actual output, verified against a live capture: inverter id `82 80 69 89`.)
-  write_hm_u32_le(&buffer[1], static_cast<uint32_t>(inverter_radio_id >> 8));
-  write_hm_u32_be(&buffer[5], dtu_serial);
+  write_request_header(buffer, HM_TX_REQ_INFO, inverter_radio_id, dtu_serial);
   buffer[9] = HM_ALL_FRAMES;
   buffer[10] = HM_REAL_TIME_RUN_DATA_DEBUG;
   // Timestamp is transmitted big-endian (MSB first). Confirmed two ways: a live on-air
   // capture of Ahoy (`6A 43 90 09` = a valid epoch) and Ahoy's source, where the
   // misleadingly-named CP_U32_LittleEndian macro actually writes MSB-first (helper.h).
   write_hm_u32_be(&buffer[12], timestamp);
-  uint8_t len = 24;
-  const uint16_t crc16 = hm_crc16(&buffer[10], len - 10);
-  buffer[len++] = (crc16 >> 8) & 0xFF;
-  buffer[len++] = crc16 & 0xFF;
-  buffer[len] = hm_crc8(buffer, len);
-  len++;
-  return len;
+  return append_request_crcs(buffer, 24);
 }
 
 uint8_t hm_build_power_limit_request(uint64_t inverter_radio_id, uint32_t dtu_serial, uint16_t percent, bool persistent,
@@ -123,10 +142,7 @@ uint8_t hm_build_power_limit_request(uint64_t inverter_radio_id, uint32_t dtu_se
     return 0;
   }
   memset(buffer, 0, 19);
-  buffer[0] = HM_TX_REQ_DEVCONTROL;
-  // Same id byte order as the realtime request (see hm_build_realtime_request).
-  write_hm_u32_le(&buffer[1], static_cast<uint32_t>(inverter_radio_id >> 8));
-  write_hm_u32_be(&buffer[5], dtu_serial);
+  write_request_header(buffer, HM_TX_REQ_DEVCONTROL, inverter_radio_id, dtu_serial);
   buffer[9] = HM_SINGLE_FRAME;
   buffer[10] = HM_DEV_CTRL_ACTIVE_POWER;
   buffer[11] = 0x00;
@@ -138,13 +154,7 @@ uint8_t hm_build_power_limit_request(uint64_t inverter_radio_id, uint32_t dtu_se
   const uint16_t control = persistent ? (hms ? 0x0003 : 0x0101) : 0x0001;
   buffer[14] = (control >> 8) & 0xFF;
   buffer[15] = control & 0xFF;
-  uint8_t len = 16;
-  const uint16_t crc16 = hm_crc16(&buffer[10], len - 10);
-  buffer[len++] = (crc16 >> 8) & 0xFF;
-  buffer[len++] = crc16 & 0xFF;
-  buffer[len] = hm_crc8(buffer, len);
-  len++;
-  return len;
+  return append_request_crcs(buffer, 16);
 }
 
 uint8_t hm_build_channel_change_request(uint64_t inverter_radio_id, uint32_t dtu_serial, HmCmtRegion region,
@@ -153,10 +163,7 @@ uint8_t hm_build_channel_change_request(uint64_t inverter_radio_id, uint32_t dtu
     return 0;
   }
   memset(buffer, 0, 15);
-  buffer[0] = HM_TX_CHANNEL_CHANGE;
-  // Same id byte order as the realtime request (see hm_build_realtime_request).
-  write_hm_u32_le(&buffer[1], static_cast<uint32_t>(inverter_radio_id >> 8));
-  write_hm_u32_be(&buffer[5], dtu_serial);
+  write_request_header(buffer, HM_TX_CHANNEL_CHANGE, inverter_radio_id, dtu_serial);
   // [9..11] identify the band the channel index belongs to: 02 15 21 on the 860 MHz band,
   // 03 17 3C on the 900 MHz band (OpenDTU ChannelChangeCommand::setCountryMode).
   if (region == HM_REGION_EU) {
@@ -176,15 +183,7 @@ uint8_t hm_build_channel_change_request(uint64_t inverter_radio_id, uint32_t dtu
 }
 
 bool hm_packet_addressed_to_dtu(const uint8_t *packet, uint8_t len, uint32_t dtu_serial) {
-  if (packet == nullptr || len < 9) {
-    return false;
-  }
-  for (uint8_t i = 0; i < 4; i++) {
-    if (packet[5 + i] != ((dtu_serial >> (8 * (3 - i))) & 0xFF)) {
-      return false;
-    }
-  }
-  return true;
+  return packet != nullptr && len >= 9 && read_u32_be(packet, 5) == dtu_serial;
 }
 
 bool hm_parse_frame(const uint8_t *packet, uint8_t len, uint64_t inverter_radio_id, HmFrame *frame) {
@@ -197,10 +196,8 @@ bool hm_parse_frame(const uint8_t *packet, uint8_t len, uint64_t inverter_radio_
   if (hm_crc8(packet, len - 1) != packet[len - 1]) {
     return false;
   }
-  for (uint8_t i = 0; i < 4; i++) {
-    if (packet[1 + i] != ((inverter_radio_id >> (8 * (i + 1))) & 0xFF)) {
-      return false;
-    }
+  if (!inverter_id_matches(packet, inverter_radio_id)) {
+    return false;
   }
   const uint8_t frame_id = packet[9] & 0x7F;
   if (frame_id == 0 || frame_id > HM_MAX_FRAME_COUNT) {
@@ -530,14 +527,7 @@ bool hm_classify_sniffed_packet(const uint8_t *packet, uint8_t len, uint64_t our
   if ((opcode & 0x80) != 0) {
     return false;
   }
-  // [1..4] is the target inverter id, LSB-first of (radio_id >> 8) == inverter address[1..4].
-  bool targets_our_inverter = true;
-  for (uint8_t i = 0; i < 4; i++) {
-    if (packet[1 + i] != ((our_inverter_radio_id >> (8 * (i + 1))) & 0xFF)) {
-      targets_our_inverter = false;
-      break;
-    }
-  }
+  const bool targets_our_inverter = inverter_id_matches(packet, our_inverter_radio_id);
 
   HmSniffResult result;
   result.opcode = opcode;
@@ -617,11 +607,10 @@ uint8_t hm_build_search_id_request(uint32_t dtu_serial, uint8_t *buffer, size_t 
     return 0;
   }
   memset(buffer, 0, 11);
-  buffer[0] = HM_TX_SEARCH_ID;
   // [1..4] is the target inverter id; a broadcast discovery leaves it zero ("do not matter" per the
   // CCC report section 4.3) so every in-range inverter treats itself as addressed. [5..8] is our DTU
-  // address, big-endian, and is where the reply is sent (same slot as hm_build_realtime_request).
-  write_hm_u32_be(&buffer[5], dtu_serial);
+  // address, where the reply is sent, as in every request header.
+  write_request_header(buffer, HM_TX_SEARCH_ID, 0, dtu_serial);
   buffer[9] = 0x00;
   buffer[10] = hm_crc8(buffer, 10);  // discovery requests carry only the app-layer CRC8, no CRC16
   return 11;
