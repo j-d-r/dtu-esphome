@@ -21,9 +21,8 @@ static constexpr uint8_t CMT_MAX_TX_ATTEMPTS = 3;
 static constexpr uint8_t CMT_MAX_RECORD_ATTEMPTS = 2;
 
 void HoymilesDtuCmt::setup() {
-  if (sclk_pin_ == nullptr || sdio_pin_ == nullptr || csb_pin_ == nullptr || fcsb_pin_ == nullptr) {
-    ESP_LOGE(TAG, "CMT2300A pins are not configured");
-    mark_failed();
+  const bool pins_set = sclk_pin_ != nullptr && sdio_pin_ != nullptr && csb_pin_ != nullptr && fcsb_pin_ != nullptr;
+  if (!this->setup_check(pins_set, LOG_STR("CMT2300A pins are not configured"))) {
     return;
   }
   if (!dtu_serial_configured_) {
@@ -35,7 +34,7 @@ void HoymilesDtuCmt::setup() {
   boot_channel_ = Cmt2300a::channel_from_frequency(region_, Cmt2300a::boot_frequency_hz(region_));
   if (work_channel_ == 0xFF || boot_channel_ == 0xFF) {
     ESP_LOGE(TAG, "%.2f MHz is not a valid channel for this region", work_frequency / 1e6f);
-    mark_failed();
+    this->mark_failed(LOG_STR("Frequency outside the region's band"));
     return;
   }
 
@@ -49,9 +48,7 @@ void HoymilesDtuCmt::setup() {
   }
 
   radio_ok_ = radio_.setup();
-  if (!radio_ok_) {
-    ESP_LOGE(TAG, "CMT2300A radio probe failed");
-    mark_failed();
+  if (!this->setup_check(radio_ok_, LOG_STR("CMT2300A radio probe failed"))) {
     return;
   }
   // Park on the working frequency so an inverter that is already switched over is heard immediately.

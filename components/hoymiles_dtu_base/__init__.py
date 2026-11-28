@@ -31,9 +31,6 @@ hoymiles_dtu_ns = cg.esphome_ns.namespace("hoymiles_dtu")
 HoymilesDtuBase = hoymiles_dtu_ns.class_("HoymilesDtuBase", cg.PollingComponent)
 HoymilesDtuInverter = hoymiles_dtu_ns.class_("HoymilesDtuInverter")
 HmModel = hoymiles_dtu_ns.enum("HmModel")
-RadioSetPowerLimitAction = hoymiles_dtu_ns.class_(
-    "RadioSetPowerLimitAction", automation.Action
-)
 
 # Radios, with the hub component and display name of each.
 NRF24 = "nrf24"
@@ -221,17 +218,13 @@ RADIO_SET_POWER_LIMIT_ACTION_SCHEMA = cv.Schema(
 )
 
 
-@automation.register_action(
+# Only forwards its values to the hub, which queues the command for the radio's state
+# machine, so it needs no C++ action class.
+automation.register_apply_action(
     "hoymiles_dtu_base.radio_set_power_limit",
-    RadioSetPowerLimitAction,
     RADIO_SET_POWER_LIMIT_ACTION_SCHEMA,
-    synchronous=True,
+    automation.ApplyCall(
+        "radio_set_power_limit({}, {})",
+        ((CONF_PERCENT, cg.uint16), (CONF_PERSISTENT, cg.bool_)),
+    ),
 )
-async def radio_set_power_limit_to_code(config, action_id, template_arg, args):
-    var = cg.new_Pvariable(action_id, template_arg)
-    await cg.register_parented(var, config[CONF_ID])
-    percent = await cg.templatable(config[CONF_PERCENT], args, cg.uint16)
-    persistent = await cg.templatable(config[CONF_PERSISTENT], args, cg.bool_)
-    cg.add(var.set_percent(percent))
-    cg.add(var.set_persistent(persistent))
-    return var

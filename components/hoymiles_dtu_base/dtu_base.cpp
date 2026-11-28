@@ -48,59 +48,29 @@ void HoymilesDtuInverter::publish_telemetry(const HmTelemetry &telemetry, uint32
   last_error_ = "";
   status_ = telemetry.ac_power > 0.1f ? PRODUCING : ONLINE;
 
-  if (ac_power_sensor_ != nullptr) {
-    ac_power_sensor_->publish_state(telemetry.ac_power);
-  }
-  if (ac_voltage_sensor_ != nullptr) {
-    ac_voltage_sensor_->publish_state(telemetry.ac_voltage);
-  }
-  if (ac_current_sensor_ != nullptr) {
-    ac_current_sensor_->publish_state(telemetry.ac_current);
-  }
-  if (ac_frequency_sensor_ != nullptr) {
-    ac_frequency_sensor_->publish_state(telemetry.ac_frequency);
-  }
-  if (reactive_power_sensor_ != nullptr) {
-    reactive_power_sensor_->publish_state(telemetry.reactive_power);
-  }
-  if (power_factor_sensor_ != nullptr) {
-    power_factor_sensor_->publish_state(telemetry.power_factor);
-  }
-  if (temperature_sensor_ != nullptr) {
-    temperature_sensor_->publish_state(telemetry.temperature);
-  }
-  if (yield_today_sensor_ != nullptr) {
-    yield_today_sensor_->publish_state(telemetry.yield_today);
-  }
-  if (yield_total_sensor_ != nullptr) {
-    yield_total_sensor_->publish_state(telemetry.yield_total);
-  }
+  PUBLISH_STATE(ac_power_sensor_, telemetry.ac_power);
+  PUBLISH_STATE(ac_voltage_sensor_, telemetry.ac_voltage);
+  PUBLISH_STATE(ac_current_sensor_, telemetry.ac_current);
+  PUBLISH_STATE(ac_frequency_sensor_, telemetry.ac_frequency);
+  PUBLISH_STATE(reactive_power_sensor_, telemetry.reactive_power);
+  PUBLISH_STATE(power_factor_sensor_, telemetry.power_factor);
+  PUBLISH_STATE(temperature_sensor_, telemetry.temperature);
+  PUBLISH_STATE(yield_today_sensor_, telemetry.yield_today);
+  PUBLISH_STATE(yield_total_sensor_, telemetry.yield_total);
   const uint8_t channel_count = hm_model_channel_count(model_);
   for (uint8_t i = 0; i < HM_MAX_CHANNELS; i++) {
     const bool in_range = i < channel_count;
     const auto &data = telemetry.channels[i];
     const auto &sensors = channels_[i];
-    if (sensors.dc_voltage != nullptr) {
-      sensors.dc_voltage->publish_state(in_range ? data.dc_voltage : NAN);
-    }
-    if (sensors.dc_current != nullptr) {
-      sensors.dc_current->publish_state(in_range ? data.dc_current : NAN);
-    }
-    if (sensors.dc_power != nullptr) {
-      sensors.dc_power->publish_state(in_range ? data.dc_power : NAN);
-    }
-    if (sensors.yield_today != nullptr) {
-      sensors.yield_today->publish_state(in_range ? data.yield_today : NAN);
-    }
+    PUBLISH_STATE(sensors.dc_voltage, in_range ? data.dc_voltage : NAN);
+    PUBLISH_STATE(sensors.dc_current, in_range ? data.dc_current : NAN);
+    PUBLISH_STATE(sensors.dc_power, in_range ? data.dc_power : NAN);
+    PUBLISH_STATE(sensors.yield_today, in_range ? data.yield_today : NAN);
   }
   publish_status_();
 }
 
-void HoymilesDtuInverter::publish_signal_strength(int8_t rssi_dbm) {
-  if (signal_strength_sensor_ != nullptr) {
-    signal_strength_sensor_->publish_state(rssi_dbm);
-  }
-}
+void HoymilesDtuInverter::publish_signal_strength(int8_t rssi_dbm) { PUBLISH_STATE(signal_strength_sensor_, rssi_dbm); }
 
 void HoymilesDtuInverter::mark_offline_if_expired(uint32_t now, uint32_t timeout_ms) {
   if (status_ == OFFLINE || last_seen_ms_ == 0 || now - last_seen_ms_ < timeout_ms) {
@@ -112,9 +82,7 @@ void HoymilesDtuInverter::mark_offline_if_expired(uint32_t now, uint32_t timeout
 }
 
 void HoymilesDtuInverter::publish_status_() {
-  if (status_text_sensor_ != nullptr) {
-    status_text_sensor_->publish_state(hm_status_to_string(status_));
-  }
+  PUBLISH_STATE(status_text_sensor_, hm_status_to_string(status_));
   if (last_seen_text_sensor_ != nullptr && last_seen_ms_ != 0) {
     char buffer[24];
     snprintf(buffer, sizeof(buffer), "%us", static_cast<unsigned>(last_seen_ms_ / 1000));
@@ -255,9 +223,7 @@ bool HoymilesDtuBase::process_response_(uint32_t now) {
 
 void HoymilesDtuBase::publish_radio_error_(const char *error) {
   ESP_LOGW(TAG, "Radio error: %s", error);
-  if (last_radio_error_text_sensor_ != nullptr) {
-    last_radio_error_text_sensor_->publish_state(error);
-  }
+  PUBLISH_STATE(last_radio_error_text_sensor_, error);
 }
 
 void HoymilesDtuBase::report_scan_(const HmSniffResult &sniff, uint8_t channel, uint32_t now) {
@@ -304,9 +270,7 @@ void HoymilesDtuBase::report_scan_(const HmSniffResult &sniff, uint8_t channel, 
   } else {
     ESP_LOGW(TAG, "Radio scan detected: %s", buffer);
   }
-  if (scan_detected_text_sensor_ != nullptr) {
-    scan_detected_text_sensor_->publish_state(buffer);
-  }
+  PUBLISH_STATE(scan_detected_text_sensor_, buffer);
 }
 
 void HoymilesDtuBase::expire_offline_inverters_(uint32_t now) {
