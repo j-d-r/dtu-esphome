@@ -33,10 +33,10 @@ scripts/clang-tidy.py          # add --fix to apply fix-its, --no-compile to reu
 
 `scripts/clang-tidy.py` compiles the ESP-IDF fixtures (`test.esp32-idf.yaml`
 and `test.hms-cmt-idf.yaml`) to get real compiler flags, then runs clang-tidy
-on the repo sources. It needs `esphome` and clang-tidy 22 (the version ESPHome
-pins) on the `PATH`. It uses `clang-tidy-22` if present, otherwise
-`clang-tidy` with a warning when that is another version. `--clang-tidy PATH`
-overrides it.
+on the repo sources. It needs `esphome` and clang-tidy 23 (the version ESPHome
+pins; `pip install clang-tidy==23.1.4`) on the `PATH`. It uses `clang-tidy-23`
+if present, otherwise `clang-tidy` with a warning when that is another version.
+`--clang-tidy PATH` overrides it.
 
 Hardware-in-the-loop checklists live in `tests/manual/`:
 [`hm4_readonly/`](../tests/manual/hm4_readonly/README.md) for HM telemetry and

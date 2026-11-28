@@ -37,9 +37,9 @@ FIXTURE_DIR = REPO / "tests" / "components" / "hoymiles_dtu"
 FIXTURES = ("test.esp32-idf.yaml", "test.hms-cmt-idf.yaml")
 OUT_DIR = REPO / ".esphome" / "clang-tidy"
 HEADER_FILTER = ".*/components/hoymiles_dtu_.*"
-# ESPHome pins clang-tidy 22 (requirements_dev.txt); its .clang-tidy is written for
+# ESPHome pins clang-tidy 23 (requirements_dev.txt); its .clang-tidy is written for
 # that release, and other majors add or drop checks.
-CLANG_TIDY_MAJOR = 22
+CLANG_TIDY_MAJOR = 23
 
 # GCC flags clang does not understand (from ESPHome's script/clang-tidy), plus the
 # precompiled-header warning: CMake's .gch is GCC-only and is dropped below.
