@@ -19,10 +19,6 @@ class HoymilesDtuCmt : public HoymilesDtuBase {
  public:
   void set_radio_pins(GPIOPin *sclk, GPIOPin *sdio, GPIOPin *csb, GPIOPin *fcsb) {
     radio_.set_pins(sclk, sdio, csb, fcsb);
-    sclk_pin_ = sclk;
-    sdio_pin_ = sdio;
-    csb_pin_ = csb;
-    fcsb_pin_ = fcsb;
   }
 #ifdef USE_ESP32
   void set_spi_host(spi_host_device_t host, bool fallback) { radio_.set_spi_host(host, fallback); }
@@ -62,45 +58,32 @@ class HoymilesDtuCmt : public HoymilesDtuBase {
     REQUEST,
   };
 
-  void start_request_(HoymilesDtuInverter *inverter, uint32_t now);
-  void start_power_limit_request_(uint32_t now);
-  // Reset the exchange state and counters for `inverter` and keep the loop at full speed.
-  void start_exchange_(ExchangeKind kind, HoymilesDtuInverter *inverter);
+  void transmit_first_request(uint32_t now) override;
   void transmit_channel_change_(uint32_t now);
-  void transmit_request_(uint32_t now);
+  void transmit_request(uint32_t now) override;
   void poll_tx_(uint32_t now);
   void begin_rx_window_(uint32_t now);
   void poll_rx_(uint32_t now);
   void read_available_packets_(uint32_t now);
-  void finish_request_(bool success, const char *error, uint32_t now);
+  void finish_request(bool success, const char *error, uint32_t now) override;
   void log_exchange_summary_(bool success, const char *error, uint32_t now);
   // Passive, receive-only detection of foreign DTU traffic while idle. The CMT2300A has no address
   // filter, so this simply classifies everything that decodes on our working frequency.
-  void poll_monitor_(uint32_t now);
-  void exit_monitor_();
+  void poll_monitor(uint32_t now) override;
+  void exit_monitor() override;
   static void gpio3_handler(HoymilesDtuCmt *arg);
 
   Cmt2300a radio_;
-  GPIOPin *sclk_pin_{nullptr};
-  GPIOPin *sdio_pin_{nullptr};
-  GPIOPin *csb_pin_{nullptr};
-  GPIOPin *fcsb_pin_{nullptr};
   GPIOPin *gpio3_pin_base_{nullptr};
   InternalGPIOPin *gpio3_pin_{nullptr};
-  bool gpio3_attached_{false};
   HmCmtRegion region_{HM_REGION_EU};
   uint32_t frequency_hz_{0};
   uint8_t work_channel_{0};
   uint8_t boot_channel_{0};
   RequestState request_state_{RequestState::IDLE};
   TxStep tx_step_{TxStep::REQUEST};
-  bool monitoring_{false};
-  uint8_t tx_attempt_{0};
-  uint8_t record_attempt_{0};
   int8_t last_rssi_dbm_{0};
-  bool got_rssi_{false};
   const char *tx_result_{"not sent"};
-  HighFrequencyLoopRequester high_freq_;
 };
 
 }  // namespace esphome::hoymiles_dtu

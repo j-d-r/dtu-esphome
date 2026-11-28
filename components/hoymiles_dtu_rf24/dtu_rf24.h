@@ -58,27 +58,31 @@ class HoymilesDtuRf24 : public HoymilesDtuBase,
     RX_ACTIVE,
   };
 
+  // The HM reply comes back rxOffset=3 channel indices from the TX channel; RX starts there.
+  uint8_t rx_start_channel_index_() const { return (tx_channel_index_ + 3) % 5; }
   bool setup_radio_();
   void configure_radio_();
-  void start_request_(HoymilesDtuInverter *inverter, uint32_t now);
-  void start_power_limit_request_(uint32_t now);
-  // Reset the exchange state and counters for `inverter`, keep the loop at full speed, and program
-  // the inverter's address as the TX and auto-ACK address.
-  void start_exchange_(ExchangeKind kind, HoymilesDtuInverter *inverter);
-  void transmit_request_(uint32_t now);
-  void begin_exchange_();
-  void end_exchange_();
+  // Also program the inverter's address as the TX and auto-ACK address.
+  void begin_exchange(ExchangeKind kind, HoymilesDtuInverter *inverter) override;
+  void transmit_request(uint32_t now) override;
+  // Start a requested scan (scan_inverters) once the radio is idle.
+  bool start_radio_work(uint32_t now) override;
   static void irq_handler(HoymilesDtuRf24 *arg);
   void poll_tx_(uint32_t now);
   void poll_rx_(uint32_t now);
-  void finish_request_(bool success, const char *error, uint32_t now);
+  void finish_request(bool success, const char *error, uint32_t now) override;
   void log_exchange_summary_(bool success, const char *error, uint32_t now);
   void read_available_packets_();
+  // Drain the RX FIFO, calling on_packet(packet, len) for each payload, then clear RX_DR. Costs one
+  // STATUS and one FIFO_STATUS read when nothing arrived.
+  template <typename F>
+  void drain_rx_fifo_(F &&on_packet);
+  bool rx_fifo_empty_();
   // Passive scan detection: while idle, listen for foreign DTU requests to our inverter and for
   // Search-ID broadcasts, then report them. Receive-only — never transmits.
-  void poll_monitor_(uint32_t now);
+  void poll_monitor(uint32_t now) override;
   void enter_monitor_(uint32_t now);
-  void exit_monitor_();
+  void exit_monitor() override;
   void read_monitor_packets_(uint32_t now);
   // Active scanner (transmit-side discovery). A scan runs as a sequence of probes: each probe sends
   // one discovery command on one HM channel, then listens for replies on the DTU address before
@@ -99,7 +103,7 @@ class HoymilesDtuRf24 : public HoymilesDtuBase,
   void set_rx_mode_(bool enabled);
   void set_ce_(bool level);
   void clear_status_(uint8_t mask);
-  bool tx_payload_(const uint8_t *payload, uint8_t len);
+  void tx_payload_(const uint8_t *payload, uint8_t len);
   bool rx_payload_(uint8_t *payload, uint8_t *len);
   uint8_t get_dynamic_payload_size_();
   uint8_t read_register_(uint8_t reg);
@@ -118,7 +122,6 @@ class HoymilesDtuRf24 : public HoymilesDtuBase,
   uint32_t scan_on_boot_delay_ms_{45000};
   uint32_t scan_on_boot_duration_ms_{20000};
   uint8_t scan_on_boot_commands_{0};
-  bool monitoring_{false};
   uint8_t monitor_channel_index_{0};
   uint32_t monitor_last_hop_ms_{0};
   // Active scanner runtime. A scan is requested by the action (scan_pending_) and then driven probe
@@ -143,16 +146,10 @@ class HoymilesDtuRf24 : public HoymilesDtuBase,
   RequestState request_state_{RequestState::IDLE};
   uint32_t last_channel_switch_ms_{0};
   uint8_t tx_channel_index_{0};
-  uint8_t tx_attempt_{0};      // acquisition burst attempt counter (0-based) within one poll
-  uint8_t record_attempt_{0};  // whole-record re-request counter when fragments are missing
-  uint8_t rx_channel_index_{0};
   uint8_t current_rx_channel_index_{0};
-  bool rx_loop_channels_{false};
   bool rx_pendular_{false};
   uint8_t tx_status_{0};
   const char *tx_result_{"not sent"};
-  bool irq_attached_{false};
-  HighFrequencyLoopRequester high_freq_;
 };
 
 }  // namespace esphome::hoymiles_dtu
