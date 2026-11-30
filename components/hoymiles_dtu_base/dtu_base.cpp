@@ -308,6 +308,31 @@ HoymilesDtuInverter *HoymilesDtuBase::next_due_inverter_() {
   return nullptr;
 }
 
+bool HoymilesDtuBase::setup_irq_pin_(gpio::InterruptType edge) {
+  if (irq_pin_ == nullptr) {
+    return false;
+  }
+  irq_pin_->setup();
+  if (!irq_pin_->is_internal()) {
+    return false;
+  }
+  static_cast<InternalGPIOPin *>(irq_pin_)->attach_interrupt(&HoymilesDtuBase::irq_handler, this, edge);
+  return true;
+}
+
+// The IRQ only wakes the loop promptly; poll_tx/poll_rx read the chip's flags directly, so there is
+// no per-IRQ state to keep.
+void IRAM_ATTR HoymilesDtuBase::irq_handler(HoymilesDtuBase *arg) { arg->enable_loop_soon_any_context(); }
+
+bool HoymilesDtuBase::record_retry_due_(uint8_t max_attempts) {
+  if (!record_needs_retry_() || ++record_attempt_ > max_attempts) {
+    return false;
+  }
+  ESP_LOGD(TAG, "Incomplete record %u/%u - re-requesting (attempt %u)", frame_count_, expected_frames_,
+           record_attempt_);
+  return true;
+}
+
 void HoymilesDtuBase::log_dtu_config_(const char *radio) {
   ESP_LOGCONFIG(TAG, "  Radio: %s %s", radio, this->is_failed() ? "not connected" : "connected");
   LOG_UPDATE_INTERVAL(this);

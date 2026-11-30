@@ -4,6 +4,7 @@
 #include "esphome/components/sensor/sensor.h"
 #include "esphome/components/text_sensor/text_sensor.h"
 #include "esphome/core/component.h"
+#include "esphome/core/gpio.h"
 #include "esphome/core/helpers.h"
 
 #include <array>
@@ -82,6 +83,9 @@ class HoymilesDtuBase : public PollingComponent {
   void add_inverter(HoymilesDtuInverter *inverter) { inverters_.push_back(inverter); }
   SUB_TEXT_SENSOR(last_rx_payload)
   SUB_TEXT_SENSOR(last_radio_error)
+  // Optional radio IRQ line. It only wakes the loop promptly; both radios poll the chip's own flags,
+  // so reception works without it.
+  void set_irq_pin(GPIOPin *pin) { irq_pin_ = pin; }
 
   // Queue an active-power-limit DevControl exchange for the first configured inverter. The radio's
   // state machine picks it up on the next idle loop, so this never blocks or transmits inline.
@@ -165,12 +169,21 @@ class HoymilesDtuBase : public PollingComponent {
     }
     return dev_ctrl_got_response_ ? "REJECTED" : "no confirmation frame";
   }
+  // Set up the IRQ pin and attach a wake-the-loop interrupt on `edge`. Returns whether an interrupt
+  // is attached; false when no pin is configured or it is not an internal GPIO.
+  bool setup_irq_pin_(gpio::InterruptType edge);
+  bool irq_attached_() const { return irq_pin_ != nullptr && irq_pin_->is_internal(); }
+  static void irq_handler(HoymilesDtuBase *arg);
+  // At an RX timeout with a record that needs re-requesting (record_needs_retry_), count one
+  // re-request against `max_attempts` and log it. True when the caller should re-transmit.
+  bool record_retry_due_(uint8_t max_attempts);
   void publish_radio_error_(const char *error);
   HoymilesDtuInverter *next_due_inverter_();
   // The shared tail of dump_config(); `radio` names the chip ("nRF24", "CMT2300A").
   void log_dtu_config_(const char *radio);
 
   std::vector<HoymilesDtuInverter *> inverters_;
+  GPIOPin *irq_pin_{nullptr};
   // Derived from the chip MAC, like Ahoy; every request carries it as the sender address.
   uint32_t dtu_serial_{hm_generate_dtu_serial()};
   RequestState request_state_{RequestState::IDLE};

@@ -22,14 +22,9 @@ static constexpr uint32_t RX_INITIAL_PENDULUM_MS = 85;
 static constexpr uint32_t RX_CHANNEL_DWELL_MS = 5;
 
 void HoymilesDtuRf24::setup() {
-  if (irq_pin_ != nullptr) {
-    irq_pin_->setup();
-    irq_pin_->attach_interrupt(&HoymilesDtuRf24::irq_handler, this, gpio::INTERRUPT_FALLING_EDGE);
-  } else if (irq_pin_base_ != nullptr) {
-    irq_pin_base_->setup();
-    ESP_LOGW(TAG, "IRQ pin is not an internal GPIO; using high-frequency polling fallback during exchanges");
-  } else {
-    ESP_LOGW(TAG, "IRQ pin is not configured; using high-frequency polling fallback during exchanges");
+  if (!setup_irq_pin_(gpio::INTERRUPT_FALLING_EDGE)) {
+    ESP_LOGW(TAG, "IRQ pin is %s; using high-frequency polling fallback during exchanges",
+             irq_pin_ == nullptr ? "not configured" : "not an internal GPIO");
   }
 
   if (!radio_.setup()) {
@@ -38,6 +33,10 @@ void HoymilesDtuRf24::setup() {
     this->mark_failed(LOG_STR("nRF24 radio probe failed"));
     return;
   }
+  // The DTU's own address never changes, so pipe 1 is programmed once.
+  uint8_t dtu_address[5];
+  hm_radio_id_to_address(hm_radio_id_from_serial(dtu_serial_), dtu_address);
+  radio_.set_rx_address(dtu_address);
   ESP_LOGCONFIG(TAG, "nRF24 radio ready, DTU serial 0x%08X", static_cast<unsigned>(dtu_serial_));
 }
 
@@ -45,25 +44,19 @@ void HoymilesDtuRf24::dump_config() {
   ESP_LOGCONFIG(TAG, "Hoymiles DTU (HM / nRF24L01+):");
   LOG_PIN("  CS Pin: ", radio_.get_cs_pin());
   LOG_PIN("  CE Pin: ", radio_.get_ce_pin());
-  LOG_PIN("  IRQ Pin: ", this->irq_pin_base_);
-  ESP_LOGCONFIG(TAG, "  IRQ mode: %s",
-                irq_pin_ != nullptr ? "falling-edge interrupt" : "high-frequency polling fallback");
+  LOG_PIN("  IRQ Pin: ", this->irq_pin_);
+  ESP_LOGCONFIG(TAG, "  IRQ mode: %s", irq_attached_() ? "falling-edge interrupt" : "high-frequency polling fallback");
   ESP_LOGCONFIG(TAG, "  STATUS=0x%02X CONFIG=0x%02X SETUP_AW=0x%02X RF_SETUP=0x%02X", radio_.get_detected_status(),
                 radio_.get_detected_config(), radio_.get_detected_setup_aw(), radio_.get_detected_rf_setup());
   log_dtu_config_("nRF24");
 }
 
-// The nRF IRQ only wakes the loop promptly; poll_tx/poll_rx read STATUS directly, so there is no
-// per-IRQ state to keep.
-void IRAM_ATTR HoymilesDtuRf24::irq_handler(HoymilesDtuRf24 *arg) { arg->enable_loop_soon_any_context(); }
-
 void HoymilesDtuRf24::begin_exchange(ExchangeKind kind, HoymilesDtuInverter *inverter) {
   HoymilesDtuBase::begin_exchange(kind, inverter);
   tx_status_ = 0;
   // The inverter TX/ACK address is stable for the whole exchange; program it once.
-  uint8_t inverter_address[5];
-  hm_radio_id_to_address(inverter->get_radio_id(), inverter_address);
-  radio_.set_tx_address(inverter_address);
+  hm_radio_id_to_address(inverter->get_radio_id(), inverter_address_);
+  radio_.set_tx_address(inverter_address_);
 }
 
 // Build and transmit one acquisition request. Called for the first attempt and for each
@@ -81,13 +74,11 @@ void HoymilesDtuRf24::transmit_request(uint32_t now) {
 
 #ifdef ESPHOME_LOG_HAS_DEBUG
   if (tx_attempt_ == 0) {
-    uint8_t inverter_address[5];
-    hm_radio_id_to_address(active_inverter_->get_radio_id(), inverter_address);
-    char addr_buf[format_hex_pretty_size(sizeof(inverter_address))];
+    char addr_buf[format_hex_pretty_size(sizeof(inverter_address_))];
     char hex_buf[format_hex_pretty_size(sizeof(request_))];
     ESP_LOGD(TAG, "TX request inverter=%012llX ch=%u addr=%s len=%u data=%s", active_inverter_->get_serial(),
              HM_RF_CHANNELS[tx_channel_index_],
-             format_hex_pretty_to(addr_buf, inverter_address, sizeof(inverter_address), '.'), request_len_,
+             format_hex_pretty_to(addr_buf, inverter_address_, sizeof(inverter_address_), '.'), request_len_,
              format_hex_pretty_to(hex_buf, request_, request_len_, '.'));
   }
 #endif
@@ -130,9 +121,7 @@ void HoymilesDtuRf24::begin_rx_window_(uint32_t now) {
   last_channel_switch_ms_ = now;
   current_rx_channel_index_ = rx_start_channel_index_();
   rx_pendular_ = false;
-  uint8_t dtu_address[5];
-  hm_radio_id_to_address(hm_radio_id_from_serial(dtu_serial_), dtu_address);
-  radio_.start_listening(HM_RF_CHANNELS[current_rx_channel_index_], dtu_address);
+  radio_.start_listening(HM_RF_CHANNELS[current_rx_channel_index_]);
   request_state_ = RequestState::RX_ACTIVE;
 }
 
@@ -161,9 +150,7 @@ void HoymilesDtuRf24::poll_rx(uint32_t now) {
     // CRC16. Re-request the whole record (keeping fragments we already have — read_available_packets_
     // dedups by id) up to a small budget, instead of giving up. Mirrors Ahoy's missing-fragment
     // retransmit.
-    if (record_needs_retry_() && ++record_attempt_ <= MAX_RECORD_ATTEMPTS) {
-      ESP_LOGD(TAG, "Incomplete record %u/%u - re-requesting (attempt %u)", frame_count_, expected_frames_,
-               record_attempt_);
+    if (record_retry_due_(MAX_RECORD_ATTEMPTS)) {
       tx_attempt_ = 0;  // give the re-request a fresh acquisition burst
       transmit_request(now);
       return;
@@ -186,14 +173,9 @@ void HoymilesDtuRf24::poll_rx(uint32_t now) {
   last_channel_switch_ms_ = now;
 }
 
-// Drain the RX FIFO into ingest_packet_, then clear RX_DR (also when it was raised with the FIFO
-// already empty, so the IRQ line is released). Costs one STATUS read when nothing arrived.
+// Drain the RX FIFO into ingest_packet_. Costs one STATUS read when nothing arrived.
 void HoymilesDtuRf24::read_available_packets_() {
-  bool available = radio_.packet_available();
-  if (!available && !radio_.rx_flag_raised()) {
-    return;
-  }
-  while (available) {
+  while (radio_.packet_available()) {
     uint8_t packet[HM_MAX_PACKET_SIZE];
     const uint8_t len = radio_.read_packet(packet);
     if (len == 0) {
@@ -205,9 +187,7 @@ void HoymilesDtuRf24::read_available_packets_() {
              format_hex_pretty_to(hex_buf, packet, len, '.'));
 #endif
     ingest_packet_(packet, len);
-    available = radio_.packet_available();
   }
-  radio_.clear_rx_flag();
 }
 
 void HoymilesDtuRf24::log_exchange_summary(bool success, const char *error, uint32_t now) {

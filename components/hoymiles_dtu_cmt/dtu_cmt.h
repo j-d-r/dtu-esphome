@@ -2,7 +2,6 @@
 
 #include "cmt2300a.h"
 #include "esphome/components/hoymiles_dtu_base/dtu_base.h"
-#include "esphome/core/gpio.h"
 
 namespace esphome::hoymiles_dtu {
 
@@ -23,14 +22,6 @@ class HoymilesDtuCmt : public HoymilesDtuBase {
 #ifdef USE_ESP32
   void set_spi_host(spi_host_device_t host, bool fallback) { radio_.set_spi_host(host, fallback); }
 #endif
-  // Optional IRQ line: the CMT2300A's GPIO3 (INT2 = packet received). Only wakes the loop earlier;
-  // reception works without it because the loop polls the chip's interrupt flags anyway.
-  void set_irq_pin(GPIOPin *pin) {
-    irq_pin_base_ = pin;
-    if (pin != nullptr && pin->is_internal()) {
-      irq_pin_ = static_cast<InternalGPIOPin *>(pin);
-    }
-  }
   void set_region(HmCmtRegion region) {
     region_ = region;
     radio_.set_region(region);
@@ -51,7 +42,6 @@ class HoymilesDtuCmt : public HoymilesDtuBase {
     REQUEST,
   };
 
-  static void irq_handler(HoymilesDtuCmt *arg);
   void transmit_first_request(uint32_t now) override;
   void transmit_channel_change_(uint32_t now);
   void transmit_request(uint32_t now) override;
@@ -63,8 +53,6 @@ class HoymilesDtuCmt : public HoymilesDtuBase {
   void stop_radio() override { radio_.stop_listening(); }
 
   Cmt2300a radio_;
-  GPIOPin *irq_pin_base_{nullptr};
-  InternalGPIOPin *irq_pin_{nullptr};
   HmCmtRegion region_{HM_REGION_EU};
   uint32_t frequency_hz_{0};
   uint8_t work_channel_{0};
