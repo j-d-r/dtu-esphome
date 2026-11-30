@@ -35,7 +35,7 @@ important, easy-to-get-wrong part: the *printed* inverter serial is
 produces radio address `01 82 80 69 89`, but naively parsing it as
 decimal-116182806989 computes a completely different (wrong) address that the
 inverter will never answer to. This bit the project early on; `validate_serial`
-in `__init__.py` and `parse_serial` in `protocol.py` exist specifically to keep
+and `parse_serial` in `components/hoymiles_dtu_base/__init__.py` exist to keep
 it correct.
 
 ## The telemetry exchange

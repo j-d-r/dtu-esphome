@@ -1,4 +1,5 @@
 import logging
+import string
 from typing import NamedTuple
 
 import esphome.codegen as cg
@@ -14,7 +15,6 @@ from .const import (
     CONF_PERSISTENT,
     CONF_SERIAL,
 )
-from .protocol import parse_serial
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -110,6 +110,21 @@ def find_inverter_model(full_config, inverter_id):
             if inverter[CONF_ID].id == inverter_id.id:
                 return str(inverter[CONF_MODEL])
     return None
+
+
+def parse_serial(text: str) -> int:
+    """Printed inverter serial (12 hex digits, e.g. "116182806989") -> its value.
+
+    The printed digits are hexadecimal: they are the serial's bytes as they go on air,
+    and some models print letters (e.g. HMS prefix 114A). Parsing them as a decimal
+    number would compute the wrong radio address.
+    """
+    if not isinstance(text, str):
+        raise ValueError("serial must be a string")
+    text = text.strip()
+    if len(text) != 12 or not all(c in string.hexdigits for c in text):
+        raise ValueError("serial must be exactly 12 hexadecimal digits")
+    return int(text, 16)
 
 
 def validate_serial(value):
