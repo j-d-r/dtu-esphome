@@ -39,7 +39,7 @@ otherwise the config is rejected. Options common to both:
     there is none, if a pin is `inverted`, on non-ESP32 targets, or if the host
     fails to initialise at boot.
   - `hardware`: require a free hardware host. Config validation fails if
-    there is none.
+    there is none, and on non-ESP32 targets (RP2040/RP2350).
   - `spi2` / `spi3` (whichever names the chip has): require that host.
     Validation fails if a `spi:` bus already uses it.
   - `software`: always bit-bang (~330 kHz).

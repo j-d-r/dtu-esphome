@@ -1,0 +1,59 @@
+# Raspberry Pi Pico 2 W (RP2350, arduino-pico). nRF24L01+ on the chip's SPI0 through
+# ESPHome's `spi:` bus.
+substitutions:
+  board: rpipico2w
+  sck_pin: GPIO18
+  mosi_pin: GPIO19
+  miso_pin: GPIO16
+  cs_pin: GPIO17
+  ce_pin: GPIO20
+  irq_pin: GPIO21
+
+esphome:
+  name: hoymiles-dtu-rp2350
+
+rp2:
+  board: ${board}
+
+logger:
+
+spi:
+  id: dtu_spi
+  clk_pin: ${sck_pin}
+  mosi_pin: ${mosi_pin}
+  miso_pin: ${miso_pin}
+
+external_components:
+  - source:
+      type: local
+      path: ../../../components
+    components: [hoymiles_dtu_base, hoymiles_dtu_rf24]
+
+hoymiles_dtu_rf24:
+  id: dtu
+  spi_id: dtu_spi
+  cs_pin: ${cs_pin}
+  ce_pin: ${ce_pin}
+  irq_pin: ${irq_pin}
+  update_interval: 15s
+  pa_level: low
+  inverters:
+    - id: hm2
+      serial: "114180000000"
+      model: hm_800
+
+sensor:
+  - platform: hoymiles_dtu_base
+    inverter_id: hm2
+    ac_power: {name: "HM AC Power"}
+    yield_total: {name: "HM Yield Total"}
+    channels:
+      - number: 1
+        dc_power: {name: "HM CH1 DC Power"}
+      - number: 2
+        dc_power: {name: "HM CH2 DC Power"}
+
+text_sensor:
+  - platform: hoymiles_dtu_base
+    inverter_id: hm2
+    status: {name: "HM Status"}
