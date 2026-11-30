@@ -148,12 +148,12 @@ Cross-checked between Ahoy and OpenDTU; where they disagree it is called out.
 - Trivially-copyable `TEMPLATABLE_VALUE(...)` fields need Python codegen to
   pass values through `cg.templatable(value, args, type)` before calling
   setters.
-- Both actions here (`radio_set_power_limit`, `scan_inverters`) only forward
-  values to a hub method, so since 2026-11-28 they are
-  `automation.register_apply_action` + `ApplyCall("method({}, {})", ...)` with
-  no C++ class (always synchronous). A non-templatable value that needs
-  converting (a time period, a list turned into a bitmask) gets a
-  `const_fn(config, value)` that returns the C++ argument text.
+- The action here (`radio_set_power_limit`) only forwards values to a hub
+  method, so since 2026-11-28 it is `automation.register_apply_action` +
+  `ApplyCall("method({}, {})", ...)` with no C++ class (always synchronous). A
+  non-templatable value that needs converting (a time period, a list turned
+  into a bitmask) gets a `const_fn(config, value)` that returns the C++
+  argument text.
 - `Component::enable_loop_soon_any_context()` (declared in
   `esphome/core/component.h`) is `IRAM_ATTR`-safe; it sets the component's
   pending loop-enable flag and calls `wake_loop_any_context()`.
@@ -325,9 +325,10 @@ Checked against the `../esphome` checkout at tag 2026.11.1 (1731 commits after
   - Applied 2026-11-28: apply actions, `SUB_*`, `PUBLISH_STATE` and
     `setup_check()`/`mark_failed(message)`. Not applicable: `pulse_reset()`
     (the CMT2300A resets through a register, not a pin).
-- Both hubs now `disable_loop()` while idle with scan detection off;
-  `update()` (in the base), `radio_set_power_limit()`, `scan_inverters()` and
-  the radio IRQs wake them. Not yet run on hardware.
+- Both hubs now `disable_loop()` while idle; `update()` (in the base),
+  `radio_set_power_limit()` and the radio IRQs wake them. Not yet run on
+  hardware. (Scan detection and the nRF24 scanner were removed on
+  2026-11-30.)
 - `protocol.cpp` stays free of `helpers.h` because `tests/native` only stubs
   `hal.h`, so `put_le32`/`put_be32` are not worth using there.
 

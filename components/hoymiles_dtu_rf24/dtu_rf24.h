@@ -15,11 +15,6 @@ enum HmPaLevel : uint8_t {
   PA_MAX = 3,
 };
 
-// Discovery commands the active scanner may transmit, as a bitmask (see scan_inverters). Kept in
-// sync with the Python `commands:` option mapping in __init__.py.
-static constexpr uint8_t HM_SCAN_CMD_SEARCH_ID = 0x01;
-static constexpr uint8_t HM_SCAN_CMD_COLLECT_INFO = 0x02;
-
 // DTU hub for HM-series inverters on an nRF24L01+ radio.
 class HoymilesDtuRf24 : public HoymilesDtuBase,
                         public spi::SPIDevice<spi::BIT_ORDER_MSB_FIRST, spi::CLOCK_POLARITY_LOW,
@@ -33,19 +28,6 @@ class HoymilesDtuRf24 : public HoymilesDtuBase,
     }
   }
   void set_pa_level(HmPaLevel pa_level) { pa_level_ = pa_level; }
-  // Enable a single discovery scan fired once, delay_ms after boot (never recurring). commands is a
-  // bitmask of HM_SCAN_CMD_*; 0 means both. Configured via the scan_on_boot: hub option.
-  void set_scan_on_boot(uint32_t delay_ms, uint32_t duration_ms, uint8_t commands) {
-    scan_on_boot_ = true;
-    scan_on_boot_delay_ms_ = delay_ms;
-    scan_on_boot_duration_ms_ = duration_ms;
-    scan_on_boot_commands_ = commands;
-  }
-
-  // Start an active over-the-air discovery scan. Broadcasts Search-ID (0x02) and/or collect-info
-  // (0x06) requests across the HM channels for duration_ms and reports every inverter that answers.
-  // commands is a bitmask of HM_SCAN_CMD_*; 0 means both. User-initiated only; never runs on a timer.
-  void scan_inverters(uint32_t duration_ms, uint8_t commands);
 
   void setup() override;
   void dump_config() override;
@@ -58,36 +40,12 @@ class HoymilesDtuRf24 : public HoymilesDtuBase,
   // Also program the inverter's address as the TX and auto-ACK address.
   void begin_exchange(ExchangeKind kind, HoymilesDtuInverter *inverter) override;
   void transmit_request(uint32_t now) override;
-  // Start a requested scan (scan_inverters) once the radio is idle.
-  bool start_radio_work(uint32_t now) override;
   static void irq_handler(HoymilesDtuRf24 *arg);
   void poll_tx(uint32_t now) override;
   void poll_rx(uint32_t now) override;
   void log_exchange_summary(bool success, const char *error, uint32_t now) override;
   void stop_radio() override { stop_listening_(); }
   void read_available_packets_();
-  // Drain the RX FIFO, calling on_packet(packet, len) for each payload, then clear RX_DR. Costs one
-  // STATUS read when nothing arrived.
-  template <typename F>
-  void drain_rx_fifo_(F &&on_packet);
-  // Passive scan detection: while idle, listen for foreign DTU requests to our inverter and for
-  // Search-ID broadcasts, then report them. Receive-only — never transmits.
-  bool enter_monitor(uint32_t now) override;
-  void poll_monitor(uint32_t now) override;
-  void exit_monitor() override { stop_listening_(); }
-  void read_monitor_packets_(uint32_t now);
-  // Active scanner (transmit-side discovery). A scan runs as a sequence of probes: each probe sends
-  // one discovery command on one HM channel, then listens for replies on the DTU address before
-  // advancing. Reuses the same non-blocking TX/RX machinery as telemetry (ExchangeKind::SCAN).
-  void start_scan_(uint32_t now);
-  void transmit_scan_probe_(uint32_t now);
-  void poll_scan_tx_(uint32_t now);
-  void begin_scan_rx_window_(uint32_t now);
-  void poll_scan_rx_(uint32_t now);
-  void advance_scan_probe_(uint32_t now);
-  void finish_scan_(uint32_t now);
-  void handle_scan_packet_(const uint8_t *packet, uint8_t len, uint32_t now);
-  void report_discovered_(const HmDiscoveredInverter &inverter, bool via_search_id, uint32_t now);
   void begin_rx_window_(uint32_t now);
   void start_listening_(uint8_t channel);
   void stop_listening_();
@@ -110,27 +68,6 @@ class HoymilesDtuRf24 : public HoymilesDtuBase,
   GPIOPin *irq_pin_base_{nullptr};
   InternalGPIOPin *irq_pin_{nullptr};
   HmPaLevel pa_level_{PA_LOW};
-  bool scan_on_boot_{false};
-  uint32_t scan_on_boot_delay_ms_{45000};
-  uint32_t scan_on_boot_duration_ms_{20000};
-  uint8_t scan_on_boot_commands_{0};
-  uint8_t monitor_channel_index_{0};
-  uint32_t monitor_last_hop_ms_{0};
-  // Active scanner runtime. A scan is requested by the action (scan_pending_) and then driven probe
-  // by probe from loop() until scan_duration_ms_ elapses; discovered serials are deduplicated in
-  // scan_seen_serials_ so each inverter is reported once.
-  static constexpr uint8_t SCAN_MAX_RESULTS = 32;
-  bool scan_pending_{false};
-  uint32_t scan_duration_ms_{0};
-  uint8_t scan_commands_{0};
-  uint32_t scan_started_ms_{0};
-  uint8_t scan_probe_channel_index_{0};
-  bool scan_probe_collect_info_{false};
-  uint32_t scan_rx_started_ms_{0};
-  uint8_t scan_rx_channel_index_{0};
-  uint32_t scan_rx_last_hop_ms_{0};
-  uint8_t scan_found_count_{0};
-  uint32_t scan_seen_serials_[SCAN_MAX_RESULTS]{};
   uint8_t detected_status_{0xFF};
   uint8_t detected_config_{0xFF};
   uint8_t detected_setup_aw_{0xFF};

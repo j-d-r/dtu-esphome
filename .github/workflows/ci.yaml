@@ -38,8 +38,6 @@ jobs:
           - test.esp32s3-arduino.yaml
           - test.esp32s3-idf.yaml
           - test.multi-model.yaml
-          - test.scan-detect.yaml
-          - test.scan-on-boot.yaml
           # HMS inverters on a CMT2300A radio (no `spi:` bus in these configs, which also
           # proves hoymiles_dtu_base and hoymiles_dtu_cmt build without hoymiles_dtu_rf24).
           - test.hms-cmt.yaml

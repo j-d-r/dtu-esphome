@@ -11,9 +11,6 @@ otherwise the config is rejected. Options common to both:
 
 - `update_interval` (*Optional*, default `15s`): how often each inverter is
   polled for telemetry.
-- `scan_detection` (*Optional*, boolean, default `false`): enable passive,
-  receive-only detection of nearby scanning/probing of Hoymiles inverters.
-  See [Security: detecting scans](scanning.md#detecting-scans).
 - **`inverters`** (**Required**, list, at least one): the inverters this hub
   talks to. See below.
 
@@ -27,12 +24,6 @@ otherwise the config is rejected. Options common to both:
   `low`): nRF24 PA/LNA transmit power. Standalone (no Ahoy) links have been
   validated on hardware at `max` for a marginal link; raise it if telemetry
   polls are failing to acquire.
-- `scan_on_boot` (*Optional*, boolean or mapping, default `false`): run **one**
-  active discovery scan a short delay after boot — a one-shot, never recurring.
-  `true` uses defaults; a mapping accepts `delay` (default `45s`, wait for
-  wifi/time to settle), `duration` (default `20s`), and `commands` (default both).
-  Because a scan transmits, there is deliberately no interval/periodic form. See
-  [Security: scanning for inverters](scanning.md#scanning-for-inverters).
 - Also accepts the standard SPI device options (`spi_id`, `cs_pin`,
   `data_rate`, `spi_mode`, ...).
 
@@ -68,8 +59,7 @@ otherwise the config is rejected. Options common to both:
   default matches the radio's stock configuration; check what your region
   permits before raising it.
 
-There is no `pa_level`, `ce_pin`, `irq_pin` or `spi_id` on this radio, and no
-`scan_on_boot`/`scan_inverters`: the active discovery scanner is nRF24-only.
+There is no `pa_level`, `ce_pin`, `irq_pin` or `spi_id` on this radio.
 
 ## `inverters:` (list, under the hub)
 
@@ -152,17 +142,11 @@ text_sensor:
     dtu_id: dtu_rf24
     last_rx_payload: {name: "DTU Last RX Payload"}   # hex dump, diagnostic
     last_radio_error: {name: "DTU Last Radio Error"} # diagnostic
-    scan_detected: {name: "DTU Scan Detected"}       # last detected scan/probe
-    scan_result: {name: "DTU Scan Result"}           # last discovered inverter (active scan)
 ```
 
 `status`/`last_seen` require `inverter_id`; `last_rx_payload`/
-`last_radio_error`/`scan_detected`/`scan_result` are hub-level radio diagnostics
-and require `dtu_id`. At least one of `inverter_id`/`dtu_id` is required per
-block. `scan_detected` only publishes when `scan_detection` is enabled on the hub
-(see [Security: detecting scans](scanning.md#detecting-scans)); `scan_result` is
-populated by the `scan_inverters` action (see
-[Security: scanning for inverters](scanning.md#scanning-for-inverters)).
+`last_radio_error` are hub-level radio diagnostics and require `dtu_id`. At
+least one of `inverter_id`/`dtu_id` is required per block.
 
 ## Actions
 
@@ -193,27 +177,3 @@ button:
 Only the first configured inverter can currently be targeted by this action
 (single-inverter limitation, matching how the DevControl exchange is wired
 today).
-
-**`hoymiles_dtu_rf24.scan_inverters`** — starts an active over-the-air discovery scan.
-It **transmits** the discovery requests the CCC report describes (see
-[Security: scanning for inverters](scanning.md#scanning-for-inverters)), so it is
-only ever an on-demand action — there is no config option that would run it on a
-timer. Non-blocking: it runs on the same radio state machine as telemetry, a
-probe at a time, and returns the radio to normal polling when the scan window
-ends.
-
-- `id` (**Required**): the `hoymiles_dtu_rf24:` hub to target.
-- `duration` (*Optional*, time period, default `20s`): how long to keep probing.
-- `commands` (*Optional*, list of `search_id` / `collect_info`, default both):
-  which discovery command(s) to send.
-
-```yaml
-button:
-  - platform: template
-    name: "Scan for inverters"
-    on_press:
-      - hoymiles_dtu_rf24.scan_inverters:
-          id: dtu_rf24
-          duration: 20s
-          commands: [search_id, collect_info]
-```

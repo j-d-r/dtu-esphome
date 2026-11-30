@@ -57,14 +57,9 @@ class HoymilesDtuCmt : public HoymilesDtuBase {
   void poll_tx(uint32_t now) override;
   void begin_rx_window_(uint32_t now);
   void poll_rx(uint32_t now) override;
-  void read_available_packets_(uint32_t now);
+  void read_available_packets_();
   void log_exchange_summary(bool success, const char *error, uint32_t now) override;
   void stop_radio() override { radio_.stop_listening(); }
-  // Passive, receive-only detection of foreign DTU traffic while idle. The CMT2300A has no address
-  // filter, so this simply classifies everything that decodes on our working frequency.
-  bool enter_monitor(uint32_t now) override;
-  void poll_monitor(uint32_t now) override;
-  void exit_monitor() override { radio_.stop_listening(); }
   static void gpio3_handler(HoymilesDtuCmt *arg);
 
   Cmt2300a radio_;

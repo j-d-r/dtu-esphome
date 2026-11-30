@@ -3,7 +3,7 @@
 > [!NOTE]
 > This is a fork of [swifty99/dtu-esphome](https://github.com/swifty99/dtu-esphome),
 > and most of the work here is swifty99's: the protocol codec, the HM/nRF24
-> support and the scan features. Many thanks for it. This fork builds on that
+> support. Many thanks for it. This fork builds on that
 > foundation to add HMS inverters on a CMT2300A radio, which are out of scope
 > for the upstream project.
 
@@ -186,7 +186,6 @@ hoymiles_dtu_rf24:
   irq_pin: GPIO17
   update_interval: 15s
   pa_level: max
-  scan_detection: true
 
 packages:
   dtu_rf24:
@@ -269,14 +268,6 @@ packages:
 
 Every hub, inverter, sensor and action option is described in
 [docs/configuration.md](docs/configuration.md).
-
-## Security
-
-The Hoymiles radio protocol is unauthenticated: anyone in range can enumerate
-inverter serials and send them commands. The hub can passively report such
-traffic (`scan_detection`), and the nRF24 hub can run an on-demand discovery
-scan itself (`scan_inverters`). Both are described, with their limits, in
-[docs/scanning.md](docs/scanning.md).
 
 ## How the RF protocol works
 

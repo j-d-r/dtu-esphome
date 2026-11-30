@@ -55,16 +55,6 @@ static constexpr uint8_t MAX_TX_ATTEMPTS = 30;
 // On a partial record (link is up, some fragments missing), re-request the whole record this many
 // times before failing the exchange. Each re-request keeps already-received fragments.
 static constexpr uint8_t MAX_RECORD_ATTEMPTS = 4;
-// Passive scan monitor: dwell this long per channel before hopping, so a channel-hopping attacker's
-// bursts overlap our listen window.
-static constexpr uint32_t MONITOR_CHANNEL_DWELL_MS = 20;
-// Active scanner tunables. Each probe transmits one discovery command on one channel, then listens
-// SCAN_RX_WINDOW_MS for replies on the DTU address, sweeping the HM channels (the reply channel
-// offset for a broadcast discovery is not documented, so we sweep rather than park). Defaults chosen
-// so one full round of 5 channels x up-to-2 commands takes ~1s; a scan runs for its whole duration.
-static constexpr uint32_t SCAN_RX_WINDOW_MS = 120;
-static constexpr uint32_t SCAN_RX_CHANNEL_DWELL_MS = 6;
-static constexpr uint32_t SCAN_DEFAULT_DURATION_MS = 20000;
 
 void HoymilesDtuRf24::setup() {
   ce_pin_->setup();
@@ -88,16 +78,6 @@ void HoymilesDtuRf24::setup() {
     return;
   }
   ESP_LOGCONFIG(TAG, "nRF24 radio ready, DTU serial 0x%08X", static_cast<unsigned>(dtu_serial_));
-
-  if (scan_on_boot_) {
-    // Fire one bounded discovery scan a short delay after boot (let wifi/time and the first poll
-    // settle). set_timeout runs the callback exactly once, so this can never become a recurring
-    // scan — the only ways to scan are this boot one-shot, the scan_inverters action, and a button.
-    this->set_timeout("scan_on_boot", scan_on_boot_delay_ms_, [this]() {
-      ESP_LOGI(TAG, "scan_on_boot: starting one-shot discovery scan");
-      this->scan_inverters(scan_on_boot_duration_ms_, scan_on_boot_commands_);
-    });
-  }
 }
 
 void HoymilesDtuRf24::dump_config() {
@@ -111,34 +91,6 @@ void HoymilesDtuRf24::dump_config() {
   ESP_LOGCONFIG(TAG, "  STATUS=0x%02X CONFIG=0x%02X SETUP_AW=0x%02X RF_SETUP=0x%02X", detected_status_,
                 detected_config_, detected_setup_aw_, detected_rf_setup_);
   log_dtu_config_();
-  // Scan detection is passive/receive-only. Note: HM dynamic-payload reception is coupled to
-  // hardware auto-ACK on the nRF24, so the monitor does ACK what it overhears; this leaks nothing
-  // beyond what the (already unauthenticated) protocol exposes, but it is not perfectly stealthy.
-  ESP_LOGCONFIG(TAG, "  Scan detection: %s",
-                scan_detection_ ? "enabled (passive; listens on inverter + Search-ID address)" : "disabled");
-  // The active scanner is available on-demand via the scan_inverters action (it transmits discovery
-  // requests, so it never runs on a timer). Reported here only as an availability note.
-  if (scan_on_boot_) {
-    ESP_LOGCONFIG(TAG, "  Active scan: on-demand via scan_inverters action; one-shot on boot (+%ums, %ums)",
-                  static_cast<unsigned>(scan_on_boot_delay_ms_), static_cast<unsigned>(scan_on_boot_duration_ms_));
-  } else {
-    ESP_LOGCONFIG(TAG, "  Active scan: on-demand via scan_inverters action");
-  }
-}
-
-void HoymilesDtuRf24::scan_inverters(uint32_t duration_ms, uint8_t commands) {
-  if (this->is_failed()) {
-    publish_radio_error_("radio not ready");
-    return;
-  }
-  if (scan_pending_ || exchange_kind_ == ExchangeKind::SCAN) {
-    ESP_LOGW(TAG, "Scan already requested or running; ignoring");
-    return;
-  }
-  scan_duration_ms_ = duration_ms == 0 ? SCAN_DEFAULT_DURATION_MS : duration_ms;
-  scan_commands_ = commands == 0 ? (HM_SCAN_CMD_SEARCH_ID | HM_SCAN_CMD_COLLECT_INFO) : commands;
-  scan_pending_ = true;
-  this->enable_loop();
 }
 
 bool HoymilesDtuRf24::setup_radio_() {
@@ -186,16 +138,6 @@ void HoymilesDtuRf24::configure_radio_() {
 // per-IRQ state to keep.
 void IRAM_ATTR HoymilesDtuRf24::irq_handler(HoymilesDtuRf24 *arg) { arg->enable_loop_soon_any_context(); }
 
-bool HoymilesDtuRf24::start_radio_work(uint32_t now) {
-  if (!scan_pending_) {
-    return false;
-  }
-  scan_pending_ = false;
-  leave_monitor_();
-  start_scan_(now);
-  return true;
-}
-
 void HoymilesDtuRf24::begin_exchange(ExchangeKind kind, HoymilesDtuInverter *inverter) {
   HoymilesDtuBase::begin_exchange(kind, inverter);
   tx_status_ = 0;
@@ -238,10 +180,6 @@ void HoymilesDtuRf24::transmit_request(uint32_t now) {
 }
 
 void HoymilesDtuRf24::poll_tx(uint32_t now) {
-  if (exchange_kind_ == ExchangeKind::SCAN) {
-    poll_scan_tx_(now);
-    return;
-  }
   const uint8_t status = command_(NRF_NOP);
   if ((status & NRF_STATUS_TX_DS) != 0) {
     // ACK from the inverter: it received the request and will stream data frames. Listen now.
@@ -273,10 +211,6 @@ void HoymilesDtuRf24::poll_tx(uint32_t now) {
 }
 
 void HoymilesDtuRf24::poll_rx(uint32_t now) {
-  if (exchange_kind_ == ExchangeKind::SCAN) {
-    poll_scan_rx_(now);
-    return;
-  }
   read_available_packets_();
 
   if (exchange_kind_ == ExchangeKind::DEV_CONTROL) {
@@ -352,8 +286,8 @@ void HoymilesDtuRf24::log_exchange_summary(bool success, const char *error, uint
   }
 }
 
-template <typename F>
-void HoymilesDtuRf24::drain_rx_fifo_(F &&on_packet) {
+// Drain the RX FIFO into ingest_packet_, then clear RX_DR. Costs one STATUS read when nothing arrived.
+void HoymilesDtuRf24::read_available_packets_() {
   uint8_t status = command_(NRF_NOP);
   if ((status & NRF_STATUS_RX_DR) == 0 && (status & NRF_STATUS_RX_P_NO) == NRF_STATUS_RX_P_NO) {
     return;
@@ -364,21 +298,15 @@ void HoymilesDtuRf24::drain_rx_fifo_(F &&on_packet) {
     if (!rx_payload_(packet, &len)) {
       break;
     }
-    on_packet(packet, len);
-    status = command_(NRF_NOP);
-  }
-  clear_status_(NRF_STATUS_RX_DR);
-}
-
-void HoymilesDtuRf24::read_available_packets_() {
-  drain_rx_fifo_([this](const uint8_t *packet, uint8_t len) {
 #ifdef ESPHOME_LOG_HAS_DEBUG
     char hex_buf[format_hex_pretty_size(HM_MAX_PACKET_SIZE)];
     ESP_LOGD(TAG, "RX payload ch=%u len=%u data=%s", read_register_(NRF_REG_RF_CH), len,
              format_hex_pretty_to(hex_buf, packet, len, '.'));
 #endif
     ingest_packet_(packet, len);
-  });
+    status = command_(NRF_NOP);
+  }
+  clear_status_(NRF_STATUS_RX_DR);
 }
 
 void HoymilesDtuRf24::begin_rx_window_(uint32_t now) {
@@ -406,222 +334,6 @@ void HoymilesDtuRf24::stop_listening_() {
   set_ce_(false);
   set_rx_mode_(false);
   delayMicroseconds(130);
-}
-
-// Passive scan monitor. Runs only while the exchange state machine is IDLE. It listens on our
-// inverter's address (pipe 0) and the HM global Search-ID address (pipe 1), hopping the HM channels,
-// and reports any foreign DTU request it overhears. It never transmits a request; the radio's own
-// auto-ACK is the only emission (see dump_config note). Reuses the exchange RX config (2-byte HW
-// CRC, dynamic payload) so packets decode the same way telemetry does.
-void HoymilesDtuRf24::poll_monitor(uint32_t now) {
-  read_monitor_packets_(now);
-  if (now - monitor_last_hop_ms_ >= MONITOR_CHANNEL_DWELL_MS) {
-    monitor_channel_index_ = (monitor_channel_index_ + 1) % 5;
-    set_channel_(HM_RF_CHANNELS[monitor_channel_index_]);
-    monitor_last_hop_ms_ = now;
-  }
-}
-
-bool HoymilesDtuRf24::enter_monitor(uint32_t now) {
-  command_(NRF_FLUSH_RX);
-  clear_status_(NRF_STATUS_RX_DR | NRF_STATUS_TX_DS | NRF_STATUS_MAX_RT);
-  uint8_t inverter_address[5];
-  hm_radio_id_to_address(monitor_radio_id_(), inverter_address);
-  write_register_(NRF_REG_RX_ADDR_P0, inverter_address, sizeof(inverter_address));
-  write_register_(NRF_REG_RX_ADDR_P1, HM_SEARCH_ID_ADDRESS, sizeof(HM_SEARCH_ID_ADDRESS));
-  monitor_channel_index_ = 0;
-  set_channel_(HM_RF_CHANNELS[monitor_channel_index_]);
-  set_rx_mode_(true);
-  set_ce_(true);
-  delayMicroseconds(130);
-  monitor_last_hop_ms_ = now;
-  ESP_LOGD(TAG, "Scan monitor active (inverter + Search-ID address, hopping HM channels)");
-  return true;
-}
-
-// exit_monitor only stops listening: the next exchange reprograms pipe 0/1 and the channel.
-
-void HoymilesDtuRf24::read_monitor_packets_(uint32_t now) {
-  const uint64_t inverter_radio_id = monitor_radio_id_();
-  drain_rx_fifo_([this, now, inverter_radio_id](const uint8_t *packet, uint8_t len) {
-    HmSniffResult sniff;
-    if (hm_classify_sniffed_packet(packet, len, inverter_radio_id, dtu_serial_, &sniff)) {
-      report_scan_(sniff, HM_RF_CHANNELS[monitor_channel_index_], now);
-    }
-  });
-}
-
-// Active scanner. Broadcasts the CCC report's discovery requests (Search-ID 0x02 / collect-info 0x06)
-// to the HM global address and reports every inverter that answers. Unlike the passive monitor this
-// transmits, so it is user-initiated only (the scan_inverters action), disabled by default, and
-// bounded in duration. It only reads serials — it sends no on/off, power-limit, or firmware command.
-void HoymilesDtuRf24::start_scan_(uint32_t now) {
-  exchange_kind_ = ExchangeKind::SCAN;
-  scan_started_ms_ = now;
-  scan_found_count_ = 0;
-  scan_probe_channel_index_ = 0;
-  // Start with Search-ID when it is enabled, otherwise the other command; advance_scan_probe_ then
-  // alternates only between the enabled commands.
-  scan_probe_collect_info_ = (scan_commands_ & HM_SCAN_CMD_SEARCH_ID) == 0;
-  high_freq_.start();
-  // The TX address and the pipe-0 (auto-ACK) address are the HM global Search-ID address for the
-  // whole scan; only the channel and payload change per probe. Replies come back on pipe 1 (the DTU
-  // address), programmed later by start_listening_.
-  write_register_(NRF_REG_TX_ADDR, HM_SEARCH_ID_ADDRESS, sizeof(HM_SEARCH_ID_ADDRESS));
-  write_register_(NRF_REG_RX_ADDR_P0, HM_SEARCH_ID_ADDRESS, sizeof(HM_SEARCH_ID_ADDRESS));
-  ESP_LOGI(TAG, "Scan started: duration=%ums commands=%s%s dtu=0x%08X", static_cast<unsigned>(scan_duration_ms_),
-           (scan_commands_ & HM_SCAN_CMD_SEARCH_ID) ? "search-id " : "",
-           (scan_commands_ & HM_SCAN_CMD_COLLECT_INFO) ? "collect-info" : "", static_cast<unsigned>(dtu_serial_));
-  transmit_scan_probe_(now);
-}
-
-void HoymilesDtuRf24::transmit_scan_probe_(uint32_t now) {
-  request_started_ms_ = now;
-  stop_listening_();
-  set_channel_(HM_RF_CHANNELS[scan_probe_channel_index_]);
-  if (scan_probe_collect_info_) {
-    request_len_ = hm_build_collect_info_request(dtu_serial_, request_, sizeof(request_));
-  } else {
-    request_len_ = hm_build_search_id_request(dtu_serial_, request_, sizeof(request_));
-  }
-  if (request_len_ == 0) {
-    finish_scan_(now);
-    return;
-  }
-#ifdef ESPHOME_LOG_HAS_DEBUG
-  char hex_buf[format_hex_pretty_size(sizeof(request_))];
-  ESP_LOGD(TAG, "Scan probe: %s ch=%u data=%s", scan_probe_collect_info_ ? "collect-info" : "search-id",
-           HM_RF_CHANNELS[scan_probe_channel_index_], format_hex_pretty_to(hex_buf, request_, request_len_, '.'));
-#endif
-  tx_payload_(request_, request_len_);
-  request_state_ = RequestState::TX_WAIT;
-}
-
-void HoymilesDtuRf24::poll_scan_tx_(uint32_t now) {
-  const uint8_t status = command_(NRF_NOP);
-  const bool tx_ds = (status & NRF_STATUS_TX_DS) != 0;
-  const bool max_rt = (status & NRF_STATUS_MAX_RT) != 0;
-  // A TX_DS here means an inverter in range auto-ACKed the discovery request (report footnote 17).
-  // Whether or not one did, listen for a reply: the serial comes back as a separate packet, and ACK
-  // timing on a broadcast is not something to rely on.
-  if (tx_ds || max_rt || now - request_started_ms_ > TX_TIMEOUT_MS) {
-    set_ce_(false);
-    // A TX_DS on a broadcast probe means an inverter in range ACKed it (report footnote 17) and a
-    // serial reply should follow; MAX_RT/timeout means nobody answered on this channel. Logged so a
-    // bench run can tell "the inverter hears the broadcast" from "it ignores it".
-    ESP_LOGD(TAG, "Scan probe TX %s ch=%u", tx_ds ? "ACK(TX_DS)" : (max_rt ? "MAX_RT" : "timeout"),
-             HM_RF_CHANNELS[scan_probe_channel_index_]);
-    clear_status_(NRF_STATUS_TX_DS | NRF_STATUS_MAX_RT);
-    command_(NRF_FLUSH_TX);
-    begin_scan_rx_window_(now);
-  }
-}
-
-void HoymilesDtuRf24::begin_scan_rx_window_(uint32_t now) {
-  scan_rx_started_ms_ = now;
-  scan_rx_last_hop_ms_ = now;
-  // HM replies land rxOffset=+3 channels from the request channel — the same offset telemetry and
-  // devcontrol rely on. Start there so a single fast discovery reply is caught immediately, then keep
-  // sweeping (the reply channel for a broadcast discovery is not separately documented).
-  scan_rx_channel_index_ = (scan_probe_channel_index_ + 3) % 5;
-  start_listening_(HM_RF_CHANNELS[scan_rx_channel_index_]);  // programs pipe 1 = DTU address
-  request_state_ = RequestState::RX_ACTIVE;
-}
-
-void HoymilesDtuRf24::poll_scan_rx_(uint32_t now) {
-  drain_rx_fifo_([this, now](const uint8_t *packet, uint8_t len) {
-  // Log every raw reply during a scan (even ones that do not parse) so a bench test can tell "the
-  // inverter answered but we misparsed" from "nothing came back at all".
-#ifdef ESPHOME_LOG_HAS_DEBUG
-    char hex_buf[format_hex_pretty_size(HM_MAX_PACKET_SIZE)];
-    ESP_LOGD(TAG, "Scan RX ch=%u len=%u data=%s", HM_RF_CHANNELS[scan_rx_channel_index_], len,
-             format_hex_pretty_to(hex_buf, packet, len, '.'));
-#endif
-    handle_scan_packet_(packet, len, now);
-  });
-
-  if (now - scan_rx_started_ms_ >= SCAN_RX_WINDOW_MS) {
-    advance_scan_probe_(now);
-    return;
-  }
-  if (now - scan_rx_last_hop_ms_ >= SCAN_RX_CHANNEL_DWELL_MS) {
-    scan_rx_channel_index_ = (scan_rx_channel_index_ + 1) % 5;
-    set_channel_(HM_RF_CHANNELS[scan_rx_channel_index_]);
-    scan_rx_last_hop_ms_ = now;
-  }
-}
-
-void HoymilesDtuRf24::handle_scan_packet_(const uint8_t *packet, uint8_t len, uint32_t now) {
-  HmDiscoveredInverter inverter;
-  if (hm_parse_search_id_response(packet, len, &inverter)) {
-    // The reply echoes a serial at [5..8]. Some firmwares echo the DTU serial we transmitted (the
-    // CCC report's HMS-600 capture); the live HM-1200 echoes its own serial there instead. Accept
-    // either — the 0x82 opcode and the trailing CRC8 (both verified by hm_parse_search_id_response)
-    // already authenticate the reply as a genuine answer to our scan. Only drop a reply whose echo
-    // is neither our DTU serial nor the inverter's own serial, which would mean it was not ours.
-    if (inverter.responder_dtu_serial == dtu_serial_ || inverter.responder_dtu_serial == inverter.serial_suffix) {
-      report_discovered_(inverter, true, now);
-    }
-    return;
-  }
-  if (hm_parse_collect_info_response(packet, len, &inverter)) {
-    report_discovered_(inverter, false, now);
-  }
-}
-
-void HoymilesDtuRf24::report_discovered_(const HmDiscoveredInverter &inverter, bool via_search_id, uint32_t now) {
-  for (uint8_t i = 0; i < scan_found_count_; i++) {
-    if (scan_seen_serials_[i] == inverter.serial_suffix) {
-      return;  // already reported this scan
-    }
-  }
-  if (scan_found_count_ >= SCAN_MAX_RESULTS) {
-    return;
-  }
-  scan_seen_serials_[scan_found_count_++] = inverter.serial_suffix;
-  const uint8_t channel = HM_RF_CHANNELS[scan_probe_channel_index_];
-  char buffer[96];
-  if (via_search_id) {
-    snprintf(buffer, sizeof(buffer), "serial ...%08X | PID 0x%04X | via search-id | ch %u | #%u",
-             static_cast<unsigned>(inverter.serial_suffix), inverter.pid, channel, scan_found_count_);
-  } else {
-    snprintf(buffer, sizeof(buffer), "serial ...%08X | PID - | via collect-info | ch %u | #%u",
-             static_cast<unsigned>(inverter.serial_suffix), channel, scan_found_count_);
-  }
-  ESP_LOGI(TAG, "Scan found: %s", buffer);
-  PUBLISH_STATE(scan_result_text_sensor_, buffer);
-  PUBLISH_STATE(scan_found_count_sensor_, static_cast<float>(scan_found_count_));
-}
-
-void HoymilesDtuRf24::advance_scan_probe_(uint32_t now) {
-  const bool has_search_id = (scan_commands_ & HM_SCAN_CMD_SEARCH_ID) != 0;
-  const bool has_collect_info = (scan_commands_ & HM_SCAN_CMD_COLLECT_INFO) != 0;
-  if (has_search_id && has_collect_info) {
-    scan_probe_collect_info_ = !scan_probe_collect_info_;
-    if (!scan_probe_collect_info_) {  // completed both commands on this channel
-      scan_probe_channel_index_ = (scan_probe_channel_index_ + 1) % 5;
-    }
-  } else {
-    scan_probe_channel_index_ = (scan_probe_channel_index_ + 1) % 5;
-  }
-  if (now - scan_started_ms_ >= scan_duration_ms_) {
-    finish_scan_(now);
-    return;
-  }
-  transmit_scan_probe_(now);
-}
-
-void HoymilesDtuRf24::finish_scan_(uint32_t now) {
-  stop_listening_();
-  ESP_LOGI(TAG, "Scan complete: %u inverter(s) found in %ums", scan_found_count_,
-           static_cast<unsigned>(now - scan_started_ms_));
-  PUBLISH_STATE(scan_found_count_sensor_, static_cast<float>(scan_found_count_));
-  if (scan_found_count_ == 0) {
-    PUBLISH_STATE(scan_result_text_sensor_, "no inverters found");
-  }
-  exchange_kind_ = ExchangeKind::TELEMETRY;
-  request_state_ = RequestState::IDLE;
-  high_freq_.stop();
 }
 
 void HoymilesDtuRf24::set_channel_(uint8_t channel) { write_register_(NRF_REG_RF_CH, channel); }

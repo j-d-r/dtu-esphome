@@ -55,9 +55,6 @@ hoymiles_dtu_rf24:
   # max validated on hardware (100% TX_DS / reliable acquisition). Lower it only if your link is
   # strong and you want less RF/power; the standalone link is sensitive to TX power.
   pa_level: max
-  # Passive, receive-only detection of Search-ID scans / foreign control of this inverter (CCC report).
-  # Monitors between telemetry polls; publishes to the scan_detected text sensor from configs/dtu.yaml.
-  scan_detection: true
 
 hoymiles_dtu_cmt:
   id: dtu_cmt

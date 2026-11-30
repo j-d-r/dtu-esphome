@@ -58,9 +58,8 @@ Changed 2026-10-25:
 
   The `radio:` selector is gone. The YAML block names the radio instead
   (`hoymiles_dtu_rf24:` / `hoymiles_dtu_cmt:`). Entity platforms are
-  `platform: hoymiles_dtu_base`, and the actions are
-  `hoymiles_dtu_base.radio_set_power_limit` and
-  `hoymiles_dtu_rf24.scan_inverters`. This is a breaking YAML change.
+  `platform: hoymiles_dtu_base`, and the action is
+  `hoymiles_dtu_base.radio_set_power_limit`. This is a breaking YAML change.
 - The hub classes were renamed to match: `HoymilesDtuComponent` is now
   `HoymilesDtuRf24`, and `HoymilesDtuCmtComponent` is now `HoymilesDtuCmt`.
 - The hub files were renamed the same way: `hoymiles_dtu.{h,cpp}` is now
@@ -179,9 +178,7 @@ Remaining tasks:
 2. Resolve the HMS-450/500 v2 layout disagreement between OpenDTU and Ahoy
    (reactive power and event-code offsets) from a real record.
 3. Confirm the HMS persistent power-limit control word (`0x0003`) on hardware.
-4. Decide whether passive scan detection on a single CMT frequency is worth
-   keeping once its usefulness can be measured on air.
-5. Consider per-inverter frequencies if a multi-HMS setup needs them (today the
+4. Consider per-inverter frequencies if a multi-HMS setup needs them (today the
    working frequency is hub-wide, as in OpenDTU).
 
 Acceptance:

@@ -67,10 +67,6 @@ void HoymilesDtuCmt::dump_config() {
   ESP_LOGCONFIG(TAG, "  Frequency: %.2f MHz (channel %u), inverter boot frequency %.2f MHz (channel %u)",
                 radio_.frequency_hz(work_channel_) / 1e6f, work_channel_, radio_.frequency_hz(boot_channel_) / 1e6f,
                 boot_channel_);
-  // Receive-only. Unlike the nRF24 monitor this ACKs nothing at all (the CMT2300A has no auto-ACK),
-  // so it is fully passive - but it also has no address filter, hence the software DTU-id check.
-  ESP_LOGCONFIG(TAG, "  Scan detection: %s",
-                scan_detection_ ? "enabled (passive; classifies all traffic on the working frequency)" : "disabled");
   log_dtu_config_();
 }
 
@@ -162,7 +158,7 @@ void HoymilesDtuCmt::begin_rx_window_(uint32_t now) {
 }
 
 void HoymilesDtuCmt::poll_rx(uint32_t now) {
-  read_available_packets_(now);
+  read_available_packets_();
 
   if (exchange_kind_ == ExchangeKind::DEV_CONTROL) {
     if (dev_ctrl_confirmed_) {
@@ -209,7 +205,7 @@ void HoymilesDtuCmt::poll_rx(uint32_t now) {
   finish_request_(false, record_failure_reason_(), now);
 }
 
-void HoymilesDtuCmt::read_available_packets_(uint32_t now) {
+void HoymilesDtuCmt::read_available_packets_() {
   while (radio_.packet_available()) {
     uint8_t packet[CMT_MAX_PACKET_LEN];
     const int8_t rssi = radio_.rssi_dbm();
@@ -222,14 +218,9 @@ void HoymilesDtuCmt::read_available_packets_(uint32_t now) {
     ESP_LOGD(TAG, "RX %.2f MHz %d dBm len=%u data=%s", radio_.frequency_hz(radio_.get_channel()) / 1e6f, rssi, len,
              format_hex_pretty_to(hex_buf, packet, len, '.'));
 #endif
-    // No hardware address filter: drop anything that is not addressed to this DTU. During an
-    // exchange that also keeps a neighbour's traffic out of the fragment buffer.
+    // No hardware address filter: drop anything that is not addressed to this DTU, which also keeps
+    // a neighbour's traffic out of the fragment buffer.
     if (!hm_packet_addressed_to_dtu(packet, len, dtu_serial_)) {
-      HmSniffResult sniff;
-      if (scan_detection_ &&
-          hm_classify_sniffed_packet(packet, len, active_inverter_->get_radio_id(), dtu_serial_, &sniff)) {
-        report_scan_(sniff, radio_.get_channel(), now);
-      }
       continue;
     }
     last_rssi_dbm_ = rssi;
@@ -257,30 +248,6 @@ void HoymilesDtuCmt::log_exchange_summary(bool success, const char *error, uint3
              "duplicate=%u duration=%ums",
              serial, error, radio_.frequency_hz(work_channel_) / 1e6f, tx_result_, tx_attempt_ + 1, rx_packet_count_,
              frame_count_, invalid_frame_count_, duplicate_frame_count_, static_cast<unsigned>(duration_ms));
-  }
-}
-
-bool HoymilesDtuCmt::enter_monitor(uint32_t now) {
-  radio_.set_channel(work_channel_);
-  if (!radio_.start_listening()) {
-    return false;
-  }
-  ESP_LOGD(TAG, "Scan monitor active on %.2f MHz", radio_.frequency_hz(work_channel_) / 1e6f);
-  return true;
-}
-
-void HoymilesDtuCmt::poll_monitor(uint32_t now) {
-  const uint64_t inverter_radio_id = monitor_radio_id_();
-  while (radio_.packet_available()) {
-    uint8_t packet[CMT_MAX_PACKET_LEN];
-    const uint8_t len = radio_.read_packet(packet, sizeof(packet));
-    if (len == 0) {
-      break;
-    }
-    HmSniffResult sniff;
-    if (hm_classify_sniffed_packet(packet, len, inverter_radio_id, dtu_serial_, &sniff)) {
-      report_scan_(sniff, radio_.get_channel(), now);
-    }
   }
 }
 

@@ -12,7 +12,6 @@ from .const import (
     CONF_MODEL,
     CONF_PERCENT,
     CONF_PERSISTENT,
-    CONF_SCAN_DETECTION,
     CONF_SERIAL,
 )
 from .protocol import parse_serial
@@ -165,8 +164,6 @@ INVERTER_SCHEMA = cv.All(
 
 BASE_SCHEMA = cv.Schema(
     {
-        # Passive, receive-only detection of nearby scanning/probing.
-        cv.Optional(CONF_SCAN_DETECTION, default=False): cv.boolean,
         cv.Required(CONF_INVERTERS): cv.All(
             cv.ensure_list(INVERTER_SCHEMA), cv.Length(min=1)
         ),
@@ -199,7 +196,6 @@ def validate_inverter_models(radio):
 async def register_hub(var, config):
     """Code shared by both radio hubs: component registration and the inverter list."""
     await cg.register_component(var, config)
-    cg.add(var.set_scan_detection(config[CONF_SCAN_DETECTION]))
     for inverter_config in config[CONF_INVERTERS]:
         inverter = cg.new_Pvariable(inverter_config[CONF_ID])
         cg.add(inverter.set_serial(inverter_config[CONF_SERIAL]))

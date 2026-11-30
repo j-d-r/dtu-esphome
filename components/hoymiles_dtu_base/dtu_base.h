@@ -2,7 +2,6 @@
 
 #include "protocol.h"
 #include "esphome/components/sensor/sensor.h"
-#include "esphome/components/sensor/sensor_with_dedup.h"
 #include "esphome/components/text_sensor/text_sensor.h"
 #include "esphome/core/component.h"
 #include "esphome/core/helpers.h"
@@ -80,14 +79,9 @@ class HoymilesDtuInverter {
 // HMS models).
 class HoymilesDtuBase : public PollingComponent {
  public:
-  void set_scan_detection(bool enabled) { scan_detection_ = enabled; }
   void add_inverter(HoymilesDtuInverter *inverter) { inverters_.push_back(inverter); }
   SUB_TEXT_SENSOR(last_rx_payload)
   SUB_TEXT_SENSOR(last_radio_error)
-  SUB_TEXT_SENSOR(scan_detected)
-  SUB_SENSOR_WITH_DEDUP(scan_severity, uint8_t)
-  SUB_TEXT_SENSOR(scan_result)
-  SUB_SENSOR(scan_found_count)
 
   // Queue an active-power-limit DevControl exchange for the first configured inverter. The radio's
   // state machine picks it up on the next idle loop, so this never blocks or transmits inline.
@@ -110,28 +104,19 @@ class HoymilesDtuBase : public PollingComponent {
   enum class ExchangeKind : uint8_t {
     TELEMETRY,
     DEV_CONTROL,
-    SCAN,
   };
 
-  // The idle step of a hub's loop(), in priority order: a queued power limit, then the radio's own
-  // queued work (start_radio_work), then the next due inverter poll, then passive scan detection.
-  // With none of them pending the loop is disabled until update() or an action wakes it.
+  // The idle step of loop(): a queued power limit first, then the next due inverter poll. With
+  // neither pending the loop is disabled until update() or an action wakes it.
   void run_idle_(uint32_t now);
   // Start a telemetry poll of `inverter` / a DevControl power-limit exchange with the first inverter.
   void start_request_(HoymilesDtuInverter *inverter, uint32_t now);
   void start_power_limit_request_(uint32_t now);
-  void leave_monitor_() {
-    if (monitoring_) {
-      exit_monitor();
-      monitoring_ = false;
-    }
-  }
   // End a telemetry or DevControl exchange: log it, conclude_exchange_, stop the radio, and go idle.
   void finish_request_(bool success, const char *error, uint32_t now);
   // Radio hooks for the shared exchange flow.
-  // Leave the scan monitor, clear the per-exchange fragment/counter state, adopt `inverter` as the
-  // exchange target, and keep the loop at full speed. A radio overrides it to add its own
-  // per-exchange setup.
+  // Clear the per-exchange fragment/counter state, adopt `inverter` as the exchange target, and keep
+  // the loop at full speed. A radio overrides it to add its own per-exchange setup.
   virtual void begin_exchange(ExchangeKind kind, HoymilesDtuInverter *inverter);
   // Send request_ (again) and set request_state_ to TX_WAIT. The first transmission of a poll goes
   // through transmit_first_request, which a radio overrides when it needs a preamble (the CMT2300A's
@@ -144,15 +129,6 @@ class HoymilesDtuBase : public PollingComponent {
   // The radio-specific exchange log line, and stopping the receiver, for finish_request_.
   virtual void log_exchange_summary(bool success, const char *error, uint32_t now) = 0;
   virtual void stop_radio() = 0;
-  // Start radio-specific queued work (the nRF24 scanner); returns true when it started some.
-  virtual bool start_radio_work(uint32_t now) { return false; }
-  // Passive scan monitor: enter_monitor starts listening and returns false when the radio could not;
-  // poll_monitor then runs on every idle loop until exit_monitor stops listening.
-  virtual bool enter_monitor(uint32_t now) = 0;
-  virtual void poll_monitor(uint32_t now) = 0;
-  virtual void exit_monitor() = 0;
-  // The inverter the passive scan monitor watches (the first one; the schema requires at least one).
-  uint64_t monitor_radio_id_() const { return inverters_.front()->get_radio_id(); }
   // Build the realtime-data request for `inverter` into request_/request_len_. Uses wall-clock time
   // when it is available, else uptime seconds. Returns false when the build failed.
   bool build_telemetry_request_(HoymilesDtuInverter *inverter, uint32_t now);
@@ -192,18 +168,11 @@ class HoymilesDtuBase : public PollingComponent {
     return dev_ctrl_got_response_ ? "REJECTED" : "no confirmation frame";
   }
   void publish_radio_error_(const char *error);
-  // Report a passively-overheard foreign request. `channel` is the radio channel it was heard on
-  // (an nRF24 RF channel, or a CMT2300A frequency channel index).
-  void report_scan_(const HmSniffResult &sniff, uint8_t channel, uint32_t now);
   HoymilesDtuInverter *next_due_inverter_();
   void log_dtu_config_();
 
   std::vector<HoymilesDtuInverter *> inverters_;
   uint32_t dtu_serial_{0};
-  bool scan_detection_{false};
-  bool monitoring_{false};
-  uint32_t scan_count_{0};
-  uint32_t scan_last_report_ms_{0};
   RequestState request_state_{RequestState::IDLE};
   ExchangeKind exchange_kind_{ExchangeKind::TELEMETRY};
   HoymilesDtuInverter *active_inverter_{nullptr};

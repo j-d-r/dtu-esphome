@@ -234,8 +234,8 @@ Where it is used:
 A DTU normally knows its inverters' serials from their labels. The
 protocol can also find them over the air. Both discovery requests are sent
 to a broadcast address and carry only a CRC8. This is the mechanism the CCC
-report describes, so only use it on inverters you own.
-[scanner-spec.md](scanner-spec.md) describes how this component uses it.
+report describes, so only use it on inverters you own. This component does
+not implement it; it is documented here for reference.
 
 On nRF24, both are sent to the global Search-ID address `05 64 64 64 64`.
 Replies go to the DTU's own address.
@@ -652,7 +652,7 @@ replies are not described in this document.
 | --- | --- |
 | HM serial → address, request framing, CRC8/CRC16, fragments, HM 4-input record | checked against a real HM-1200 |
 | Power limit and confirmation on HM | checked on a real HM-1200 |
-| Discovery requests | sent on air; byte layout matches the CCC report captures. No reply captured yet. |
+| Discovery requests | byte layout from the CCC report captures; not used by this component |
 | HMS (whole CMT2300A path) | implemented from Ahoy and OpenDTU, **not checked on hardware** |
 | HM 1-/2-input, HMS, HERF record layouts | from Ahoy/OpenDTU, which agree; not checked on hardware |
 | HMS-450/500 v2: EVT and Q offsets | OpenDTU (EVT 18, Q 20, length 40) and Ahoy (EVT 40, Q 32, length 42) disagree. This component follows OpenDTU. |
