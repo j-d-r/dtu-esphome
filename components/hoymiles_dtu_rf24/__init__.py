@@ -14,7 +14,7 @@ from esphome.const import CONF_ID
 
 # DTU hub for HM-series inverters on an nRF24L01+ (2.4 GHz): an ESPHome SPI device plus
 # CE and an optional IRQ line. Everything radio-independent is in hoymiles_dtu_base.
-CODEOWNERS = ["@swifty99"]
+CODEOWNERS = ["@j-d-r"]  # Based on @swifty99 work
 DEPENDENCIES = ["spi"]
 AUTO_LOAD = ["hoymiles_dtu_base"]
 

@@ -21,7 +21,7 @@ from esphome.core import CORE
 
 # DTU hub for HMS-series inverters on a CMT2300A sub-GHz transceiver. Everything
 # radio-independent is in hoymiles_dtu_base.
-CODEOWNERS = ["@swifty99"]
+CODEOWNERS = ["@j-d-r"]  # Based on @swifty99 work
 AUTO_LOAD = ["hoymiles_dtu_base"]
 
 # 3-wire SPI pins, the register/FIFO chip selects, and the optional packet-received
