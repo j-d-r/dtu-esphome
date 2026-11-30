@@ -85,6 +85,15 @@ but it has not been tested on hardware. On RP2 the nRF24 runs on a normal
 `spi:` bus. The CMT2300A is always bit-banged there, because the hub's hardware
 3-wire SPI transport is ESP32-only.
 
+The ESP8266 is experimental in the same way: both hubs compile for it
+(fixtures `tests/components/hoymiles_dtu/test.esp8266-*.yaml`, Wemos D1 mini),
+but nothing has been tested on hardware. The nRF24 runs on the hardware SPI bus
+(GPIO14/13/12). The CMT2300A is bit-banged. Ahoy supports the ESP8266 for HM
+inverters only, so there is no reference pinout for HMS. Keep the CMT chip
+selects off GPIO15/0/2: those pins must be at fixed levels for the chip to boot.
+Do not use GPIO16 as `irq_pin`/`gpio3_pin`, because it cannot raise interrupts.
+The hub still works, but it polls instead.
+
 ### HM series: nRF24L01+
 
 Any nRF24L01+ module wired to your ESP's SPI bus, plus two dedicated GPIOs:

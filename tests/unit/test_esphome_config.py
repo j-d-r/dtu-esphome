@@ -16,6 +16,8 @@ CONFIGS = [
     "test.hms-cmt-shared-spi.yaml",
     "test.rp2350-rf24.yaml",
     "test.rp2350-cmt.yaml",
+    "test.esp8266-rf24.yaml",
+    "test.esp8266-cmt.yaml",
 ]
 
 
