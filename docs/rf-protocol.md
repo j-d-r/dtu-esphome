@@ -6,9 +6,10 @@ decoding — is in `components/hoymiles_dtu_base/protocol.{h,cpp}` (pure codec,
 unit-tested, no ESPHome or radio-hardware dependency) and is shared by both
 radios. Everything above the radio (poll scheduling, fragment collection,
 publishing) lives next to it in `dtu_base.{h,cpp}`. The radio-specific halves
-are `components/hoymiles_dtu_rf24/dtu_rf24.{h,cpp}` (nRF24 driver + async
-state machine) and `components/hoymiles_dtu_cmt/` with `dtu_cmt.{h,cpp}` and
-`cmt2300a.{h,cpp}` (CMT2300A driver + its state machine).
+are `components/hoymiles_dtu_rf24/` with `dtu_rf24.{h,cpp}` and
+`nrf24l01.{h,cpp}` (nRF24L01+ driver + its state machine) and
+`components/hoymiles_dtu_cmt/` with `dtu_cmt.{h,cpp}` and `cmt2300a.{h,cpp}`
+(CMT2300A driver + its state machine).
 
 For the packets themselves, byte by byte with hex examples, see
 [hoymiles-protocol.md](hoymiles-protocol.md).

@@ -22,9 +22,7 @@ CONF_CE_PIN = "ce_pin"
 CONF_IRQ_PIN = "irq_pin"
 CONF_PA_LEVEL = "pa_level"
 
-HoymilesDtuRf24 = hoymiles_dtu_ns.class_(
-    "HoymilesDtuRf24", HoymilesDtuBase, spi.SPIDevice
-)
+HoymilesDtuRf24 = hoymiles_dtu_ns.class_("HoymilesDtuRf24", HoymilesDtuBase)
 HmPaLevel = hoymiles_dtu_ns.enum("HmPaLevel")
 
 PA_LEVEL_OPTIONS = {
@@ -63,7 +61,8 @@ FINAL_VALIDATE_SCHEMA = spi.final_validate_device_schema(
 async def to_code(config):
     var = cg.new_Pvariable(config[CONF_ID])
     await register_hub(var, config)
-    await spi.register_spi_device(var, config)
+    # The hub owns the radio driver (Nrf24l01), which is the actual SPI device.
+    await spi.register_spi_device(var.get_radio(), config)
 
     ce_pin = await cg.gpio_pin_expression(config[CONF_CE_PIN])
     cg.add(var.set_ce_pin(ce_pin))

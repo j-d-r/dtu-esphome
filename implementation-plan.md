@@ -53,7 +53,7 @@ Changed 2026-10-25:
   they are siblings, not subfolders:
   - `hoymiles_dtu_base`: protocol, `HoymilesDtuBase`, sensor/text_sensor
     platforms, `radio_set_power_limit`.
-  - `hoymiles_dtu_rf24`: the nRF24 hub.
+  - `hoymiles_dtu_rf24`: the nRF24L01+ driver (`nrf24l01.{h,cpp}`) and hub.
   - `hoymiles_dtu_cmt`: the CMT2300A driver and hub.
 
   The `radio:` selector is gone. The YAML block names the radio instead
