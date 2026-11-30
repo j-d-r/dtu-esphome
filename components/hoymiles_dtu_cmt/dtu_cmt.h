@@ -23,12 +23,12 @@ class HoymilesDtuCmt : public HoymilesDtuBase {
 #ifdef USE_ESP32
   void set_spi_host(spi_host_device_t host, bool fallback) { radio_.set_spi_host(host, fallback); }
 #endif
-  // Optional CMT2300A GPIO3 (INT2 = packet received). Only wakes the loop earlier; reception works
-  // without it because the loop polls the chip's interrupt flags anyway.
-  void set_gpio3_pin(GPIOPin *pin) {
-    gpio3_pin_base_ = pin;
+  // Optional IRQ line: the CMT2300A's GPIO3 (INT2 = packet received). Only wakes the loop earlier;
+  // reception works without it because the loop polls the chip's interrupt flags anyway.
+  void set_irq_pin(GPIOPin *pin) {
+    irq_pin_base_ = pin;
     if (pin != nullptr && pin->is_internal()) {
-      gpio3_pin_ = static_cast<InternalGPIOPin *>(pin);
+      irq_pin_ = static_cast<InternalGPIOPin *>(pin);
     }
   }
   void set_region(HmCmtRegion region) {
@@ -51,6 +51,7 @@ class HoymilesDtuCmt : public HoymilesDtuBase {
     REQUEST,
   };
 
+  static void irq_handler(HoymilesDtuCmt *arg);
   void transmit_first_request(uint32_t now) override;
   void transmit_channel_change_(uint32_t now);
   void transmit_request(uint32_t now) override;
@@ -60,11 +61,10 @@ class HoymilesDtuCmt : public HoymilesDtuBase {
   void read_available_packets_();
   void log_exchange_summary(bool success, const char *error, uint32_t now) override;
   void stop_radio() override { radio_.stop_listening(); }
-  static void gpio3_handler(HoymilesDtuCmt *arg);
 
   Cmt2300a radio_;
-  GPIOPin *gpio3_pin_base_{nullptr};
-  InternalGPIOPin *gpio3_pin_{nullptr};
+  GPIOPin *irq_pin_base_{nullptr};
+  InternalGPIOPin *irq_pin_{nullptr};
   HmCmtRegion region_{HM_REGION_EU};
   uint32_t frequency_hz_{0};
   uint8_t work_channel_{0};

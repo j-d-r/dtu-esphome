@@ -30,16 +30,16 @@ class HoymilesDtuRf24 : public HoymilesDtuBase {
  protected:
   // The HM reply comes back rxOffset=3 channel indices from the TX channel; RX starts there.
   uint8_t rx_start_channel_index_() const { return (tx_channel_index_ + 3) % 5; }
+  static void irq_handler(HoymilesDtuRf24 *arg);
   // Also program the inverter's address as the TX and auto-ACK address.
   void begin_exchange(ExchangeKind kind, HoymilesDtuInverter *inverter) override;
   void transmit_request(uint32_t now) override;
-  static void irq_handler(HoymilesDtuRf24 *arg);
   void poll_tx(uint32_t now) override;
+  void begin_rx_window_(uint32_t now);
   void poll_rx(uint32_t now) override;
+  void read_available_packets_();
   void log_exchange_summary(bool success, const char *error, uint32_t now) override;
   void stop_radio() override { radio_.stop_listening(); }
-  void read_available_packets_();
-  void begin_rx_window_(uint32_t now);
 
   Nrf24l01 radio_;
   GPIOPin *irq_pin_base_{nullptr};
