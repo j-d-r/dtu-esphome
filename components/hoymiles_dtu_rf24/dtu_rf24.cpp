@@ -3,8 +3,6 @@
 #include "esphome/core/helpers.h"
 #include "esphome/core/log.h"
 
-#include <cstdio>
-
 namespace esphome::hoymiles_dtu {
 
 static const char *const TAG = "hoymiles_dtu";
@@ -70,7 +68,6 @@ void HoymilesDtuRf24::setup() {
   }
 
   spi_setup();
-  dtu_serial_ = hm_generate_dtu_serial();
   if (!setup_radio_()) {
     ESP_LOGE(TAG, "nRF24 probe registers: STATUS=0x%02X CONFIG=0x%02X SETUP_AW=0x%02X", detected_status_,
              detected_config_, detected_setup_aw_);
@@ -87,10 +84,9 @@ void HoymilesDtuRf24::dump_config() {
   LOG_PIN("  IRQ Pin: ", this->irq_pin_base_);
   ESP_LOGCONFIG(TAG, "  IRQ mode: %s",
                 irq_pin_ != nullptr ? "falling-edge interrupt" : "high-frequency polling fallback");
-  ESP_LOGCONFIG(TAG, "  Radio: %s", this->is_failed() ? "not connected" : "nRF24 connected");
   ESP_LOGCONFIG(TAG, "  STATUS=0x%02X CONFIG=0x%02X SETUP_AW=0x%02X RF_SETUP=0x%02X", detected_status_,
                 detected_config_, detected_setup_aw_, detected_rf_setup_);
-  log_dtu_config_();
+  log_dtu_config_("nRF24");
 }
 
 bool HoymilesDtuRf24::setup_radio_() {
@@ -262,12 +258,6 @@ void HoymilesDtuRf24::poll_rx(uint32_t now) {
 
 void HoymilesDtuRf24::log_exchange_summary(bool success, const char *error, uint32_t now) {
   const uint8_t tx_channel = HM_RF_CHANNELS[tx_channel_index_];
-  if (exchange_kind_ == ExchangeKind::DEV_CONTROL) {
-    ESP_LOGI(TAG, "Power limit %u%% (%s): TX_DS on ch=%u -> %s", power_limit_percent_,
-             power_limit_persistent_ ? "persistent" : "non-persistent", tx_channel, dev_ctrl_outcome_(success));
-    return;
-  }
-
   const uint32_t duration_ms = now - request_started_ms_;
   const uint8_t rx_channel = HM_RF_CHANNELS[rx_start_channel_index_()];
   const uint64_t serial = active_inverter_->get_serial();

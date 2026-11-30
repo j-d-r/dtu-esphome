@@ -112,7 +112,9 @@ class HoymilesDtuBase : public PollingComponent {
   // Start a telemetry poll of `inverter` / a DevControl power-limit exchange with the first inverter.
   void start_request_(HoymilesDtuInverter *inverter, uint32_t now);
   void start_power_limit_request_(uint32_t now);
-  // End a telemetry or DevControl exchange: log it, conclude_exchange_, stop the radio, and go idle.
+  // End a telemetry or DevControl exchange: log it, report a failure where it belongs (the radio
+  // error sensor for DevControl, the inverter's last error otherwise), drop the exchange target,
+  // release the high-frequency loop, stop the radio, and go idle.
   void finish_request_(bool success, const char *error, uint32_t now);
   // Radio hooks for the shared exchange flow.
   // Clear the per-exchange fragment/counter state, adopt `inverter` as the exchange target, and keep
@@ -126,7 +128,7 @@ class HoymilesDtuBase : public PollingComponent {
   // The loop() steps while a transmission is in flight / while the receive window is open.
   virtual void poll_tx(uint32_t now) = 0;
   virtual void poll_rx(uint32_t now) = 0;
-  // The radio-specific exchange log line, and stopping the receiver, for finish_request_.
+  // The radio-specific telemetry exchange log line, and stopping the receiver, for finish_request_.
   virtual void log_exchange_summary(bool success, const char *error, uint32_t now) = 0;
   virtual void stop_radio() = 0;
   // Build the realtime-data request for `inverter` into request_/request_len_. Uses wall-clock time
@@ -153,10 +155,6 @@ class HoymilesDtuBase : public PollingComponent {
     }
     return frame_count_ == 0 ? "no response" : "incomplete response";
   }
-  // Shared end of a telemetry or DevControl exchange: report a failure where it belongs (the radio
-  // error sensor for DevControl, the inverter's last error otherwise), drop the exchange target, and
-  // release the high-frequency loop.
-  void conclude_exchange_(bool success, const char *error);
   // Why a DevControl exchange failed, and how its outcome reads in the exchange log.
   const char *dev_ctrl_failure_reason_() const {
     return dev_ctrl_got_response_ ? "power-limit rejected" : "no confirmation";
@@ -169,10 +167,12 @@ class HoymilesDtuBase : public PollingComponent {
   }
   void publish_radio_error_(const char *error);
   HoymilesDtuInverter *next_due_inverter_();
-  void log_dtu_config_();
+  // The shared tail of dump_config(); `radio` names the chip ("nRF24", "CMT2300A").
+  void log_dtu_config_(const char *radio);
 
   std::vector<HoymilesDtuInverter *> inverters_;
-  uint32_t dtu_serial_{0};
+  // Derived from the chip MAC, like Ahoy; every request carries it as the sender address.
+  uint32_t dtu_serial_{hm_generate_dtu_serial()};
   RequestState request_state_{RequestState::IDLE};
   ExchangeKind exchange_kind_{ExchangeKind::TELEMETRY};
   HoymilesDtuInverter *active_inverter_{nullptr};

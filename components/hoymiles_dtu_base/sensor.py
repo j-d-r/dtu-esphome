@@ -180,7 +180,7 @@ def _declared_channels(full_config, inverter_id):
     for entry in full_config.get("sensor", []):
         if entry.get(CONF_PLATFORM) != "hoymiles_dtu_base":
             continue
-        if CONF_INVERTER_ID not in entry or entry[CONF_INVERTER_ID].id != inverter_id:
+        if entry[CONF_INVERTER_ID].id != inverter_id:
             continue
         numbers.update(channel[CONF_NUMBER] for channel in entry.get(CONF_CHANNELS, []))
     return numbers
@@ -189,8 +189,6 @@ def _declared_channels(full_config, inverter_id):
 def _check_channels(config):
     # Compare the declared channels with the model's DC inputs. Only warn, like the
     # serial-prefix check: the model may be the wrong part, not the channels.
-    if CONF_INVERTER_ID not in config:
-        return config
     inverter_id = config[CONF_INVERTER_ID].id
     checked = CORE.data.setdefault(_CHECKED_KEY, set())
     if inverter_id in checked:
@@ -237,20 +235,19 @@ FINAL_VALIDATE_SCHEMA = _check_channels
 
 
 async def to_code(config):
-    if CONF_INVERTER_ID in config:
-        inverter = await cg.get_variable(config[CONF_INVERTER_ID])
-        for key in SENSOR_TYPES:
-            if key not in config:
-                continue
-            sens = await sensor.new_sensor(config[key])
-            setter = getattr(inverter, f"set_{key}_sensor")
-            cg.add(setter(sens))
+    inverter = await cg.get_variable(config[CONF_INVERTER_ID])
+    for key in SENSOR_TYPES:
+        if key not in config:
+            continue
+        sens = await sensor.new_sensor(config[key])
+        setter = getattr(inverter, f"set_{key}_sensor")
+        cg.add(setter(sens))
 
-        for channel_config in config.get(CONF_CHANNELS, []):
-            number = channel_config[CONF_NUMBER]
-            for key in CHANNEL_SENSOR_TYPES:
-                if key not in channel_config:
-                    continue
-                sens = await sensor.new_sensor(channel_config[key])
-                setter_name = f"set_channel_{key}_sensor"
-                cg.add(getattr(inverter, setter_name)(number, sens))
+    for channel_config in config.get(CONF_CHANNELS, []):
+        number = channel_config[CONF_NUMBER]
+        for key in CHANNEL_SENSOR_TYPES:
+            if key not in channel_config:
+                continue
+            sens = await sensor.new_sensor(channel_config[key])
+            setter_name = f"set_channel_{key}_sensor"
+            cg.add(getattr(inverter, setter_name)(number, sens))
