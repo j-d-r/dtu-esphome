@@ -10,9 +10,6 @@ namespace esphome::hoymiles_dtu {
 
 static const char *const TAG = "hoymiles_dtu";
 
-// Rate-limit the scan report text/log so a continuous scan does not flood them.
-static constexpr uint32_t SCAN_REPORT_THROTTLE_MS = 2000;
-
 void HoymilesDtuInverter::set_serial(uint64_t serial) {
   serial_ = serial;
   radio_id_ = hm_radio_id_from_serial(serial);
@@ -152,19 +149,8 @@ void HoymilesDtuBase::run_idle_(uint32_t now) {
     start_power_limit_request_(now);
     return;
   }
-  if (start_radio_work(now)) {
-    return;
-  }
   if (HoymilesDtuInverter *inverter = next_due_inverter_()) {
     start_request_(inverter, now);
-    return;
-  }
-  if (scan_detection_) {
-    if (monitoring_) {
-      poll_monitor(now);
-    } else {
-      monitoring_ = enter_monitor(now);
-    }
     return;
   }
   this->disable_loop();
@@ -191,7 +177,6 @@ void HoymilesDtuBase::start_power_limit_request_(uint32_t now) {
 }
 
 void HoymilesDtuBase::begin_exchange(ExchangeKind kind, HoymilesDtuInverter *inverter) {
-  leave_monitor_();
   exchange_kind_ = kind;
   active_inverter_ = inverter;
   frame_count_ = 0;
@@ -311,48 +296,6 @@ bool HoymilesDtuBase::process_response_(uint32_t now) {
 void HoymilesDtuBase::publish_radio_error_(const char *error) {
   ESP_LOGW(TAG, "Radio error: %s", error);
   PUBLISH_STATE(last_radio_error_text_sensor_, error);
-}
-
-void HoymilesDtuBase::report_scan_(const HmSniffResult &sniff, uint8_t channel, uint32_t now) {
-  scan_count_++;
-  const char *kind = "radio activity";
-  switch (sniff.kind) {
-    case HM_SNIFF_SEARCH_ID:
-      kind = "Search-ID scan";
-      break;
-    case HM_SNIFF_COLLECT_INFO:
-      kind = "info probe";
-      break;
-    case HM_SNIFF_FOREIGN_POLL:
-      kind = "foreign poll";
-      break;
-    case HM_SNIFF_FOREIGN_CONTROL:
-      kind = "FOREIGN DevControl";
-      break;
-    case HM_SNIFF_NONE:
-      break;
-  }
-  const char *severity = hm_severity_to_string(sniff.severity);
-  ESP_LOGD(TAG, "Scan packet: %s %s opcode=0x%02X dtu=0x%08X ch=%u targets_us=%d", severity, kind, sniff.opcode,
-           static_cast<unsigned>(sniff.sender_dtu_serial), channel, sniff.targets_our_inverter);
-  // Publish the numeric severity on every classified packet (un-throttled, de-duplicated) so an
-  // escalation to a more serious opcode is surfaced immediately, not hidden behind the text throttle.
-  scan_severity_sensor_.publish_state_if_not_dup(sniff.severity);
-  // Rate-limit the WARN/ERROR log and the published text so a continuous scan does not flood them;
-  // the running count still climbs so Home Assistant sees each throttled update advance.
-  if (scan_last_report_ms_ != 0 && now - scan_last_report_ms_ < SCAN_REPORT_THROTTLE_MS) {
-    return;
-  }
-  scan_last_report_ms_ = now;
-  char buffer[96];
-  snprintf(buffer, sizeof(buffer), "%s | %s | DTU 0x%08X | ch %u | #%u", severity, kind,
-           static_cast<unsigned>(sniff.sender_dtu_serial), channel, static_cast<unsigned>(scan_count_));
-  if (sniff.severity >= HM_SEVERITY_CRITICAL) {
-    ESP_LOGE(TAG, "Radio scan detected: %s", buffer);
-  } else {
-    ESP_LOGW(TAG, "Radio scan detected: %s", buffer);
-  }
-  PUBLISH_STATE(scan_detected_text_sensor_, buffer);
 }
 
 HoymilesDtuInverter *HoymilesDtuBase::next_due_inverter_() {
