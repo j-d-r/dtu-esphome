@@ -48,6 +48,9 @@ jobs:
           # Raspberry Pi Pico 2 W (RP2350): nRF24 on `spi:`, CMT2300A bit-banged.
           - test.rp2350-rf24.yaml
           - test.rp2350-cmt.yaml
+          # Wemos D1 mini (ESP8266): nRF24 on `spi:`, CMT2300A bit-banged.
+          - test.esp8266-rf24.yaml
+          - test.esp8266-cmt.yaml
     steps:
       - uses: actions/checkout@v4
       - run: esphome compile tests/components/hoymiles_dtu/${{ matrix.target }}

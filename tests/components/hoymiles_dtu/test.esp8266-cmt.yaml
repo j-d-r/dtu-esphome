@@ -1,0 +1,21 @@
+# Wemos D1 mini (ESP8266, Arduino). CMT2300A on plain GPIOs: the hub's hardware 3-wire SPI
+# transport is ESP32-only, so on ESP8266 `interface: any` bit-bangs. Ahoy and OpenDTU only
+# support HMS on ESP32, so there is no reference pinout. These pins avoid the boot-strap
+# pins (GPIO0/2/15): the chip selects idle high, which would stop GPIO15 from booting.
+substitutions:
+  sclk_pin: GPIO14
+  sdio_pin: GPIO13
+  csb_pin: GPIO4
+  fcsb_pin: GPIO5
+  gpio3_pin: GPIO12
+
+packages:
+  hms: !include test.hms-cmt.yaml
+
+esphome:
+  name: hoymiles-dtu-hms-esp8266
+
+esp32: !remove
+
+esp8266:
+  board: d1_mini
