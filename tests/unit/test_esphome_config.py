@@ -8,12 +8,13 @@ REPO = Path(__file__).parents[2]
 CONFIG_DIR = REPO / "tests" / "components" / "hoymiles_dtu"
 
 CONFIGS = [
-    "test.minimal.yaml",
-    "test.hm4-readonly.yaml",
+    "test.esp32-arduino.yaml",
+    "test.hm-readonly.yaml",
     "test.multi-model.yaml",
     "test.hms-cmt.yaml",
     "test.hms-cmt-software.yaml",
     "test.hms-cmt-shared-spi.yaml",
+    "test.dual-radio.yaml",
     "test.rp2350-rf24.yaml",
     "test.rp2350-cmt.yaml",
     "test.esp8266-rf24.yaml",

@@ -3,4 +3,4 @@ substitutions:
   framework: esp-idf
 
 packages:
-  hm4: !include test.hm4-readonly.yaml
+  hm: !include test.hm-readonly.yaml

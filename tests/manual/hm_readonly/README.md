@@ -1,4 +1,4 @@
-# HM4 Read-Only HIL Checklist
+# HM Read-Only HIL Checklist
 
 Target hardware:
 
@@ -8,7 +8,7 @@ Target hardware:
 
 Before flashing:
 
-- Add `hoymiles_hm4_serial` to the ESPHome secrets file as the 12-digit serial
+- Add `hoymiles_hm_serial` to the ESPHome secrets file as the 12-digit serial
   exactly as printed on the inverter, quoted (the digits are hexadecimal, like Ahoy).
 - Confirm wiring: CE GPIO12, CS GPIO9, SCK GPIO5, MOSI GPIO11, MISO GPIO16,
   IRQ GPIO7.
@@ -16,9 +16,9 @@ Before flashing:
 Run:
 
 ```sh
-esphome config tests/manual/hm4_readonly/ahoy-dtu-hm4-readonly.yaml
-esphome run tests/manual/hm4_readonly/ahoy-dtu-hm4-readonly.yaml --device /dev/cu.usbmodem1101
-esphome logs tests/manual/hm4_readonly/ahoy-dtu-hm4-readonly.yaml --device ahoy-dtu-hm4-readonly.local
+esphome config tests/manual/hm_readonly/ahoy-dtu-hm-readonly.yaml
+esphome run tests/manual/hm_readonly/ahoy-dtu-hm-readonly.yaml --device /dev/cu.usbmodem1101
+esphome logs tests/manual/hm_readonly/ahoy-dtu-hm-readonly.yaml --device ahoy-dtu-hm-readonly.local
 ```
 
 Acceptance:

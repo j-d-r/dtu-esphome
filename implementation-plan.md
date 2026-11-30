@@ -28,9 +28,9 @@ Implemented as of 2026-07-01:
 - Native C++ unit tests (`tests/native/test_protocol.cpp`) exercising the real
   decoder for 1/2/4-channel layouts plus a real captured HM-1200 record, run via
   `pytest`; Python protocol/CRC and ESPHome config tests.
-- Compile fixtures for ESP32/ESP32-S3 on Arduino/ESP-IDF, plus a multi-model
+- Compile fixtures for ESP32 on Arduino/ESP-IDF, plus a multi-model
   fixture.
-- Manual HIL config/checklist in `tests/manual/hm4_readonly/`.
+- Manual HIL config/checklist in `tests/manual/hm_readonly/`.
 
 Added 2026-09-30 (code complete, HIL pending - see Phase 2b):
 
@@ -88,14 +88,14 @@ Out of scope:
 - Vendoring incompatible upstream source into this GPL-only repo without a
   separate licensing decision.
 
-## Phase 1 - HM4 Read-Only HIL
+## Phase 1 - HM Read-Only HIL
 
 Goal: prove the current HM-1200/HM-1500 4-channel implementation against the
 ready ESP32-S2+nRF24 rig and a live inverter.
 
 Tasks:
 
-1. Flash `tests/manual/hm4_readonly/ahoy-dtu-hm4-readonly.yaml`.
+1. Flash `tests/manual/hm_readonly/ahoy-dtu-hm-readonly.yaml`.
 2. Confirm boot logs report `nRF24 radio ready`.
 3. Confirm all configured sensors publish within 60 seconds while producing.
 4. Compare AC/DC values against Ahoy within +/-2%.
@@ -105,7 +105,7 @@ Tasks:
 
 Acceptance:
 
-- HM4 live telemetry works on real hardware.
+- HM live telemetry works on real hardware.
 - Values are close enough to Ahoy for the same inverter/radio conditions.
 - Failure modes are visible in logs and do not wedge the ESP.
 
@@ -248,7 +248,7 @@ Acceptance:
 - Unit tests cover serial validation, radio ID generation, CRCs, request
   framing, frame assembly, and payload decoding.
 - ESPHome config tests cover schema and public YAML examples.
-- ESPHome compile tests cover ESP32/ESP32-S3 and Arduino/ESP-IDF.
+- ESPHome compile tests cover ESP32 on Arduino/ESP-IDF.
 - HIL tests are required before tagging releases because radio timing cannot
   be proven by compile tests.
 

@@ -35,8 +35,6 @@ jobs:
         target:
           - test.esp32-arduino.yaml
           - test.esp32-idf.yaml
-          - test.esp32s3-arduino.yaml
-          - test.esp32s3-idf.yaml
           - test.multi-model.yaml
           # HMS inverters on a CMT2300A radio (no `spi:` bus in these configs, which also
           # proves hoymiles_dtu_base and hoymiles_dtu_cmt build without hoymiles_dtu_rf24).
@@ -45,6 +43,9 @@ jobs:
           # Bit-bang fallback forced, and a CMT2300A sharing the chip with a `spi:` bus.
           - test.hms-cmt-software.yaml
           - test.hms-cmt-shared-spi.yaml
+          # Both radios on one ESP32-S3 (HM on nRF24, HMS on CMT2300A).
+          - test.dual-radio.yaml
+          - test.dual-radio-idf.yaml
           # Raspberry Pi Pico 2 W (RP2350): nRF24 on `spi:`, CMT2300A bit-banged.
           - test.rp2350-rf24.yaml
           - test.rp2350-cmt.yaml

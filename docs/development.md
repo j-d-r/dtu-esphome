@@ -15,11 +15,11 @@ Run the unit tests (native C++ decoder tests, protocol tests, and — with
 pytest tests/unit
 ```
 
-Compile the minimal fixture (nRF24/HM) and the HMS one (CMT2300A, no `spi:`
+Compile the basic ESP32 fixture (nRF24/HM) and the HMS one (CMT2300A, no `spi:`
 bus) with:
 
 ```sh
-esphome compile tests/components/hoymiles_dtu/test.minimal.yaml
+esphome compile tests/components/hoymiles_dtu/test.esp32-arduino.yaml
 esphome compile tests/components/hoymiles_dtu/test.hms-cmt.yaml
 ```
 
@@ -39,5 +39,5 @@ if present, otherwise `clang-tidy` with a warning when that is another version.
 `--clang-tidy PATH` overrides it.
 
 Hardware-in-the-loop checklists live in `tests/manual/`:
-[`hm4_readonly/`](../tests/manual/hm4_readonly/README.md) for HM telemetry and
+[`hm_readonly/`](../tests/manual/hm_readonly/README.md) for HM telemetry and
 [`hms_cmt/`](../tests/manual/hms_cmt/README.md) for the unverified HMS path.

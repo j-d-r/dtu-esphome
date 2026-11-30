@@ -3,7 +3,7 @@ substitutions:
   framework: arduino
 
 esphome:
-  name: hoymiles-dtu-hm4-readonly
+  name: hoymiles-dtu-hm-readonly
 
 esp32:
   board: ${board}
@@ -35,72 +35,72 @@ hoymiles_dtu_rf24:
   update_interval: 15s
   pa_level: low
   inverters:
-    - id: hm4
+    - id: hm
       serial: "114180000000"
       model: hm_1500
 
 sensor:
   - platform: hoymiles_dtu_base
-    inverter_id: hm4
+    inverter_id: hm
     ac_power:
-      name: "HM4 AC Power"
+      name: "HM AC Power"
     ac_voltage:
-      name: "HM4 AC Voltage"
+      name: "HM AC Voltage"
     ac_current:
-      name: "HM4 AC Current"
+      name: "HM AC Current"
     ac_frequency:
-      name: "HM4 AC Frequency"
+      name: "HM AC Frequency"
     temperature:
-      name: "HM4 Temperature"
+      name: "HM Temperature"
     yield_today:
-      name: "HM4 Yield Today"
+      name: "HM Yield Today"
     yield_total:
-      name: "HM4 Yield Total"
+      name: "HM Yield Total"
     channels:
       - number: 1
         dc_voltage:
-          name: "HM4 CH1 DC Voltage"
+          name: "HM CH1 DC Voltage"
         dc_current:
-          name: "HM4 CH1 DC Current"
+          name: "HM CH1 DC Current"
         dc_power:
-          name: "HM4 CH1 DC Power"
+          name: "HM CH1 DC Power"
         yield_today:
-          name: "HM4 CH1 Yield Today"
+          name: "HM CH1 Yield Today"
       - number: 2
         dc_voltage:
-          name: "HM4 CH2 DC Voltage"
+          name: "HM CH2 DC Voltage"
         dc_current:
-          name: "HM4 CH2 DC Current"
+          name: "HM CH2 DC Current"
         dc_power:
-          name: "HM4 CH2 DC Power"
+          name: "HM CH2 DC Power"
         yield_today:
-          name: "HM4 CH2 Yield Today"
+          name: "HM CH2 Yield Today"
       - number: 3
         dc_voltage:
-          name: "HM4 CH3 DC Voltage"
+          name: "HM CH3 DC Voltage"
         dc_current:
-          name: "HM4 CH3 DC Current"
+          name: "HM CH3 DC Current"
         dc_power:
-          name: "HM4 CH3 DC Power"
+          name: "HM CH3 DC Power"
         yield_today:
-          name: "HM4 CH3 Yield Today"
+          name: "HM CH3 Yield Today"
       - number: 4
         dc_voltage:
-          name: "HM4 CH4 DC Voltage"
+          name: "HM CH4 DC Voltage"
         dc_current:
-          name: "HM4 CH4 DC Current"
+          name: "HM CH4 DC Current"
         dc_power:
-          name: "HM4 CH4 DC Power"
+          name: "HM CH4 DC Power"
         yield_today:
-          name: "HM4 CH4 Yield Today"
+          name: "HM CH4 Yield Today"
 
 text_sensor:
   - platform: hoymiles_dtu_base
-    inverter_id: hm4
+    inverter_id: hm
     status:
-      name: "HM4 Status"
+      name: "HM Status"
     last_seen:
-      name: "HM4 Last Seen"
+      name: "HM Last Seen"
   - platform: hoymiles_dtu_base
     dtu_id: dtu
     last_rx_payload:
