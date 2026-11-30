@@ -100,17 +100,25 @@ void Nrf24l01::set_tx_address(const uint8_t *address) {
   write_register_(NRF_REG_RX_ADDR_P0, address, NRF_ADDRESS_WIDTH);
 }
 
-void Nrf24l01::start_listening(uint8_t channel, const uint8_t *rx_address) {
+void Nrf24l01::set_rx_address(const uint8_t *address) {
+  write_register_(NRF_REG_RX_ADDR_P1, address, NRF_ADDRESS_WIDTH);
+}
+
+void Nrf24l01::start_listening(uint8_t channel) {
   command_(NRF_FLUSH_RX);
   clear_status_(NRF_STATUS_RX_DR | NRF_STATUS_TX_DS | NRF_STATUS_MAX_RT);
   set_channel(channel);
-  write_register_(NRF_REG_RX_ADDR_P1, rx_address, NRF_ADDRESS_WIDTH);
   set_rx_mode_(true);
   set_ce_(true);
+  listening_ = true;
   delayMicroseconds(130);
 }
 
 void Nrf24l01::stop_listening() {
+  if (!listening_) {
+    return;
+  }
+  listening_ = false;
   set_ce_(false);
   set_rx_mode_(false);
   delayMicroseconds(130);
@@ -121,7 +129,8 @@ void Nrf24l01::begin_transmit(const uint8_t *payload, uint8_t len) {
   clear_status_(NRF_STATUS_RX_DR | NRF_STATUS_TX_DS | NRF_STATUS_MAX_RT);
   set_rx_mode_(false);
   command_(NRF_W_TX_PAYLOAD, payload, nullptr, len);
-  ESP_LOGD(TAG, "TX loaded fifo=0x%02X status=0x%02X config=0x%02X", read_register_(NRF_REG_FIFO_STATUS),
+  // Verbose only: the extra register reads cost three SPI transactions per attempt.
+  ESP_LOGV(TAG, "TX loaded fifo=0x%02X status=0x%02X config=0x%02X", read_register_(NRF_REG_FIFO_STATUS),
            read_register_(NRF_REG_STATUS), read_register_(NRF_REG_CONFIG));
   set_ce_(true);
 }
@@ -144,8 +153,13 @@ void Nrf24l01::abort_transmit() {
 
 bool Nrf24l01::packet_available() {
   const uint8_t status = command_(NRF_NOP);
-  rx_flag_raised_ = (status & NRF_STATUS_RX_DR) != 0;
-  return (status & NRF_STATUS_RX_P_NO) != NRF_STATUS_RX_P_NO;
+  if ((status & NRF_STATUS_RX_P_NO) != NRF_STATUS_RX_P_NO) {
+    return true;
+  }
+  if ((status & NRF_STATUS_RX_DR) != 0) {
+    clear_status_(NRF_STATUS_RX_DR);
+  }
+  return false;
 }
 
 uint8_t Nrf24l01::read_packet(uint8_t *payload) {
@@ -157,8 +171,6 @@ uint8_t Nrf24l01::read_packet(uint8_t *payload) {
   command_(NRF_R_RX_PAYLOAD, nullptr, payload, width);
   return width;
 }
-
-void Nrf24l01::clear_rx_flag() { clear_status_(NRF_STATUS_RX_DR); }
 
 void Nrf24l01::set_rx_mode_(bool enabled) {
   uint8_t config = NRF_CONFIG_EN_CRC | NRF_CONFIG_CRCO | NRF_CONFIG_PWR_UP;
@@ -199,12 +211,11 @@ uint8_t Nrf24l01::command_(uint8_t command) { return command_(command, nullptr, 
 uint8_t Nrf24l01::command_(uint8_t command, const uint8_t *tx, uint8_t *rx, uint8_t len) {
   enable();
   const uint8_t status = transfer_byte(command);
-  for (uint8_t i = 0; i < len; i++) {
-    const uint8_t tx_byte = tx == nullptr ? NRF_NOP : tx[i];
-    const uint8_t rx_byte = transfer_byte(tx_byte);
-    if (rx != nullptr) {
-      rx[i] = rx_byte;
-    }
+  // No caller passes both: a command either writes its payload or reads one back.
+  if (tx != nullptr) {
+    write_array(tx, len);
+  } else if (rx != nullptr) {
+    read_array(rx, len);
   }
   disable();
   return status;

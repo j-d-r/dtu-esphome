@@ -48,10 +48,13 @@ class Nrf24l01 : public spi::SPIDevice<spi::BIT_ORDER_MSB_FIRST, spi::CLOCK_POLA
   // The peer's address: TX_ADDR, and RX pipe 0 so its auto-ACKs are received.
   void set_tx_address(const uint8_t *address);
 
-  // Enter RX on `channel`, listening on pipe 1 for `rx_address` (flushes the RX FIFO and clears
-  // every interrupt flag first). Blocks for the 130 us RX settling time.
-  void start_listening(uint8_t channel, const uint8_t *rx_address);
-  // CE low and back to TX mode. Blocks for the 130 us settling time.
+  // Our own address, received on pipe 1.
+  void set_rx_address(const uint8_t *address);
+
+  // Enter RX on `channel` (flushes the RX FIFO and clears every interrupt flag first). Blocks for
+  // the 130 us RX settling time.
+  void start_listening(uint8_t channel);
+  // CE low and back to TX mode. Blocks for the 130 us settling time; a no-op when not listening.
   void stop_listening();
 
   // Load `payload` into the (flushed) TX FIFO and start transmitting with auto-ACK. Completion is
@@ -64,17 +67,12 @@ class Nrf24l01 : public spi::SPIDevice<spi::BIT_ORDER_MSB_FIRST, spi::CLOCK_POLA
   // MAX_RT and flush the TX FIFO.
   void abort_transmit();
 
-  // One STATUS read: true while the RX FIFO holds a packet. Also records whether RX_DR was raised,
-  // see rx_flag_raised().
+  // One STATUS read: true while the RX FIFO holds a packet. Once the FIFO is empty it also clears
+  // RX_DR (which can be raised with the FIFO already empty), releasing the IRQ line.
   bool packet_available();
-  // Whether RX_DR was set at the last packet_available() call. It can be set with an empty FIFO,
-  // and must then still be cleared so the IRQ line is released.
-  bool rx_flag_raised() const { return rx_flag_raised_; }
   // Read the next packet from the RX FIFO into `payload` (room for 32 bytes). Returns its length,
   // or 0 when the reported width was invalid (the RX FIFO is then flushed).
   uint8_t read_packet(uint8_t *payload);
-  // Clear RX_DR, which releases the IRQ line.
-  void clear_rx_flag();
 
  protected:
   void configure_();
@@ -93,7 +91,7 @@ class Nrf24l01 : public spi::SPIDevice<spi::BIT_ORDER_MSB_FIRST, spi::CLOCK_POLA
   GPIOPin *ce_pin_{nullptr};
   HmPaLevel pa_level_{PA_LOW};
   uint8_t channel_{0};
-  bool rx_flag_raised_{false};
+  bool listening_{false};
   uint8_t detected_status_{0xFF};
   uint8_t detected_config_{0xFF};
   uint8_t detected_setup_aw_{0xFF};

@@ -30,11 +30,8 @@ void HoymilesDtuCmt::setup() {
     return;
   }
 
-  if (irq_pin_ != nullptr) {
-    irq_pin_->setup();
-    irq_pin_->attach_interrupt(&HoymilesDtuCmt::irq_handler, this, gpio::INTERRUPT_RISING_EDGE);
-  } else if (irq_pin_base_ != nullptr) {
-    irq_pin_base_->setup();
+  // The IRQ line is the CMT2300A's GPIO3 (INT2 = packet received).
+  if (!setup_irq_pin_(gpio::INTERRUPT_RISING_EDGE) && irq_pin_ != nullptr) {
     ESP_LOGW(TAG, "IRQ pin is not an internal GPIO; polling the chip's interrupt flags instead");
   }
 
@@ -53,11 +50,11 @@ void HoymilesDtuCmt::dump_config() {
   LOG_PIN("  SDIO Pin: ", radio_.get_sdio_pin());
   LOG_PIN("  CSB Pin: ", radio_.get_csb_pin());
   LOG_PIN("  FCSB Pin: ", radio_.get_fcsb_pin());
-  LOG_PIN("  IRQ Pin: ", this->irq_pin_base_);
+  LOG_PIN("  IRQ Pin: ", this->irq_pin_);
   ESP_LOGCONFIG(TAG, "  SPI transport: %s",
                 radio_.using_hardware_spi() ? "hardware (3-wire half-duplex)" : "bit-banged");
   ESP_LOGCONFIG(TAG, "  IRQ mode: %s",
-                irq_pin_ != nullptr ? "rising-edge interrupt (GPIO3/INT2)" : "interrupt-flag polling");
+                irq_attached_() ? "rising-edge interrupt (GPIO3/INT2)" : "interrupt-flag polling");
   const char *region = region_ == HM_REGION_EU
                            ? "EU (860 MHz band)"
                            : (region_ == HM_REGION_US ? "US (900 MHz band)" : "Brazil (900 MHz band)");
@@ -67,10 +64,6 @@ void HoymilesDtuCmt::dump_config() {
                 boot_channel_);
   log_dtu_config_("CMT2300A");
 }
-
-// The IRQ (CMT2300A GPIO3/INT2) only wakes the loop promptly; poll_rx reads the chip's own
-// interrupt flags, so there is no per-IRQ state to keep.
-void IRAM_ATTR HoymilesDtuCmt::irq_handler(HoymilesDtuCmt *arg) { arg->enable_loop_soon_any_context(); }
 
 void HoymilesDtuCmt::transmit_first_request(uint32_t now) {
   // An inverter we have not heard from may have fallen back to its boot frequency (it does so after
@@ -190,11 +183,9 @@ void HoymilesDtuCmt::poll_rx(uint32_t now) {
     return;
   }
 
-  if (record_needs_retry_() && ++record_attempt_ <= MAX_RECORD_ATTEMPTS) {
+  if (record_retry_due_(MAX_RECORD_ATTEMPTS)) {
     // The link is up but fragments are missing, or the record failed its CRC16: ask for the record
     // again, keeping what we have.
-    ESP_LOGD(TAG, "Incomplete record %u/%u - re-requesting (attempt %u)", frame_count_, expected_frames_,
-             record_attempt_);
     transmit_request(now);
     return;
   }

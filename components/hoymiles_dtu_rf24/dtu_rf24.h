@@ -1,10 +1,7 @@
 #pragma once
 
-#include "esphome/core/defines.h"
-
 #include "nrf24l01.h"
 #include "esphome/components/hoymiles_dtu_base/dtu_base.h"
-#include "esphome/core/gpio.h"
 
 namespace esphome::hoymiles_dtu {
 
@@ -16,12 +13,6 @@ class HoymilesDtuRf24 : public HoymilesDtuBase {
   // The radio is the SPI device; the codegen registers the SPI settings on it through this.
   Nrf24l01 &get_radio() { return radio_; }
   void set_ce_pin(GPIOPin *pin) { radio_.set_ce_pin(pin); }
-  void set_irq_pin(GPIOPin *pin) {
-    irq_pin_base_ = pin;
-    if (pin != nullptr && pin->is_internal()) {
-      irq_pin_ = static_cast<InternalGPIOPin *>(pin);
-    }
-  }
   void set_pa_level(HmPaLevel pa_level) { radio_.set_pa_level(pa_level); }
 
   void setup() override;
@@ -30,7 +21,6 @@ class HoymilesDtuRf24 : public HoymilesDtuBase {
  protected:
   // The HM reply comes back rxOffset=3 channel indices from the TX channel; RX starts there.
   uint8_t rx_start_channel_index_() const { return (tx_channel_index_ + 3) % 5; }
-  static void irq_handler(HoymilesDtuRf24 *arg);
   // Also program the inverter's address as the TX and auto-ACK address.
   void begin_exchange(ExchangeKind kind, HoymilesDtuInverter *inverter) override;
   void transmit_request(uint32_t now) override;
@@ -42,8 +32,8 @@ class HoymilesDtuRf24 : public HoymilesDtuBase {
   void stop_radio() override { radio_.stop_listening(); }
 
   Nrf24l01 radio_;
-  GPIOPin *irq_pin_base_{nullptr};
-  InternalGPIOPin *irq_pin_{nullptr};
+  // The inverter's TX/ACK address, set once per exchange by begin_exchange.
+  uint8_t inverter_address_[5]{};
   uint32_t last_channel_switch_ms_{0};
   uint8_t tx_channel_index_{0};
   uint8_t current_rx_channel_index_{0};
