@@ -1,0 +1,20 @@
+# Raspberry Pi Pico 2 W (RP2350, arduino-pico). CMT2300A on plain GPIOs: the hub's
+# hardware 3-wire SPI transport is ESP32-only, so on RP2 `interface: any` bit-bangs.
+substitutions:
+  board: rpipico2w
+  sclk_pin: GPIO2
+  sdio_pin: GPIO3
+  csb_pin: GPIO5
+  fcsb_pin: GPIO6
+  gpio3_pin: GPIO7
+
+packages:
+  hms: !include test.hms-cmt.yaml
+
+esphome:
+  name: hoymiles-dtu-hms-rp2350
+
+esp32: !remove
+
+rp2:
+  board: ${board}

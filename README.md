@@ -76,6 +76,15 @@ three-phase AC, neither of which this component models.
 
 ## Hardware
 
+### Microcontroller
+
+ESP32 (all variants, Arduino or ESP-IDF) is the main target. The Raspberry Pi
+RP2350 (Pico 2 / Pico 2 W, ESPHome's `rp2:` platform) is experimental: both
+hubs compile for it (fixtures `tests/components/hoymiles_dtu/test.rp2350-*.yaml`),
+but it has not been tested on hardware. On RP2 the nRF24 runs on a normal
+`spi:` bus. The CMT2300A is always bit-banged there, because the hub's hardware
+3-wire SPI transport is ESP32-only.
+
 ### HM series: nRF24L01+
 
 Any nRF24L01+ module wired to your ESP's SPI bus, plus two dedicated GPIOs:
