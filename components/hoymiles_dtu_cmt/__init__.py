@@ -77,8 +77,9 @@ _HUB_SCHEMA = BASE_SCHEMA.extend(
         ): spi.one_of_interface_validator(
             [CMT_INTERFACE_ANY, CMT_INTERFACE_HARDWARE, CMT_INTERFACE_SOFTWARE]
         ),
-        # CMT2300A GPIO3 (INT2, packet received). Optional: the driver polls the chip's
-        # interrupt flags anyway, the pin only shortens the wake-up latency.
+        # CMT2300A GPIO3 (INT2, packet received), the hub's IRQ line. Optional: the
+        # driver polls the chip's interrupt flags anyway, the pin only shortens the
+        # wake-up latency.
         cv.Optional(CONF_GPIO3_PIN): pins.gpio_input_pin_schema,
         cv.Optional(CONF_REGION, default="eu"): cv.enum(REGION_OPTIONS, lower=True),
         cv.Optional(CONF_FREQUENCY): cv.frequency,
@@ -190,8 +191,8 @@ async def to_code(config):
             var.set_spi_host(cg.RawExpression(spi.get_spi_interface(index)), fallback)
         )
     if gpio3_pin_config := config.get(CONF_GPIO3_PIN):
-        gpio3_pin = await cg.gpio_pin_expression(gpio3_pin_config)
-        cg.add(var.set_gpio3_pin(gpio3_pin))
+        irq_pin = await cg.gpio_pin_expression(gpio3_pin_config)
+        cg.add(var.set_irq_pin(irq_pin))
     cg.add(var.set_region(config[CONF_REGION]))
     if (frequency := config.get(CONF_FREQUENCY)) is not None:
         cg.add(var.set_frequency(int(frequency)))

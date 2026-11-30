@@ -9,8 +9,6 @@ static const char *const TAG = "hoymiles_dtu";
 
 static constexpr uint32_t TX_TIMEOUT_MS = 100;
 static constexpr uint32_t RX_TIMEOUT_MS = 520;
-static constexpr uint32_t RX_INITIAL_PENDULUM_MS = 85;
-static constexpr uint32_t RX_CHANNEL_DWELL_MS = 5;
 // Acquisition burst: on no-ACK we retransmit immediately on the next channel (non-blocking, one
 // attempt per loop iteration) up to this many times before giving up for this poll. ~MAX/5 full
 // channel sweeps; with a tight update_interval this approximates Ahoy's steady retransmit cadence.
@@ -18,6 +16,10 @@ static constexpr uint8_t MAX_TX_ATTEMPTS = 30;
 // On a partial record (link is up, some fragments missing), re-request the whole record this many
 // times before failing the exchange. Each re-request keeps already-received fragments.
 static constexpr uint8_t MAX_RECORD_ATTEMPTS = 4;
+// RX channel pendulum: alternate between the expected reply channel and its neighbour for this long,
+// then walk the channels, staying at least RX_CHANNEL_DWELL_MS on each.
+static constexpr uint32_t RX_INITIAL_PENDULUM_MS = 85;
+static constexpr uint32_t RX_CHANNEL_DWELL_MS = 5;
 
 void HoymilesDtuRf24::setup() {
   if (irq_pin_ != nullptr) {
@@ -40,7 +42,7 @@ void HoymilesDtuRf24::setup() {
 }
 
 void HoymilesDtuRf24::dump_config() {
-  ESP_LOGCONFIG(TAG, "Hoymiles DTU:");
+  ESP_LOGCONFIG(TAG, "Hoymiles DTU (HM / nRF24L01+):");
   LOG_PIN("  CS Pin: ", radio_.get_cs_pin());
   LOG_PIN("  CE Pin: ", radio_.get_ce_pin());
   LOG_PIN("  IRQ Pin: ", this->irq_pin_base_);
@@ -123,6 +125,17 @@ void HoymilesDtuRf24::poll_tx(uint32_t now) {
   }
 }
 
+void HoymilesDtuRf24::begin_rx_window_(uint32_t now) {
+  rx_started_ms_ = now;
+  last_channel_switch_ms_ = now;
+  current_rx_channel_index_ = rx_start_channel_index_();
+  rx_pendular_ = false;
+  uint8_t dtu_address[5];
+  hm_radio_id_to_address(hm_radio_id_from_serial(dtu_serial_), dtu_address);
+  radio_.start_listening(HM_RF_CHANNELS[current_rx_channel_index_], dtu_address);
+  request_state_ = RequestState::RX_ACTIVE;
+}
+
 void HoymilesDtuRf24::poll_rx(uint32_t now) {
   read_available_packets_();
 
@@ -173,6 +186,30 @@ void HoymilesDtuRf24::poll_rx(uint32_t now) {
   last_channel_switch_ms_ = now;
 }
 
+// Drain the RX FIFO into ingest_packet_, then clear RX_DR (also when it was raised with the FIFO
+// already empty, so the IRQ line is released). Costs one STATUS read when nothing arrived.
+void HoymilesDtuRf24::read_available_packets_() {
+  bool available = radio_.packet_available();
+  if (!available && !radio_.rx_flag_raised()) {
+    return;
+  }
+  while (available) {
+    uint8_t packet[HM_MAX_PACKET_SIZE];
+    const uint8_t len = radio_.read_packet(packet);
+    if (len == 0) {
+      break;
+    }
+#ifdef ESPHOME_LOG_HAS_DEBUG
+    char hex_buf[format_hex_pretty_size(HM_MAX_PACKET_SIZE)];
+    ESP_LOGD(TAG, "RX ch=%u len=%u data=%s", radio_.get_channel(), len,
+             format_hex_pretty_to(hex_buf, packet, len, '.'));
+#endif
+    ingest_packet_(packet, len);
+    available = radio_.packet_available();
+  }
+  radio_.clear_rx_flag();
+}
+
 void HoymilesDtuRf24::log_exchange_summary(bool success, const char *error, uint32_t now) {
   const uint8_t tx_channel = HM_RF_CHANNELS[tx_channel_index_];
   const uint32_t duration_ms = now - request_started_ms_;
@@ -191,41 +228,6 @@ void HoymilesDtuRf24::log_exchange_summary(bool success, const char *error, uint
              serial, error, tx_channel, tx_result_, tx_status_, rx_channel, rx_packet_count_, frame_count_,
              invalid_frame_count_, duplicate_frame_count_, static_cast<unsigned>(duration_ms));
   }
-}
-
-// Drain the RX FIFO into ingest_packet_, then clear RX_DR (also when it was raised with the FIFO
-// already empty, so the IRQ line is released). Costs one STATUS read when nothing arrived.
-void HoymilesDtuRf24::read_available_packets_() {
-  bool available = radio_.packet_available();
-  if (!available && !radio_.rx_flag_raised()) {
-    return;
-  }
-  while (available) {
-    uint8_t packet[HM_MAX_PACKET_SIZE];
-    const uint8_t len = radio_.read_packet(packet);
-    if (len == 0) {
-      break;
-    }
-#ifdef ESPHOME_LOG_HAS_DEBUG
-    char hex_buf[format_hex_pretty_size(HM_MAX_PACKET_SIZE)];
-    ESP_LOGD(TAG, "RX payload ch=%u len=%u data=%s", radio_.get_channel(), len,
-             format_hex_pretty_to(hex_buf, packet, len, '.'));
-#endif
-    ingest_packet_(packet, len);
-    available = radio_.packet_available();
-  }
-  radio_.clear_rx_flag();
-}
-
-void HoymilesDtuRf24::begin_rx_window_(uint32_t now) {
-  rx_started_ms_ = now;
-  last_channel_switch_ms_ = now;
-  current_rx_channel_index_ = rx_start_channel_index_();
-  rx_pendular_ = false;
-  uint8_t dtu_address[5];
-  hm_radio_id_to_address(hm_radio_id_from_serial(dtu_serial_), dtu_address);
-  radio_.start_listening(HM_RF_CHANNELS[current_rx_channel_index_], dtu_address);
-  request_state_ = RequestState::RX_ACTIVE;
 }
 
 }  // namespace esphome::hoymiles_dtu

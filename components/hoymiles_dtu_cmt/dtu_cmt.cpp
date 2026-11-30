@@ -9,16 +9,16 @@ static const char *const TAG = "hoymiles_dtu";
 
 // A packet is ~65 bytes on air at 20 kbps (30 preamble + 4 sync + payload + CRC), so ~30 ms; allow
 // generous margin before declaring the transmission stuck.
-static constexpr uint32_t CMT_TX_TIMEOUT_MS = 150;
+static constexpr uint32_t TX_TIMEOUT_MS = 150;
 // Ahoy budgets DURATION_TXFRAME (85 ms) + 50 ms per expected fragment + 115 ms reserve for CMT
 // inverters. The longest HMS record (4-channel, 66 bytes) arrives in five fragments, so ~450 ms;
 // round up for a slow or retransmitting inverter.
-static constexpr uint32_t CMT_RX_TIMEOUT_MS = 700;
+static constexpr uint32_t RX_TIMEOUT_MS = 700;
 // Retransmits of the whole request when nothing at all came back, within one poll.
-static constexpr uint8_t CMT_MAX_TX_ATTEMPTS = 3;
+static constexpr uint8_t MAX_TX_ATTEMPTS = 3;
 // Re-requests when the inverter answered but some fragments are missing (already-received fragments
 // are kept).
-static constexpr uint8_t CMT_MAX_RECORD_ATTEMPTS = 2;
+static constexpr uint8_t MAX_RECORD_ATTEMPTS = 2;
 
 void HoymilesDtuCmt::setup() {
   const uint32_t work_frequency = frequency_hz_ != 0 ? frequency_hz_ : Cmt2300a::work_frequency_hz(region_);
@@ -30,12 +30,12 @@ void HoymilesDtuCmt::setup() {
     return;
   }
 
-  if (gpio3_pin_ != nullptr) {
-    gpio3_pin_->setup();
-    gpio3_pin_->attach_interrupt(&HoymilesDtuCmt::gpio3_handler, this, gpio::INTERRUPT_RISING_EDGE);
-  } else if (gpio3_pin_base_ != nullptr) {
-    gpio3_pin_base_->setup();
-    ESP_LOGW(TAG, "GPIO3 pin is not an internal GPIO; polling the chip's interrupt flags instead");
+  if (irq_pin_ != nullptr) {
+    irq_pin_->setup();
+    irq_pin_->attach_interrupt(&HoymilesDtuCmt::irq_handler, this, gpio::INTERRUPT_RISING_EDGE);
+  } else if (irq_pin_base_ != nullptr) {
+    irq_pin_base_->setup();
+    ESP_LOGW(TAG, "IRQ pin is not an internal GPIO; polling the chip's interrupt flags instead");
   }
 
   if (!this->setup_check(radio_.setup(), LOG_STR("CMT2300A radio probe failed"))) {
@@ -53,10 +53,11 @@ void HoymilesDtuCmt::dump_config() {
   LOG_PIN("  SDIO Pin: ", radio_.get_sdio_pin());
   LOG_PIN("  CSB Pin: ", radio_.get_csb_pin());
   LOG_PIN("  FCSB Pin: ", radio_.get_fcsb_pin());
-  LOG_PIN("  GPIO3 Pin: ", this->gpio3_pin_base_);
+  LOG_PIN("  IRQ Pin: ", this->irq_pin_base_);
   ESP_LOGCONFIG(TAG, "  SPI transport: %s",
                 radio_.using_hardware_spi() ? "hardware (3-wire half-duplex)" : "bit-banged");
-  ESP_LOGCONFIG(TAG, "  Packet-received wake-up: %s", gpio3_pin_ != nullptr ? "GPIO3 interrupt" : "flag polling");
+  ESP_LOGCONFIG(TAG, "  IRQ mode: %s",
+                irq_pin_ != nullptr ? "rising-edge interrupt (GPIO3/INT2)" : "interrupt-flag polling");
   const char *region = region_ == HM_REGION_EU
                            ? "EU (860 MHz band)"
                            : (region_ == HM_REGION_US ? "US (900 MHz band)" : "Brazil (900 MHz band)");
@@ -66,6 +67,10 @@ void HoymilesDtuCmt::dump_config() {
                 boot_channel_);
   log_dtu_config_("CMT2300A");
 }
+
+// The IRQ (CMT2300A GPIO3/INT2) only wakes the loop promptly; poll_rx reads the chip's own
+// interrupt flags, so there is no per-IRQ state to keep.
+void IRAM_ATTR HoymilesDtuCmt::irq_handler(HoymilesDtuCmt *arg) { arg->enable_loop_soon_any_context(); }
 
 void HoymilesDtuCmt::transmit_first_request(uint32_t now) {
   // An inverter we have not heard from may have fallen back to its boot frequency (it does so after
@@ -125,13 +130,13 @@ void HoymilesDtuCmt::transmit_request(uint32_t now) {
 
 void HoymilesDtuCmt::poll_tx(uint32_t now) {
   const bool done = radio_.transmit_done();
-  if (!done && now - request_started_ms_ <= CMT_TX_TIMEOUT_MS) {
+  if (!done && now - request_started_ms_ <= TX_TIMEOUT_MS) {
     return;
   }
   radio_.end_transmit();
   tx_result_ = done ? "TX_DONE" : "tx timeout";
   if (!done) {
-    ESP_LOGW(TAG, "CMT2300A did not report TX done within %ums", static_cast<unsigned>(CMT_TX_TIMEOUT_MS));
+    ESP_LOGW(TAG, "CMT2300A did not report TX done within %ums", static_cast<unsigned>(TX_TIMEOUT_MS));
   }
   if (tx_step_ == TxStep::CHANNEL_CHANGE) {
     // Nothing answers a channel change; carry on with the actual request on the working frequency.
@@ -162,11 +167,11 @@ void HoymilesDtuCmt::poll_rx(uint32_t now) {
       finish_request_(true, "", now);
       return;
     }
-    if (now - rx_started_ms_ >= CMT_RX_TIMEOUT_MS) {
+    if (now - rx_started_ms_ >= RX_TIMEOUT_MS) {
       // Silence can mean the request itself was lost - there is no link-layer ACK to tell us - so
       // retransmit before giving up. Re-sending the same limit is idempotent. A reply that was
       // heard and rejected is final, though, and must not be retried.
-      if (!dev_ctrl_got_response_ && ++tx_attempt_ < CMT_MAX_TX_ATTEMPTS) {
+      if (!dev_ctrl_got_response_ && ++tx_attempt_ < MAX_TX_ATTEMPTS) {
         transmit_request(now);
         return;
       }
@@ -181,11 +186,11 @@ void HoymilesDtuCmt::poll_rx(uint32_t now) {
     finish_request_(true, "", now);
     return;
   }
-  if (now - rx_started_ms_ < CMT_RX_TIMEOUT_MS) {
+  if (now - rx_started_ms_ < RX_TIMEOUT_MS) {
     return;
   }
 
-  if (record_needs_retry_() && ++record_attempt_ <= CMT_MAX_RECORD_ATTEMPTS) {
+  if (record_needs_retry_() && ++record_attempt_ <= MAX_RECORD_ATTEMPTS) {
     // The link is up but fragments are missing, or the record failed its CRC16: ask for the record
     // again, keeping what we have.
     ESP_LOGD(TAG, "Incomplete record %u/%u - re-requesting (attempt %u)", frame_count_, expected_frames_,
@@ -193,7 +198,7 @@ void HoymilesDtuCmt::poll_rx(uint32_t now) {
     transmit_request(now);
     return;
   }
-  if (frame_count_ == 0 && ++tx_attempt_ < CMT_MAX_TX_ATTEMPTS) {
+  if (frame_count_ == 0 && ++tx_attempt_ < MAX_TX_ATTEMPTS) {
     // Nothing came back at all. There is no link-layer ACK on a CMT2300A, so a retransmit is the
     // only way to tell "inverter asleep/out of range" from "one lost packet".
     transmit_request(now);
@@ -242,9 +247,5 @@ void HoymilesDtuCmt::log_exchange_summary(bool success, const char *error, uint3
              frame_count_, invalid_frame_count_, duplicate_frame_count_, static_cast<unsigned>(duration_ms));
   }
 }
-
-// GPIO3 only wakes the loop promptly; poll_rx reads the chip's own interrupt flags, so there is no
-// per-interrupt state to keep.
-void IRAM_ATTR HoymilesDtuCmt::gpio3_handler(HoymilesDtuCmt *arg) { arg->enable_loop_soon_any_context(); }
 
 }  // namespace esphome::hoymiles_dtu
