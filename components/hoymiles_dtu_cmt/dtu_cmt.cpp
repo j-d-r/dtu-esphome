@@ -21,8 +21,6 @@ static constexpr uint8_t CMT_MAX_TX_ATTEMPTS = 3;
 static constexpr uint8_t CMT_MAX_RECORD_ATTEMPTS = 2;
 
 void HoymilesDtuCmt::setup() {
-  dtu_serial_ = hm_generate_dtu_serial();
-
   const uint32_t work_frequency = frequency_hz_ != 0 ? frequency_hz_ : Cmt2300a::work_frequency_hz(region_);
   work_channel_ = Cmt2300a::channel_from_frequency(region_, work_frequency);
   boot_channel_ = Cmt2300a::channel_from_frequency(region_, Cmt2300a::boot_frequency_hz(region_));
@@ -59,7 +57,6 @@ void HoymilesDtuCmt::dump_config() {
   ESP_LOGCONFIG(TAG, "  SPI transport: %s",
                 radio_.using_hardware_spi() ? "hardware (3-wire half-duplex)" : "bit-banged");
   ESP_LOGCONFIG(TAG, "  Packet-received wake-up: %s", gpio3_pin_ != nullptr ? "GPIO3 interrupt" : "flag polling");
-  ESP_LOGCONFIG(TAG, "  Radio: %s", this->is_failed() ? "not connected" : "CMT2300A connected");
   const char *region = region_ == HM_REGION_EU
                            ? "EU (860 MHz band)"
                            : (region_ == HM_REGION_US ? "US (900 MHz band)" : "Brazil (900 MHz band)");
@@ -67,7 +64,7 @@ void HoymilesDtuCmt::dump_config() {
   ESP_LOGCONFIG(TAG, "  Frequency: %.2f MHz (channel %u), inverter boot frequency %.2f MHz (channel %u)",
                 radio_.frequency_hz(work_channel_) / 1e6f, work_channel_, radio_.frequency_hz(boot_channel_) / 1e6f,
                 boot_channel_);
-  log_dtu_config_();
+  log_dtu_config_("CMT2300A");
 }
 
 void HoymilesDtuCmt::transmit_first_request(uint32_t now) {
@@ -229,11 +226,6 @@ void HoymilesDtuCmt::read_available_packets_() {
 }
 
 void HoymilesDtuCmt::log_exchange_summary(bool success, const char *error, uint32_t now) {
-  if (exchange_kind_ == ExchangeKind::DEV_CONTROL) {
-    ESP_LOGI(TAG, "Power limit %u%% (%s): %s -> %s", power_limit_percent_,
-             power_limit_persistent_ ? "persistent" : "non-persistent", tx_result_, dev_ctrl_outcome_(success));
-    return;
-  }
   const uint32_t duration_ms = now - request_started_ms_;
   const uint64_t serial = active_inverter_->get_serial();
   if (success) {

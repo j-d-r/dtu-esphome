@@ -125,13 +125,12 @@ void HoymilesDtuBase::loop() {
 }
 
 void HoymilesDtuBase::finish_request_(bool success, const char *error, uint32_t now) {
-  log_exchange_summary(success, error, now);
-  conclude_exchange_(success, error);
-  stop_radio();
-  request_state_ = RequestState::IDLE;
-}
-
-void HoymilesDtuBase::conclude_exchange_(bool success, const char *error) {
+  if (exchange_kind_ == ExchangeKind::DEV_CONTROL) {
+    ESP_LOGI(TAG, "Power limit %u%% (%s): tx=%s -> %s", power_limit_percent_,
+             power_limit_persistent_ ? "persistent" : "non-persistent", tx_result_, dev_ctrl_outcome_(success));
+  } else {
+    log_exchange_summary(success, error, now);
+  }
   if (!success) {
     if (exchange_kind_ == ExchangeKind::DEV_CONTROL) {
       publish_radio_error_(error);
@@ -141,6 +140,8 @@ void HoymilesDtuBase::conclude_exchange_(bool success, const char *error) {
   }
   active_inverter_ = nullptr;
   high_freq_.stop();
+  stop_radio();
+  request_state_ = RequestState::IDLE;
 }
 
 void HoymilesDtuBase::run_idle_(uint32_t now) {
@@ -307,7 +308,8 @@ HoymilesDtuInverter *HoymilesDtuBase::next_due_inverter_() {
   return nullptr;
 }
 
-void HoymilesDtuBase::log_dtu_config_() {
+void HoymilesDtuBase::log_dtu_config_(const char *radio) {
+  ESP_LOGCONFIG(TAG, "  Radio: %s %s", radio, this->is_failed() ? "not connected" : "connected");
   LOG_UPDATE_INTERVAL(this);
   ESP_LOGCONFIG(TAG, "  DTU serial: 0x%08X", static_cast<unsigned>(dtu_serial_));
   for (auto *inverter : inverters_) {
