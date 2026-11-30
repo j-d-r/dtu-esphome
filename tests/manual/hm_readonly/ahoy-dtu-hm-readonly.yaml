@@ -1,5 +1,5 @@
 substitutions:
-  plug_name: ahoy-dtu-hm4-readonly
+  plug_name: ahoy-dtu-hm-readonly
   device_name: ${plug_name}
 
 packages:
@@ -8,7 +8,7 @@ packages:
 
 esphome:
   name: ${plug_name}
-  friendly_name: Ahoy DTU HM4 Read-Only
+  friendly_name: Ahoy DTU HM Read-Only
 
 esp32:
   board: esp32-s2-saola-1
@@ -49,51 +49,51 @@ hoymiles_dtu_rf24:
   # strong and you want less RF/power; the standalone link is sensitive to TX power.
   pa_level: max
   inverters:
-    - id: hm4
-      # Printed inverter serial (hexadecimal digits, quoted). Move to !secret hoymiles_hm4_serial if
+    - id: hm
+      # Printed inverter serial (hexadecimal digits, quoted). Move to !secret hoymiles_hm_serial if
       # you prefer to keep it out of the config.
       serial: "116182806989"
       model: hm_1200
 
 sensor:
   - platform: hoymiles_dtu_base
-    inverter_id: hm4
-    ac_power: {name: "HM4 AC Power"}
-    ac_voltage: {name: "HM4 AC Voltage"}
-    ac_current: {name: "HM4 AC Current"}
-    ac_frequency: {name: "HM4 AC Frequency"}
-    reactive_power: {name: "HM4 Reactive Power"}
-    power_factor: {name: "HM4 Power Factor"}
-    temperature: {name: "HM4 Temperature"}
-    yield_today: {name: "HM4 Yield Today"}
-    yield_total: {name: "HM4 Yield Total"}
+    inverter_id: hm
+    ac_power: {name: "HM AC Power"}
+    ac_voltage: {name: "HM AC Voltage"}
+    ac_current: {name: "HM AC Current"}
+    ac_frequency: {name: "HM AC Frequency"}
+    reactive_power: {name: "HM Reactive Power"}
+    power_factor: {name: "HM Power Factor"}
+    temperature: {name: "HM Temperature"}
+    yield_today: {name: "HM Yield Today"}
+    yield_total: {name: "HM Yield Total"}
     channels:
       - number: 1
-        dc_voltage: {name: "HM4 CH1 DC Voltage"}
-        dc_current: {name: "HM4 CH1 DC Current"}
-        dc_power: {name: "HM4 CH1 DC Power"}
-        yield_today: {name: "HM4 CH1 Yield Today"}
+        dc_voltage: {name: "HM CH1 DC Voltage"}
+        dc_current: {name: "HM CH1 DC Current"}
+        dc_power: {name: "HM CH1 DC Power"}
+        yield_today: {name: "HM CH1 Yield Today"}
       - number: 2
-        dc_voltage: {name: "HM4 CH2 DC Voltage"}
-        dc_current: {name: "HM4 CH2 DC Current"}
-        dc_power: {name: "HM4 CH2 DC Power"}
-        yield_today: {name: "HM4 CH2 Yield Today"}
+        dc_voltage: {name: "HM CH2 DC Voltage"}
+        dc_current: {name: "HM CH2 DC Current"}
+        dc_power: {name: "HM CH2 DC Power"}
+        yield_today: {name: "HM CH2 Yield Today"}
       - number: 3
-        dc_voltage: {name: "HM4 CH3 DC Voltage"}
-        dc_current: {name: "HM4 CH3 DC Current"}
-        dc_power: {name: "HM4 CH3 DC Power"}
-        yield_today: {name: "HM4 CH3 Yield Today"}
+        dc_voltage: {name: "HM CH3 DC Voltage"}
+        dc_current: {name: "HM CH3 DC Current"}
+        dc_power: {name: "HM CH3 DC Power"}
+        yield_today: {name: "HM CH3 Yield Today"}
       - number: 4
-        dc_voltage: {name: "HM4 CH4 DC Voltage"}
-        dc_current: {name: "HM4 CH4 DC Current"}
-        dc_power: {name: "HM4 CH4 DC Power"}
-        yield_today: {name: "HM4 CH4 Yield Today"}
+        dc_voltage: {name: "HM CH4 DC Voltage"}
+        dc_current: {name: "HM CH4 DC Current"}
+        dc_power: {name: "HM CH4 DC Power"}
+        yield_today: {name: "HM CH4 Yield Today"}
 
 text_sensor:
   - platform: hoymiles_dtu_base
-    inverter_id: hm4
-    status: {name: "HM4 Status"}
-    last_seen: {name: "HM4 Last Seen"}
+    inverter_id: hm
+    status: {name: "HM Status"}
+    last_seen: {name: "HM Last Seen"}
   - platform: hoymiles_dtu_base
     dtu_id: dtu
     last_rx_payload: {name: "DTU Last RX Payload"}

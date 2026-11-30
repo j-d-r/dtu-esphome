@@ -1,0 +1,118 @@
+# Both radios on one board, like docs/example-hm-hms.yaml: an nRF24L01+ hub for HM inverters
+# on a `spi:` bus and a CMT2300A hub for HMS inverters. On the ESP32-S3 the `spi:` bus takes
+# SPI2, so the CMT hub's `interface: any` has to land on SPI3. Two inverters per hub keep the
+# per-hub inverter scheduling compiled for both radios.
+substitutions:
+  variant: esp32s3
+  framework: arduino
+
+esphome:
+  name: hoymiles-dtu-dual-radio
+
+esp32:
+  variant: ${variant}
+  framework:
+    type: ${framework}
+
+logger:
+
+external_components:
+  - source:
+      type: local
+      path: ../../../components
+    components: [hoymiles_dtu_base, hoymiles_dtu_rf24, hoymiles_dtu_cmt]
+
+spi:
+  id: dtu_spi
+  clk_pin: GPIO18
+  mosi_pin: GPIO11
+  miso_pin: GPIO16
+
+hoymiles_dtu_rf24:
+  id: dtu_rf24
+  spi_id: dtu_spi
+  cs_pin: GPIO9
+  ce_pin: GPIO12
+  irq_pin: GPIO17
+  update_interval: 15s
+  inverters:
+    - id: hm2
+      serial: "114100000000"
+      model: hm_800
+    - id: hm4
+      serial: "116100000000"
+      model: hm_1200
+
+hoymiles_dtu_cmt:
+  id: dtu_cmt
+  sclk_pin: GPIO5
+  sdio_pin: GPIO8
+  csb_pin: GPIO6
+  fcsb_pin: GPIO7
+  gpio3_pin: GPIO1
+  region: eu
+  frequency: 865MHz
+  update_interval: 15s
+  inverters:
+    - id: hms2
+      serial: "114400000000"
+      model: hms_800
+    - id: hms4
+      serial: "116400000000"
+      model: hms_2000
+
+sensor:
+  - platform: hoymiles_dtu_base
+    inverter_id: hm2
+    ac_power: {name: "HM2 AC Power"}
+    channels:
+      - number: 1
+        dc_power: {name: "HM2 CH1 DC Power"}
+      - number: 2
+        dc_power: {name: "HM2 CH2 DC Power"}
+  - platform: hoymiles_dtu_base
+    inverter_id: hm4
+    ac_power: {name: "HM4 AC Power"}
+  - platform: hoymiles_dtu_base
+    inverter_id: hms2
+    ac_power: {name: "HMS2 AC Power"}
+    signal_strength: {name: "HMS2 Signal"}
+    channels:
+      - number: 1
+        dc_power: {name: "HMS2 CH1 DC Power"}
+      - number: 2
+        dc_power: {name: "HMS2 CH2 DC Power"}
+  - platform: hoymiles_dtu_base
+    inverter_id: hms4
+    ac_power: {name: "HMS4 AC Power"}
+
+text_sensor:
+  - platform: hoymiles_dtu_base
+    inverter_id: hm2
+    status: {name: "HM2 Status"}
+  - platform: hoymiles_dtu_base
+    inverter_id: hms2
+    status: {name: "HMS2 Status"}
+  - platform: hoymiles_dtu_base
+    dtu_id: dtu_rf24
+    last_radio_error: {name: "nRF24 Radio Error"}
+  - platform: hoymiles_dtu_base
+    dtu_id: dtu_cmt
+    last_radio_error: {name: "CMT2300A Radio Error"}
+
+# The power-limit action on each hub, so both radios' command paths are compiled.
+button:
+  - platform: template
+    name: "HM2 Limit 50%"
+    on_press:
+      - hoymiles_dtu_base.radio_set_power_limit:
+          id: dtu_rf24
+          percent: 50
+          persistent: false
+  - platform: template
+    name: "HMS2 Limit 50%"
+    on_press:
+      - hoymiles_dtu_base.radio_set_power_limit:
+          id: dtu_cmt
+          percent: 50
+          persistent: false

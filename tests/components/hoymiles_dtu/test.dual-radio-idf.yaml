@@ -1,0 +1,6 @@
+substitutions:
+  variant: esp32s3
+  framework: esp-idf
+
+packages:
+  dual: !include test.dual-radio.yaml
