@@ -8,6 +8,7 @@
 #include "esphome/core/helpers.h"
 
 #include <array>
+#include <cstring>
 #include <vector>
 
 namespace esphome::hoymiles_dtu {
@@ -133,6 +134,8 @@ class HoymilesDtuBase : public PollingComponent {
   virtual void poll_tx(uint32_t now) = 0;
   virtual void poll_rx(uint32_t now) = 0;
   // The radio-specific telemetry exchange log line, and stopping the receiver, for finish_request_.
+  // A completed exchange logs at DEBUG (the telemetry line already reports it at INFO), a failure at
+  // WARN unless it is a repeat (repeated_failure_).
   virtual void log_exchange_summary(bool success, const char *error, uint32_t now) = 0;
   virtual void stop_radio() = 0;
   // Build the realtime-data request for `inverter` into request_/request_len_. Uses wall-clock time
@@ -159,6 +162,10 @@ class HoymilesDtuBase : public PollingComponent {
     }
     return frame_count_ == 0 ? "no response" : "incomplete response";
   }
+  // True when a failed telemetry exchange ends for the same reason as the active inverter's previous
+  // one. Such a repeat logs at DEBUG, so an inverter that is off for the night logs one warning
+  // rather than one per poll.
+  bool repeated_failure_(const char *error) const { return strcmp(active_inverter_->get_last_error(), error) == 0; }
   // Why a DevControl exchange failed, and how its outcome reads in the exchange log.
   const char *dev_ctrl_failure_reason_() const {
     return dev_ctrl_got_response_ ? "power-limit rejected" : "no confirmation";

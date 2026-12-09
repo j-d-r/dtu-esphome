@@ -225,11 +225,13 @@ void HoymilesDtuCmt::log_exchange_summary(bool success, const char *error, uint3
   const uint32_t duration_ms = now - request_started_ms_;
   const uint64_t serial = active_inverter_->get_serial();
   if (success) {
-    ESP_LOGI(TAG,
+    ESP_LOGD(TAG,
              "Exchange %012llX complete: %.2f MHz tx=%s packets=%u accepted=%u invalid=%u duplicate=%u rssi=%ddBm "
              "duration=%ums",
              serial, radio_.frequency_hz(work_channel_) / 1e6f, tx_result_, rx_packet_count_, frame_count_,
              invalid_frame_count_, duplicate_frame_count_, last_rssi_dbm_, static_cast<unsigned>(duration_ms));
+  } else if (repeated_failure_(error)) {
+    ESP_LOGD(TAG, "Exchange %012llX failed again: %s", serial, error);
   } else {
     ESP_LOGW(TAG,
              "Exchange %012llX failed: reason=%s %.2f MHz tx=%s attempts=%u packets=%u accepted=%u invalid=%u "
