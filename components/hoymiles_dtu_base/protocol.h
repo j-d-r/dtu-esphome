@@ -11,6 +11,8 @@ static constexpr uint8_t HM_MAX_FRAME_COUNT = 8;
 static constexpr uint8_t HM_MAX_PAYLOAD_SIZE = 96;
 /// Largest single RF packet handed to ingest_packet_ (NRF24 and CMT2300A both cap at 32 bytes).
 static constexpr uint8_t HM_MAX_PACKET_SIZE = 32;
+/// Record bytes one fragment can carry: a packet minus its 10-byte header and trailing CRC8.
+static constexpr uint8_t HM_MAX_FRAME_DATA = HM_MAX_PACKET_SIZE - 11;
 static constexpr uint8_t HM_RF_CHANNELS[5] = {3, 23, 40, 61, 75};
 
 static constexpr uint8_t HM_TX_REQ_INFO = 0x15;
@@ -115,7 +117,7 @@ struct HmTelemetry {
 struct HmFrame {
   uint8_t id{0};
   uint8_t len{0};
-  std::array<uint8_t, 32> data{};
+  std::array<uint8_t, HM_MAX_FRAME_DATA> data{};
 };
 
 uint8_t hm_crc8(const uint8_t *data, size_t len);
@@ -145,6 +147,10 @@ uint8_t hm_build_channel_change_request(uint64_t inverter_radio_id, uint32_t dtu
 // foreign traffic in software before treating it as a reply to our own request.
 bool hm_packet_addressed_to_dtu(const uint8_t *packet, uint8_t len, uint32_t dtu_serial);
 bool hm_parse_frame(const uint8_t *packet, uint8_t len, uint64_t inverter_radio_id, HmFrame *frame);
+// True when `packet` is a CRC8-valid DevControl reply (0xD1) from this inverter to an active-power
+// command; `accepted` then says whether the inverter took it (Ahoy parseDevCtrl: [10], [11] and
+// [13] all zero). Ahoy and OpenDTU check the inverter id (and OpenDTU the CRC8) on every reply.
+bool hm_parse_dev_control_response(const uint8_t *packet, uint8_t len, uint64_t inverter_radio_id, bool *accepted);
 bool hm_assemble_payload(const HmFrame *frames, uint8_t frame_count, uint8_t *payload, size_t payload_len,
                          uint8_t *assembled_len);
 // True when an assembled record ends in a valid CRC16 (big-endian) over all the bytes before it.

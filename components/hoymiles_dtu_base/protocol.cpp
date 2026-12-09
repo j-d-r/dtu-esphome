@@ -57,11 +57,6 @@ static uint8_t append_request_crcs(uint8_t *buffer, uint8_t len) {
   return len + 1;
 }
 
-// True when packet[1..4] carries the inverter id of `inverter_radio_id` (the header layout above).
-static bool inverter_id_matches(const uint8_t *packet, uint64_t inverter_radio_id) {
-  return read_u32_le(packet, 1) == static_cast<uint32_t>(inverter_radio_id >> 8);
-}
-
 uint8_t hm_crc8(const uint8_t *data, size_t len) {
   uint8_t crc = 0;
   for (size_t i = 0; i < len; i++) {
@@ -90,6 +85,13 @@ uint16_t hm_crc16(const uint8_t *data, size_t len) {
     }
   }
   return crc;
+}
+
+// True when a reply ends in a valid CRC8 over all bytes before it and carries the inverter id of
+// `inverter_radio_id` in [1..4] (the request header layout above). `len` must be at least 5.
+static bool reply_valid(const uint8_t *packet, uint8_t len, uint64_t inverter_radio_id) {
+  return hm_crc8(packet, len - 1) == packet[len - 1] &&
+         read_u32_le(packet, 1) == static_cast<uint32_t>(inverter_radio_id >> 8);
 }
 
 uint64_t hm_radio_id_from_serial(uint64_t serial) {
@@ -187,16 +189,10 @@ bool hm_packet_addressed_to_dtu(const uint8_t *packet, uint8_t len, uint32_t dtu
 }
 
 bool hm_parse_frame(const uint8_t *packet, uint8_t len, uint64_t inverter_radio_id, HmFrame *frame) {
-  if (packet == nullptr || frame == nullptr || len < 12) {
+  if (packet == nullptr || frame == nullptr || len < 12 || len > HM_MAX_PACKET_SIZE) {
     return false;
   }
-  if (packet[0] != (HM_TX_REQ_INFO + HM_ALL_FRAMES)) {
-    return false;
-  }
-  if (hm_crc8(packet, len - 1) != packet[len - 1]) {
-    return false;
-  }
-  if (!inverter_id_matches(packet, inverter_radio_id)) {
+  if (packet[0] != (HM_TX_REQ_INFO | HM_ALL_FRAMES) || !reply_valid(packet, len, inverter_radio_id)) {
     return false;
   }
   const uint8_t frame_id = packet[9] & 0x7F;
@@ -207,6 +203,18 @@ bool hm_parse_frame(const uint8_t *packet, uint8_t len, uint64_t inverter_radio_
   frame->len = len - 11;
   memset(frame->data.data(), 0, frame->data.size());
   memcpy(frame->data.data(), &packet[10], frame->len);
+  return true;
+}
+
+bool hm_parse_dev_control_response(const uint8_t *packet, uint8_t len, uint64_t inverter_radio_id, bool *accepted) {
+  if (packet == nullptr || accepted == nullptr || len < 15 || len > HM_MAX_PACKET_SIZE) {
+    return false;
+  }
+  if (packet[0] != (HM_TX_REQ_DEVCONTROL | HM_ALL_FRAMES) || packet[12] != HM_DEV_CTRL_ACTIVE_POWER ||
+      !reply_valid(packet, len, inverter_radio_id)) {
+    return false;
+  }
+  *accepted = packet[10] == 0x00 && packet[11] == 0x00 && packet[13] == 0x00;
   return true;
 }
 

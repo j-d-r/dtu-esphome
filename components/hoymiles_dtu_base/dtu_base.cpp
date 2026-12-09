@@ -223,19 +223,18 @@ void HoymilesDtuBase::ingest_packet_(const uint8_t *packet, uint8_t len) {
   }
   if (exchange_kind_ == ExchangeKind::DEV_CONTROL) {
     // DevControl confirmation (0xD1) doesn't fit the 0x95 realtime-frame shape hm_parse_frame
-    // expects; check the raw layout directly (Ahoy parseDevCtrl: [10]==[11]==0 accepted).
-    if (len >= 14 && packet[0] == (HM_TX_REQ_DEVCONTROL | HM_ALL_FRAMES) && packet[12] == HM_DEV_CTRL_ACTIVE_POWER) {
+    // expects. A reply that fails its CRC8 or comes from another inverter is not an answer.
+    bool accepted = false;
+    if (hm_parse_dev_control_response(packet, len, active_inverter_->get_radio_id(), &accepted)) {
       dev_ctrl_got_response_ = true;
-      dev_ctrl_confirmed_ = (packet[10] == 0x00 && packet[11] == 0x00 && packet[13] == 0x00);
+      dev_ctrl_confirmed_ = accepted;
+    } else {
+      invalid_frame_count_++;
     }
     return;
   }
-  if (frame_count_ >= HM_MAX_FRAME_COUNT) {
-    invalid_frame_count_++;
-    return;
-  }
   HmFrame frame;
-  if (!hm_parse_frame(packet, len, active_inverter_->get_radio_id(), &frame)) {
+  if (!hm_parse_frame(packet, len, active_inverter_->get_radio_id(), &frame) || frame.id > expected_frames_) {
     invalid_frame_count_++;
     char hex_buf[format_hex_pretty_size(HM_MAX_PACKET_SIZE)];
     ESP_LOGW(TAG, "Ignored invalid HM frame len=%u data=%s", len, format_hex_pretty_to(hex_buf, packet, len, '.'));
@@ -248,13 +247,24 @@ void HoymilesDtuBase::ingest_packet_(const uint8_t *packet, uint8_t len) {
       return;
     }
   }
+  // Ids are unique and at most expected_frames_ (<= HM_MAX_FRAME_COUNT), so there is always room.
   frames_[frame_count_++] = frame;
-  ESP_LOGD(TAG, "Accepted HM frame id=%u len=%u count=%u/%u", frame.id, frame.len, frame_count_, expected_frames_);
   // The high bit of the fragment counter (packet[9] & 0x80) marks the final fragment; its id is
   // the total fragment count for this inverter's record (varies, e.g. 4 here, not a fixed 7).
+  // Drop any fragment already kept with a higher id: with only ids 1..expected_frames_ stored,
+  // frame_count_ == expected_frames_ means the record is complete.
   if ((packet[9] & 0x80) != 0) {
     expected_frames_ = frame.id;
+    uint8_t kept = 0;
+    for (uint8_t i = 0; i < frame_count_; i++) {
+      if (frames_[i].id <= expected_frames_) {
+        frames_[kept++] = frames_[i];
+      }
+    }
+    invalid_frame_count_ += frame_count_ - kept;
+    frame_count_ = kept;
   }
+  ESP_LOGD(TAG, "Accepted HM frame id=%u len=%u count=%u/%u", frame.id, frame.len, frame_count_, expected_frames_);
 }
 
 bool HoymilesDtuBase::process_response_(uint32_t now) {

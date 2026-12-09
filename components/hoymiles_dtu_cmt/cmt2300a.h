@@ -157,12 +157,10 @@ class Cmt2300a {
 
   // Frequency helpers. The channel index counts HM_CMT_CHANNEL_STEP_HZ steps up from the band's
   // base frequency; `work`/`boot` are the frequencies a Hoymiles DTU and a freshly powered HMS
-  // inverter respectively use by default, and `legal_min`/`legal_max` bound the region's band.
+  // inverter respectively use by default. The legal band edges are checked by the codegen.
   static uint32_t base_frequency_hz(HmCmtRegion region);
   static uint32_t work_frequency_hz(HmCmtRegion region);
   static uint32_t boot_frequency_hz(HmCmtRegion region);
-  static uint32_t legal_min_frequency_hz(HmCmtRegion region);
-  static uint32_t legal_max_frequency_hz(HmCmtRegion region);
   static uint8_t channel_from_frequency(HmCmtRegion region, uint32_t frequency_hz);  // 0xFF on error
   uint32_t frequency_hz(uint8_t channel) const {
     return base_frequency_hz(region_) + static_cast<uint32_t>(channel) * HM_CMT_CHANNEL_STEP_HZ;
@@ -170,7 +168,6 @@ class Cmt2300a {
 
   bool start_listening();
   bool stop_listening();
-  bool in_rx_mode() const { return rx_mode_; }
   // True once a complete, CRC-valid packet sits in the FIFO.
   bool packet_available();
   // Read one packet (length-prefixed in the FIFO) and clear the receive flags. Returns its length,
@@ -228,7 +225,6 @@ class Cmt2300a {
   bool hardware_spi_fallback_{false};
   bool hardware_spi_active_{false};
   bool sdio_is_output_{true};
-  bool rx_mode_{false};
   bool int_active_low_{false};  // INT1_CTL polarity, read once in setup()
 };
 
