@@ -196,11 +196,13 @@ void HoymilesDtuRf24::log_exchange_summary(bool success, const char *error, uint
   const uint8_t rx_channel = HM_RF_CHANNELS[rx_start_channel_index_()];
   const uint64_t serial = active_inverter_->get_serial();
   if (success) {
-    ESP_LOGI(TAG,
+    ESP_LOGD(TAG,
              "Exchange %012llX complete: tx_ch=%u tx=%s rx_start=%u packets=%u accepted=%u invalid=%u "
              "duplicate=%u duration=%ums",
              serial, tx_channel, tx_result_, rx_channel, rx_packet_count_, frame_count_, invalid_frame_count_,
              duplicate_frame_count_, static_cast<unsigned>(duration_ms));
+  } else if (repeated_failure_(error)) {
+    ESP_LOGD(TAG, "Exchange %012llX failed again: %s", serial, error);
   } else {
     ESP_LOGW(TAG,
              "Exchange %012llX failed: reason=%s tx_ch=%u tx=%s status=0x%02X rx_start=%u packets=%u accepted=%u "

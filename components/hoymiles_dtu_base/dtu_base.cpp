@@ -71,8 +71,10 @@ void HoymilesDtuInverter::mark_offline_if_expired(uint32_t now, uint32_t timeout
   if (status_ == OFFLINE || last_seen_ms_ == 0 || now - last_seen_ms_ < timeout_ms) {
     return;
   }
+  // last_error_ keeps the reason the polls are failing; the status sensor says offline.
   status_ = OFFLINE;
-  last_error_ = "offline timeout";
+  ESP_LOGI(TAG, "Inverter %012llX offline: no reply for %us (%s)", serial_, static_cast<unsigned>(timeout_ms / 1000),
+           last_error_);
   publish_status_();
 }
 
