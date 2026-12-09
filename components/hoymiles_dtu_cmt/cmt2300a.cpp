@@ -75,30 +75,6 @@ uint32_t Cmt2300a::work_frequency_hz(HmCmtRegion region) { return region == HM_R
 
 uint32_t Cmt2300a::boot_frequency_hz(HmCmtRegion region) { return region == HM_REGION_EU ? 868000000UL : 915000000UL; }
 
-uint32_t Cmt2300a::legal_min_frequency_hz(HmCmtRegion region) {
-  switch (region) {
-    case HM_REGION_US:
-      return 905000000UL;
-    case HM_REGION_BRAZIL:
-      return 915000000UL;
-    case HM_REGION_EU:
-    default:
-      return 863000000UL;
-  }
-}
-
-uint32_t Cmt2300a::legal_max_frequency_hz(HmCmtRegion region) {
-  switch (region) {
-    case HM_REGION_US:
-      return 925000000UL;
-    case HM_REGION_BRAZIL:
-      return 928000000UL;
-    case HM_REGION_EU:
-    default:
-      return 870000000UL;
-  }
-}
-
 uint8_t Cmt2300a::channel_from_frequency(HmCmtRegion region, uint32_t frequency_hz) {
   const uint32_t base = base_frequency_hz(region);
   if (frequency_hz < base || frequency_hz % HM_CMT_CHANNEL_STEP_HZ != 0) {
@@ -309,15 +285,10 @@ bool Cmt2300a::start_listening() {
   // SPI FIFO access has to be re-selected before the FIFO is cleared or used.
   enable_read_fifo_();
   clear_rx_fifo();
-  if (!switch_state_(CMT_GO_RX, CMT_STA_RX)) {
-    return false;
-  }
-  rx_mode_ = true;
-  return true;
+  return switch_state_(CMT_GO_RX, CMT_STA_RX);
 }
 
 bool Cmt2300a::stop_listening() {
-  rx_mode_ = false;
   clear_interrupt_flags_();
   return switch_state_(CMT_GO_SLEEP, CMT_STA_SLEEP);
 }
@@ -351,7 +322,6 @@ bool Cmt2300a::begin_transmit(const uint8_t *payload, uint8_t len) {
   if (payload == nullptr || len == 0 || len > CMT_MAX_PACKET_LEN) {
     return false;
   }
-  rx_mode_ = false;
   if (!switch_state_(CMT_GO_STBY, CMT_STA_STBY)) {
     return false;
   }

@@ -442,6 +442,19 @@ static void test_frame_parse_and_assembly() {
   CHECK(!hm_parse_frame(bad, l1, radio_id, &junk));
   CHECK(!hm_parse_frame(f1, l1, radio_id ^ 0xFF00ULL, &junk));
   CHECK(!hm_parse_frame(f1, 8, radio_id, &junk));
+  // Longer than any radio delivers: rejected instead of overrunning the fragment buffer.
+  uint8_t big[40] = {};
+  memcpy(big, f1, l1);
+  big[39] = hm_crc8(big, 39);
+  CHECK(!hm_parse_frame(big, sizeof(big), radio_id, &junk));
+  // The largest real fragment (32-byte packet) carries exactly HM_MAX_FRAME_DATA record bytes.
+  uint8_t full[HM_MAX_FRAME_DATA];
+  memset(full, 0x5A, sizeof(full));
+  uint8_t f_full[32];
+  const uint8_t l_full = build_fragment(radio_id, 3, false, full, sizeof(full), f_full);
+  CHECK(l_full == HM_MAX_PACKET_SIZE);
+  CHECK(hm_parse_frame(f_full, l_full, radio_id, &junk));
+  CHECK(junk.id == 3 && junk.len == HM_MAX_FRAME_DATA && memcmp(junk.data.data(), full, sizeof(full)) == 0);
 
   // Assembly concatenates by ascending id and fails on a gap.
   HmFrame frames[2] = {fr2, fr1};  // out of order on purpose
@@ -453,6 +466,44 @@ static void test_frame_parse_and_assembly() {
   CHECK(memcmp(payload, expected, 7) == 0);
   HmFrame gap[1] = {fr2};  // only id 2, id 1 missing
   CHECK(!hm_assemble_payload(gap, 1, payload, sizeof(payload), &plen));
+}
+
+static void test_dev_control_response() {
+  // Example reply from docs/hoymiles-protocol.md, with the doc's dummy ids (inverter id 00 00 00 00,
+  // i.e. radio id 0x01; DTU 80 00 00 00) accepting an active-power limit: [10]=[11]=0, [12]=0x0B,
+  // [13]=0. Its CRC8 (0xDB) is checked too.
+  uint8_t reply[15] = {0xD1, 0x00, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x81, 0x00, 0x00, 0x0B, 0x00, 0xDB};
+  const uint64_t doc_radio_id = 0x0000000001ULL;
+  CHECK(reply[14] == hm_crc8(reply, 14));
+  bool accepted = false;
+  CHECK(hm_parse_dev_control_response(reply, sizeof(reply), doc_radio_id, &accepted));
+  CHECK(accepted);
+
+  // A non-zero status byte is a valid reply that rejects the limit.
+  uint8_t rejected[15];
+  memcpy(rejected, reply, sizeof(reply));
+  rejected[10] = 0x01;
+  rejected[14] = hm_crc8(rejected, 14);
+  accepted = true;
+  CHECK(hm_parse_dev_control_response(rejected, sizeof(rejected), doc_radio_id, &accepted));
+  CHECK(!accepted);
+
+  // Not an answer at all: bad CRC8, another inverter, another opcode or sub-command, too short.
+  uint8_t bad[15];
+  memcpy(bad, reply, sizeof(reply));
+  bad[14] ^= 0xFF;
+  CHECK(!hm_parse_dev_control_response(bad, sizeof(bad), doc_radio_id, &accepted));
+  CHECK(!hm_parse_dev_control_response(reply, sizeof(reply), hm_radio_id_from_serial(0x116182806989ULL), &accepted));
+  memcpy(bad, reply, sizeof(reply));
+  bad[0] = 0x95;
+  bad[14] = hm_crc8(bad, 14);
+  CHECK(!hm_parse_dev_control_response(bad, sizeof(bad), doc_radio_id, &accepted));
+  memcpy(bad, reply, sizeof(reply));
+  bad[12] = 0x00;
+  bad[14] = hm_crc8(bad, 14);
+  CHECK(!hm_parse_dev_control_response(bad, sizeof(bad), doc_radio_id, &accepted));
+  CHECK(!hm_parse_dev_control_response(reply, 14, doc_radio_id, &accepted));
+  CHECK(!hm_parse_dev_control_response(nullptr, 15, doc_radio_id, &accepted));
 }
 
 static void test_decode_1ch() {
@@ -648,6 +699,7 @@ int main() {
   test_channel_change_request();
   test_packet_addressed_to_dtu();
   test_frame_parse_and_assembly();
+  test_dev_control_response();
   test_decode_1ch();
   test_decode_2ch();
   test_decode_4ch();

@@ -568,7 +568,9 @@ D1 00 00 00 00 80 00 00 00 81 00 00 0B 00 DB
 
 Following Ahoy's `parseDevCtrl`, a power limit is accepted when `[10..11]`
 are `00 00` and `[13]` is `00`. This component also checks `[13]`. For turn
-on, off and restart, any reply counts as a confirmation.
+on, off and restart, any reply counts as a confirmation. As with telemetry
+fragments, a reply only counts when its CRC8 is valid and `[1..4]` carry the
+inverter's id (Ahoy checks the id, OpenDTU both).
 
 This reply is a single packet that is not repeated. It can be lost even when
 the command was carried out. To see the limit the inverter actually uses,
