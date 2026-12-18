@@ -1,21 +1,30 @@
+# Hook set and versions follow ESPHome's .pre-commit-config.yaml (see NOTICE).
+# ESPHome-only hooks are left out: no-commit-to-branch (this project commits on
+# dev), and the local pylint, ty and ci-custom hooks that need ESPHome's script/ tree.
 repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.7
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+      - id: ruff-format
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v5.0.0
     hooks:
       - id: end-of-file-fixer
       - id: trailing-whitespace
-  - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.8.6
+  - repo: https://github.com/asottile/pyupgrade
+    rev: v3.22.0
     hooks:
-      - id: ruff
-        args: [--fix]
-      - id: ruff-format
-  - repo: https://github.com/pre-commit/mirrors-clang-format
-    rev: v23.1.3
-    hooks:
-      - id: clang-format
-        types_or: [c++, c]
+      - id: pyupgrade
+        args: [--py312-plus]
   - repo: https://github.com/adrienverge/yamllint.git
-    rev: v1.35.1
+    rev: v1.38.0
     hooks:
       - id: yamllint
+        exclude: ^(\.clang-format|\.clang-tidy)$
+  - repo: https://github.com/pre-commit/mirrors-clang-format
+    rev: v23.1.5
+    hooks:
+      - id: clang-format
+        types_or: [c, c++]

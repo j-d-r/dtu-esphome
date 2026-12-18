@@ -310,6 +310,11 @@ Checked against the `../esphome` checkout at tag 2026.11.1 (1731 commits after
   `readability-trailing-comma`, `readability-trivial-switch`. Synced here on
   2026-11-28: `.clang-tidy` checks, `scripts/clang-tidy.py` major 23, and the
   pre-commit clang-format mirror v23.1.3.
+- Tooling, 2026-12-18: on esphome dev (8fe4baf) ESPHome pins clang-format
+  23.1.5, clang-tidy 23.1.7, ruff 0.17.7, pyupgrade 3.22.0 and yamllint 1.38.0.
+  `.clang-format`, `.clang-tidy`, `.editorconfig` and `.yamllint` are now
+  verbatim copies of upstream dev, and `.pre-commit-config.yaml` mirrors its
+  hooks (see NOTICE). Re-sync them from dev at each monthly check.
 - New helpers, and the first version that has each (CI moved from 2026.6.3 to
   2026.11.1 on 2026-11-28, so all of them are usable):
   - `automation.register_apply_action` + `ApplyCall` (2026.10.0): replaces an

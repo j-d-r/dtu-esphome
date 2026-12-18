@@ -1,15 +1,33 @@
 root = true
 
+# general
 [*]
-charset = utf-8
 end_of_line = lf
-indent_style = space
-indent_size = 2
 insert_final_newline = true
-trim_trailing_whitespace = true
+charset = utf-8
 
+# python
 [*.py]
+indent_style = space
 indent_size = 4
 
-[Makefile]
-indent_style = tab
+# C++
+[*.{cpp,h,tcc}]
+indent_style = space
+indent_size = 2
+
+# Web
+[*.{js,html,css}]
+indent_style = space
+indent_size = 2
+
+# YAML
+[*.{yaml,yml}]
+indent_style = space
+indent_size = 2
+quote_type = double
+
+# JSON
+[*.json]
+indent_style = space
+indent_size = 2
