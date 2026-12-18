@@ -10,24 +10,28 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: "3.15"
-      - uses: pre-commit/action@v3.0.1
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
+      - run: uv run --frozen pre-commit run --all-files --show-diff-on-failure
 
   pytest:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: "3.15"
-      - run: pip install pytest esphome==2026.11.1
-      - run: pytest tests/unit
+      - run: uv run --frozen pytest tests/unit
 
   compile:
     runs-on: ubuntu-latest
     container:
+      # Keep in step with the esphome pin in pyproject.toml.
       image: ghcr.io/esphome/esphome:2026.11.1
     strategy:
       fail-fast: false
