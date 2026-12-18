@@ -24,22 +24,22 @@ using namespace esphome::hoymiles_dtu;
 
 static int g_failures = 0;
 
-#define CHECK(cond)                                               \
-  do {                                                            \
-    if (!(cond)) {                                                \
+#define CHECK(cond) \
+  do { \
+    if (!(cond)) { \
       std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); \
-      g_failures++;                                               \
-    }                                                             \
+      g_failures++; \
+    } \
   } while (0)
 
 static bool near(float a, float b, float eps = 0.001f) { return std::fabs(a - b) <= eps; }
 
-#define CHECK_NEAR(a, b)                                                                                         \
-  do {                                                                                                           \
-    if (!near((a), (b))) {                                                                                       \
-      std::printf("FAIL %s:%d: %s (%.4f) != %s (%.4f)\n", __FILE__, __LINE__, #a, (double)(a), #b, (double)(b)); \
-      g_failures++;                                                                                              \
-    }                                                                                                            \
+#define CHECK_NEAR(a, b) \
+  do { \
+    if (!near((a), (b))) { \
+      std::printf("FAIL %s:%d: %s (%.4f) != %s (%.4f)\n", __FILE__, __LINE__, #a, (double) (a), #b, (double) (b)); \
+      g_failures++; \
+    } \
   } while (0)
 
 static void put16(uint8_t *buf, size_t off, uint16_t v) {
