@@ -53,6 +53,9 @@ ESPHome - https://github.com/esphome/esphome
   - .clang-format, .clang-tidy, .editorconfig, .yamllint: verbatim.
   - .pre-commit-config.yaml: hook set and versions, without the ESPHome-only
     hooks (no-commit-to-branch, local pylint/ty/ci-custom) and its ci: block.
+  - pyproject.toml [tool.ruff] lint settings: rule selection, ignores,
+    pydocstyle and isort settings; the docstring scope and paths are adapted
+    to this repository.
 
 AhoyDTU - https://github.com/lumapu/ahoy
   License: CC BY-NC-SA 4.0

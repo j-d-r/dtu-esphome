@@ -8,10 +8,10 @@ the model has but the config omits is never published.
 A serial whose printed prefix is not one the model ships with is reported the same way.
 """
 
+from pathlib import Path
 import shutil
 import subprocess
 import textwrap
-from pathlib import Path
 
 import pytest
 

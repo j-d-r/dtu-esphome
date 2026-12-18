@@ -24,12 +24,12 @@ when clang-tidy reports anything.
 import argparse
 import json
 import os
+from pathlib import Path
 import re
 import shlex
 import shutil
 import subprocess
 import sys
-from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 FIXTURE_DIR = REPO / "tests" / "components" / "hoymiles_dtu"
@@ -93,7 +93,9 @@ def expand_response_files(flags):
     out = []
     for flag in flags:
         if flag.startswith("@") and Path(flag[1:]).is_file():
-            out += expand_response_files(shlex.split(Path(flag[1:]).read_text()))
+            out += expand_response_files(
+                shlex.split(Path(flag[1:]).read_text(encoding="utf-8"))
+            )
         else:
             out.append(flag)
     return out
@@ -225,7 +227,10 @@ def main():
         if args.fix:
             cmd.append("--fix")
         result = subprocess.run(
-            [*cmd, "--quiet", str(source)], capture_output=True, text=True
+            [*cmd, "--quiet", str(source)],
+            check=False,
+            capture_output=True,
+            text=True,
         )
         # clang-tidy prints the number of suppressed warnings in system and library
         # headers on stderr; only show what concerns our files.
