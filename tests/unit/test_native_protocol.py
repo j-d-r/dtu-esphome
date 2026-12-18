@@ -5,9 +5,10 @@ without a parallel Python re-implementation. Skipped when no C++ compiler exists
 """
 
 import ast
+import contextlib
+from pathlib import Path
 import shutil
 import subprocess
-from pathlib import Path
 
 import pytest
 
@@ -99,10 +100,8 @@ def _model_channel_counts() -> dict[str, int]:
             code = compile(ast.Expression(value), target.id, "eval")
             namespace[target.id] = eval(code, namespace)
             continue
-        try:
+        with contextlib.suppress(ValueError):
             namespace[target.id] = ast.literal_eval(value)
-        except ValueError:
-            pass
     raise AssertionError("MODELS not found")
 
 

@@ -2,9 +2,9 @@ import logging
 import string
 from typing import NamedTuple
 
+from esphome import automation
 import esphome.codegen as cg
 import esphome.config_validation as cv
-from esphome import automation
 from esphome.const import CONF_ID
 from esphome.cpp_generator import MockObj
 

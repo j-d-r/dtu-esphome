@@ -1,6 +1,5 @@
-import esphome.codegen as cg
-import esphome.config_validation as cv
 from esphome import pins
+import esphome.codegen as cg
 from esphome.components import spi
 from esphome.components.hoymiles_dtu_base import (
     BASE_SCHEMA,
@@ -10,6 +9,7 @@ from esphome.components.hoymiles_dtu_base import (
     register_hub,
     validate_inverter_models,
 )
+import esphome.config_validation as cv
 from esphome.const import CONF_ID
 
 # DTU hub for HM-series inverters on an nRF24L01+ (2.4 GHz): an ESPHome SPI device plus

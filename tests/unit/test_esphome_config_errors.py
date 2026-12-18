@@ -7,10 +7,10 @@ radio it cannot use, a CMT2300A frequency the chip cannot tune to, or a CMT2300A
 SPI host that a `spi:` bus already owns.
 """
 
+from pathlib import Path
 import shutil
 import subprocess
 import textwrap
-from pathlib import Path
 
 import pytest
 

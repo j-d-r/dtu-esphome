@@ -1,9 +1,8 @@
 import logging
 
 import esphome.codegen as cg
-import esphome.config_validation as cv
-import esphome.final_validate as fv
 from esphome.components import sensor
+import esphome.config_validation as cv
 from esphome.const import (
     CONF_NUMBER,
     CONF_PLATFORM,
@@ -32,12 +31,9 @@ from esphome.const import (
     UNIT_WATT_HOURS,
 )
 from esphome.core import CORE
+import esphome.final_validate as fv
 
-from . import (
-    MODELS,
-    HoymilesDtuInverter,
-    find_inverter_model,
-)
+from . import MODELS, HoymilesDtuInverter, find_inverter_model
 from .const import (
     CONF_AC_CURRENT,
     CONF_AC_FREQUENCY,
