@@ -181,17 +181,19 @@ static void test_packet_addressed_to_dtu() {
 static void test_decode_hms_1ch() {
   uint8_t p[32];
   memset(p, 0, sizeof(p));
-  put16(p, 2, 3500);    // udc 350.0
-  put16(p, 4, 400);     // idc 4.00
-  put16(p, 6, 1400);    // pdc 140.0
-  put32(p, 8, 250000);  // yt 250.000
-  put16(p, 12, 900);    // yd 900
-  put16(p, 14, 2295);   // uac 229.5
-  put16(p, 16, 4998);   // f 49.98
-  put16(p, 18, 1380);   // pac 138.0
-  put16(p, 22, 60);     // iac 0.60
-  put16(p, 26, 310);    // temp 31.0
-  put16(p, 28, 1);      // evt
+  put16(p, 2, 3500);     // udc 350.0
+  put16(p, 4, 400);      // idc 4.00
+  put16(p, 6, 1400);     // pdc 140.0
+  put32(p, 8, 250000);   // yt 250.000
+  put16(p, 12, 900);     // yd 900
+  put16(p, 14, 2295);    // uac 229.5
+  put16(p, 16, 4998);    // f 49.98
+  put16(p, 18, 1380);    // pac 138.0
+  put16(p, 20, 0xFF68);  // q -15.2
+  put16(p, 22, 60);      // iac 0.60
+  put16(p, 24, 997);     // pf 0.997
+  put16(p, 26, 310);     // temp 31.0
+  put16(p, 28, 1);       // evt
   HmTelemetry t;
   // An HMS 1-channel record is byte-for-byte an HM 1-channel record.
   CHECK(hm_model_channel_count(HMS_500) == 1);
@@ -202,6 +204,9 @@ static void test_decode_hms_1ch() {
   CHECK_NEAR(t.channels[0].dc_power, 140.0f);
   CHECK_NEAR(t.ac_voltage, 229.5f);
   CHECK_NEAR(t.ac_power, 138.0f);
+  // Q and PF as an HMS-450-1T sent them (OpenDTU issue 2091): only Q carries the sign.
+  CHECK_NEAR(t.reactive_power, -15.2f);
+  CHECK_NEAR(t.power_factor, 0.997f);
   CHECK_NEAR(t.temperature, 31.0f);
   CHECK_NEAR(t.yield_today, 900.0f);
   CHECK_NEAR(t.yield_total, 250.0f);

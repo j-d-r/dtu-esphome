@@ -445,7 +445,7 @@ bool hm_parse_realtime_payload(HmModel model, const uint8_t *payload, uint8_t le
   out.ac_voltage = read_u16_be(payload, layout->ac_voltage) / 10.0f;
   out.ac_frequency = read_u16_be(payload, layout->ac_frequency) / 100.0f;
   out.ac_power = read_u16_be(payload, layout->ac_power) / 10.0f;
-  out.reactive_power = read_u16_be(payload, layout->reactive_power) / 10.0f;
+  out.reactive_power = static_cast<int16_t>(read_u16_be(payload, layout->reactive_power)) / 10.0f;
   out.ac_current = read_u16_be(payload, layout->ac_current) / 100.0f;
   out.power_factor = read_u16_be(payload, layout->power_factor) / 1000.0f;
   out.temperature = static_cast<int16_t>(read_u16_be(payload, layout->temperature)) / 10.0f;
