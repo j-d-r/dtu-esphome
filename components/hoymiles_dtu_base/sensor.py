@@ -117,31 +117,12 @@ SENSOR_TYPES = {
     ),
 }
 
+# The same quantities as on the AC side.
 CHANNEL_SENSOR_TYPES = {
-    CONF_DC_VOLTAGE: sensor.sensor_schema(
-        unit_of_measurement=UNIT_VOLT,
-        accuracy_decimals=1,
-        device_class=DEVICE_CLASS_VOLTAGE,
-        state_class=STATE_CLASS_MEASUREMENT,
-    ),
-    CONF_DC_CURRENT: sensor.sensor_schema(
-        unit_of_measurement=UNIT_AMPERE,
-        accuracy_decimals=2,
-        device_class=DEVICE_CLASS_CURRENT,
-        state_class=STATE_CLASS_MEASUREMENT,
-    ),
-    CONF_DC_POWER: sensor.sensor_schema(
-        unit_of_measurement=UNIT_WATT,
-        accuracy_decimals=1,
-        device_class=DEVICE_CLASS_POWER,
-        state_class=STATE_CLASS_MEASUREMENT,
-    ),
-    CONF_YIELD_TODAY: sensor.sensor_schema(
-        unit_of_measurement=UNIT_WATT_HOURS,
-        accuracy_decimals=0,
-        device_class=DEVICE_CLASS_ENERGY,
-        state_class=STATE_CLASS_TOTAL_INCREASING,
-    ),
+    CONF_DC_VOLTAGE: SENSOR_TYPES[CONF_AC_VOLTAGE],
+    CONF_DC_CURRENT: SENSOR_TYPES[CONF_AC_CURRENT],
+    CONF_DC_POWER: SENSOR_TYPES[CONF_AC_POWER],
+    CONF_YIELD_TODAY: SENSOR_TYPES[CONF_YIELD_TODAY],
 }
 
 CHANNEL_SCHEMA = cv.Schema(

@@ -40,7 +40,8 @@ hoymiles_dtu_cmt:
 packages:
   rf24_hub: !include
     file: ../../../configs/dtu.yaml
-    vars: {type: rf24, dtu_id: dtu_rf24, name: DTU24}
+    vars: {dtu_id: dtu_rf24, name: DTU24}
+  # dtu.yaml used to need `type`; configs that still set it must keep working.
   cmt_hub: !include
     file: ../../../configs/dtu.yaml
     vars: {type: cmt, dtu_id: dtu_cmt, name: DTUCMT}

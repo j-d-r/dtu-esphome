@@ -13,37 +13,22 @@ from .const import (
     CONF_STATUS,
 )
 
-INVERTER_TEXT_SENSOR_TYPES = {
-    CONF_STATUS: text_sensor.text_sensor_schema(
-        entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
-    ),
-    CONF_LAST_SEEN: text_sensor.text_sensor_schema(
-        entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
-    ),
+# Text sensors by the id they need.
+TEXT_SENSOR_TYPES = {
+    CONF_INVERTER_ID: (CONF_STATUS, CONF_LAST_SEEN),
+    CONF_DTU_ID: (CONF_LAST_RX_PAYLOAD, CONF_LAST_RADIO_ERROR),
 }
 
-DTU_TEXT_SENSOR_TYPES = {
-    CONF_LAST_RX_PAYLOAD: text_sensor.text_sensor_schema(
-        entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
-    ),
-    CONF_LAST_RADIO_ERROR: text_sensor.text_sensor_schema(
-        entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
-    ),
-}
+TEXT_SENSOR_SCHEMA = text_sensor.text_sensor_schema(
+    entity_category=ENTITY_CATEGORY_DIAGNOSTIC
+)
 
 
 def validate_text_sensor_config(config):
-    if any(key in config for key in INVERTER_TEXT_SENSOR_TYPES) and (
-        CONF_INVERTER_ID not in config
-    ):
-        raise cv.Invalid("inverter text sensors require inverter_id")
-    if (
-        any(key in config for key in DTU_TEXT_SENSOR_TYPES)
-        and CONF_DTU_ID not in config
-    ):
-        raise cv.Invalid("radio diagnostic text sensors require dtu_id")
-    if CONF_INVERTER_ID not in config and CONF_DTU_ID not in config:
-        raise cv.Invalid("either inverter_id or dtu_id is required")
+    for id_key, keys in TEXT_SENSOR_TYPES.items():
+        for key in keys:
+            if key in config and id_key not in config:
+                raise cv.Invalid(f"{key} requires {id_key}")
     return config
 
 
@@ -53,34 +38,24 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_INVERTER_ID): cv.use_id(HoymilesDtuInverter),
             cv.Optional(CONF_DTU_ID): cv.use_id(HoymilesDtuBase),
             **{
-                cv.Optional(key): schema
-                for key, schema in INVERTER_TEXT_SENSOR_TYPES.items()
-            },
-            **{
-                cv.Optional(key): schema
-                for key, schema in DTU_TEXT_SENSOR_TYPES.items()
+                cv.Optional(key): TEXT_SENSOR_SCHEMA
+                for keys in TEXT_SENSOR_TYPES.values()
+                for key in keys
             },
         }
     ),
+    cv.has_at_least_one_key(CONF_INVERTER_ID, CONF_DTU_ID),
     validate_text_sensor_config,
 )
 
 
 async def to_code(config):
-    if CONF_INVERTER_ID in config:
-        inverter = await cg.get_variable(config[CONF_INVERTER_ID])
-        for key in INVERTER_TEXT_SENSOR_TYPES:
+    for id_key, keys in TEXT_SENSOR_TYPES.items():
+        if id_key not in config:
+            continue
+        parent = await cg.get_variable(config[id_key])
+        for key in keys:
             if key not in config:
                 continue
             sens = await text_sensor.new_text_sensor(config[key])
-            setter = getattr(inverter, f"set_{key}_text_sensor")
-            cg.add(setter(sens))
-
-    if CONF_DTU_ID in config:
-        dtu = await cg.get_variable(config[CONF_DTU_ID])
-        for key in DTU_TEXT_SENSOR_TYPES:
-            if key not in config:
-                continue
-            sens = await text_sensor.new_text_sensor(config[key])
-            setter = getattr(dtu, f"set_{key}_text_sensor")
-            cg.add(setter(sens))
+            cg.add(getattr(parent, f"set_{key}_text_sensor")(sens))
