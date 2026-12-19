@@ -95,7 +95,7 @@ redundant than the multi-fragment telemetry exchange. In hardware testing,
 `TX_DS` (radio-level ACK — the inverter definitely received the command) has
 been 100% reliable, while the RX confirmation occasionally doesn't arrive
 within the listen window even though the command almost certainly landed;
-you may see a log line like `... -> no confirmation frame` on an otherwise
+you may see a log line like `... -> no confirmation` on an otherwise
 healthy link. That's read as an inherent limitation of a single unhopped
 confirmation frame, not a bug — nothing about the change itself is rolled
 back by a missed confirmation.

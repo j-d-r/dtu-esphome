@@ -4,6 +4,7 @@
 #include "esphome/core/log.h"
 
 #include <cstdio>
+#include <cstring>
 #include <ctime>
 
 namespace esphome::hoymiles_dtu {
@@ -16,29 +17,6 @@ static bool clock_is_set(std::time_t epoch) { return epoch > 1600000000; }
 void HoymilesDtuInverter::set_serial(uint64_t serial) {
   serial_ = serial;
   radio_id_ = hm_radio_id_from_serial(serial);
-}
-
-void HoymilesDtuInverter::set_channel_sensor_(uint8_t channel, sensor::Sensor *HmChannelSensors::*field,
-                                              sensor::Sensor *sensor) {
-  if (channel >= 1 && channel <= HM_MAX_CHANNELS) {
-    channels_[channel - 1].*field = sensor;
-  }
-}
-
-void HoymilesDtuInverter::set_channel_dc_voltage_sensor(uint8_t channel, sensor::Sensor *sensor) {
-  set_channel_sensor_(channel, &HmChannelSensors::dc_voltage, sensor);
-}
-
-void HoymilesDtuInverter::set_channel_dc_current_sensor(uint8_t channel, sensor::Sensor *sensor) {
-  set_channel_sensor_(channel, &HmChannelSensors::dc_current, sensor);
-}
-
-void HoymilesDtuInverter::set_channel_dc_power_sensor(uint8_t channel, sensor::Sensor *sensor) {
-  set_channel_sensor_(channel, &HmChannelSensors::dc_power, sensor);
-}
-
-void HoymilesDtuInverter::set_channel_yield_today_sensor(uint8_t channel, sensor::Sensor *sensor) {
-  set_channel_sensor_(channel, &HmChannelSensors::yield_today, sensor);
 }
 
 void HoymilesDtuInverter::publish_telemetry(const HmTelemetry &telemetry, uint32_t now) {
@@ -148,14 +126,20 @@ void HoymilesDtuBase::loop() {
 void HoymilesDtuBase::finish_request_(bool success, const char *error, uint32_t now) {
   if (exchange_kind_ == ExchangeKind::DEV_CONTROL) {
     ESP_LOGI(TAG, "Power limit %u%% (%s): tx=%s -> %s", power_limit_percent_,
-             power_limit_persistent_ ? "persistent" : "non-persistent", tx_result_, dev_ctrl_outcome_(success));
+             power_limit_persistent_ ? "persistent" : "non-persistent", tx_result_,
+             success ? "ACCEPTED by inverter" : error);
     if (success) {
       PUBLISH_STATE(last_radio_error_text_sensor_, "");
     } else {
       publish_radio_error_(error);
     }
   } else {
-    log_exchange_summary(success, error, now);
+    // An inverter that is off for the night logs one warning rather than one per poll.
+    if (!success && strcmp(active_inverter_->get_last_error(), error) == 0) {
+      ESP_LOGD(TAG, "Exchange %012llX failed again: %s", active_inverter_->get_serial(), error);
+    } else {
+      log_exchange_summary(success, error, now);
+    }
     if (!success) {
       active_inverter_->set_last_error(error);
     }
@@ -186,18 +170,22 @@ void HoymilesDtuBase::run_idle_(uint32_t now) {
 void HoymilesDtuBase::start_request_(HoymilesDtuInverter *inverter, uint32_t now) {
   begin_exchange(ExchangeKind::TELEMETRY, inverter);
   inverter->mark_poll_started();
-  if (!build_telemetry_request_(inverter, now)) {
-    finish_request_(false, "request build failed", now);
-    return;
-  }
+  // Without a clock (poll_without_time) the uptime takes its place.
+  const std::time_t epoch = std::time(nullptr);
+  const uint32_t timestamp = clock_is_set(epoch) ? static_cast<uint32_t>(epoch) : now / 1000;
+  request_len_ =
+      hm_build_realtime_request(inverter->get_radio_id(), dtu_serial_, timestamp, request_, sizeof(request_));
   transmit_first_request(now);
 }
 
 void HoymilesDtuBase::start_power_limit_request_(uint32_t now) {
   HoymilesDtuInverter *inverter = inverters_.front();
   begin_exchange(ExchangeKind::DEV_CONTROL, inverter);
-  if (!build_power_limit_request_(inverter)) {
-    finish_request_(false, "power-limit build failed", now);
+  request_len_ =
+      hm_build_power_limit_request(inverter->get_radio_id(), dtu_serial_, power_limit_percent_, power_limit_persistent_,
+                                   hm_model_is_hms(inverter->get_model()), request_, sizeof(request_));
+  if (request_len_ == 0) {
+    finish_request_(false, "power limit above 100%", now);
     return;
   }
   transmit_first_request(now);
@@ -222,21 +210,6 @@ void HoymilesDtuBase::begin_exchange(ExchangeKind kind, HoymilesDtuInverter *inv
   record_attempt_ = 0;
   tx_result_ = "not sent";
   high_freq_.start();
-}
-
-bool HoymilesDtuBase::build_telemetry_request_(HoymilesDtuInverter *inverter, uint32_t now) {
-  const std::time_t epoch = std::time(nullptr);
-  const uint32_t request_timestamp = clock_is_set(epoch) ? static_cast<uint32_t>(epoch) : now / 1000;
-  request_len_ =
-      hm_build_realtime_request(inverter->get_radio_id(), dtu_serial_, request_timestamp, request_, sizeof(request_));
-  return request_len_ != 0;
-}
-
-bool HoymilesDtuBase::build_power_limit_request_(HoymilesDtuInverter *inverter) {
-  request_len_ =
-      hm_build_power_limit_request(inverter->get_radio_id(), dtu_serial_, power_limit_percent_, power_limit_persistent_,
-                                   hm_model_is_hms(inverter->get_model()), request_, sizeof(request_));
-  return request_len_ != 0;
 }
 
 void HoymilesDtuBase::ingest_packet_(const uint8_t *packet, uint8_t len) {
@@ -348,16 +321,14 @@ HoymilesDtuInverter *HoymilesDtuBase::next_due_inverter_() {
   return nullptr;
 }
 
-bool HoymilesDtuBase::setup_irq_pin_(gpio::InterruptType edge) {
+void HoymilesDtuBase::setup_irq_pin_(gpio::InterruptType edge) {
   if (irq_pin_ == nullptr) {
-    return false;
+    return;
   }
   irq_pin_->setup();
-  if (!irq_pin_->is_internal()) {
-    return false;
+  if (irq_attached_()) {
+    static_cast<InternalGPIOPin *>(irq_pin_)->attach_interrupt(&HoymilesDtuBase::irq_handler, this, edge);
   }
-  static_cast<InternalGPIOPin *>(irq_pin_)->attach_interrupt(&HoymilesDtuBase::irq_handler, this, edge);
-  return true;
 }
 
 // The IRQ only wakes the loop promptly; poll_tx/poll_rx read the chip's flags directly, so there is

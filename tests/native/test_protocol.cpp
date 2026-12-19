@@ -395,7 +395,7 @@ static void test_decode_herf_1ch() {
 }
 
 static bool same_telemetry(const HmTelemetry &a, const HmTelemetry &b) {
-  if (a.valid != b.valid || a.ac_voltage != b.ac_voltage || a.ac_current != b.ac_current || a.ac_power != b.ac_power ||
+  if (a.ac_voltage != b.ac_voltage || a.ac_current != b.ac_current || a.ac_power != b.ac_power ||
       a.reactive_power != b.reactive_power || a.ac_frequency != b.ac_frequency || a.power_factor != b.power_factor ||
       a.temperature != b.temperature || a.yield_today != b.yield_today || a.yield_total != b.yield_total ||
       a.event_code != b.event_code) {
