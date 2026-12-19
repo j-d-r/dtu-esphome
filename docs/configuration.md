@@ -146,7 +146,9 @@ text_sensor:
 
 `status`/`last_seen` require `inverter_id`; `last_rx_payload`/
 `last_radio_error` are hub-level radio diagnostics and require `dtu_id`. At
-least one of `inverter_id`/`dtu_id` is required per block.
+least one of `inverter_id`/`dtu_id` is required per block. `last_radio_error`
+reports why the last power limit failed, and is empty again once one is
+accepted.
 
 ## Actions
 
