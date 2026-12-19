@@ -58,7 +58,7 @@ it correct.
    has every fragment up to the one with the "last" bit set, decodes the
    payload with a table keyed by the inverter's channel-count family
    (1/2/4-channel HM models each have a different byte layout for AC/DC
-   fields — see `hm_model_layout` in `protocol.cpp`).
+   fields — see `HM_MODELS` in `protocol.cpp`).
 
 If the inverter never ACKs, the DTU retransmits on the next channel in the
 hop sequence rather than waiting out a full poll interval — an acquisition
@@ -126,7 +126,7 @@ identical fragment assembly — over a completely different radio. What changes:
 - **Different record layouts.** An HMS record interleaves its DC channels
   differently than an HM record with the same channel count, and the 4-channel
   HMS models report a separate voltage per input instead of one per MPPT pair.
-  Each family has its own offsets in `hm_model_layout()`.
+  Each family has its own offsets in `HM_MODELS`.
 - **A different power-limit control word.** `RelativPersistent` is `0x0003` on
   HMS instead of the HM `0x0101` (the non-persistent `0x0001` is shared). This
   follows OpenDTU; Ahoy sends the HM words to HMS inverters too.

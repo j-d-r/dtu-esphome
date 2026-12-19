@@ -40,7 +40,7 @@ static constexpr uint32_t HM_CMT_CHANNEL_STEP_HZ = 250000;
 // mirror Ahoy's nRF24 grouping by DC-input count (1-channel HM-300/350/400, 2-channel
 // HM-600/700/800, 4-channel HM-1000/1200/1500). The HMS families are the CMT2300A (sub-GHz) models;
 // their records use different field offsets than the same-channel-count HM records, so each HMS
-// family is its own layout (see hm_model_layout). The HERF families are nRF24 models like HM, but
+// family is its own layout (see HM_MODELS in protocol.cpp). The HERF families are nRF24 models like HM, but
 // the 1- and 2-channel ones use their own record layouts (OpenDTU HERF_{1CH,2CH,4CH}.cpp).
 // HMT (3-phase) is not supported.
 //
@@ -83,7 +83,7 @@ enum HmModel : uint8_t {
 
 // True for the HMS families, i.e. the models that talk over a CMT2300A sub-GHz radio instead of an
 // nRF24. Also selects the HMS variant of the DevControl power-limit control word.
-bool hm_model_is_hms(HmModel model);
+inline bool hm_model_is_hms(HmModel model) { return model >= HMS_300 && model <= HMS_2000; }
 
 enum HmStatus : uint8_t {
   OFFLINE,
@@ -161,7 +161,7 @@ bool hm_payload_crc_valid(const uint8_t *payload, uint8_t len);
 uint8_t hm_model_channel_count(HmModel model);
 // Decode an assembled realtime record into telemetry. `len` excludes the record's trailing CRC16. Field
 // byte offsets follow the model's channel count (Ahoy hm{1,2,4}chAssignment). Returns false on a null
-// payload, an unknown model or a record length that is not the model's.
+// payload or a record length that is not the model's.
 bool hm_parse_realtime_payload(HmModel model, const uint8_t *payload, uint8_t len, HmTelemetry *telemetry);
 const char *hm_model_to_string(HmModel model);
 const char *hm_status_to_string(HmStatus status);

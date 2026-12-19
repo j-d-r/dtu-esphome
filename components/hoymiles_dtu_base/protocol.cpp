@@ -3,6 +3,7 @@
 #include "esphome/core/hal.h"
 
 #include <cstring>
+#include <iterator>
 
 #ifdef USE_RP2
 #include <pico/unique_id.h>
@@ -345,100 +346,35 @@ constexpr HmModelLayout HMS_1CH_V2_LAYOUT = {1, 42, 26, 34, 30, 32, 28, 36, 38, 
 // "to be verified", and reads both reactive power and the event code from offset 40.
 constexpr HmModelLayout HERF_1CH_LAYOUT = {1, 42, 26, 34, 30, 40, 28, 36, 38, 40, {{2, 6, 10, 22, 14}, {}, {}, {}}};
 
-const HmModelLayout *hm_model_layout(HmModel model) {
-  switch (model) {
-    case HM_300:
-    case HM_350:
-    case HM_400:
-    // The HMS 1-channel record is identical to the HM 1-channel record.
-    case HMS_300:
-    case HMS_350:
-    case HMS_400:
-    case HMS_450:
-    case HMS_500:
-      return &HM_1CH_LAYOUT;
-    case HM_600:
-    case HM_700:
-    case HM_800:
-      return &HM_2CH_LAYOUT;
-    case HM_1000:
-    case HM_1200:
-    case HM_1500:
-      return &HM_4CH_LAYOUT;
-    case HMS_450_V2:
-    case HMS_500_V2:
-      return &HMS_1CH_V2_LAYOUT;
-    case HMS_600:
-    case HMS_700:
-    case HMS_800:
-    case HMS_900:
-    case HMS_1000:
-      return &HMS_2CH_LAYOUT;
-    case HMS_1600:
-    case HMS_1800:
-    case HMS_2000:
-      return &HMS_4CH_LAYOUT;
-    case HERF_300:
-      return &HERF_1CH_LAYOUT;
-    case HERF_600:
-    case HERF_800:
-      return &HMS_2CH_LAYOUT;
-    case HERF_1600:
-    case HERF_1800:
-      return &HM_4CH_LAYOUT;
-  }
-  return nullptr;
-}
+struct HmModelInfo {
+  const char *name;
+  const HmModelLayout *layout;
+};
+
+// Indexed by HmModel, so the rows are in the enum's order.
+constexpr HmModelInfo HM_MODELS[] = {
+    {"HM-300", &HM_1CH_LAYOUT},         {"HM-350", &HM_1CH_LAYOUT},    {"HM-400", &HM_1CH_LAYOUT},
+    {"HM-600", &HM_2CH_LAYOUT},         {"HM-700", &HM_2CH_LAYOUT},    {"HM-800", &HM_2CH_LAYOUT},
+    {"HM-1000", &HM_4CH_LAYOUT},        {"HM-1200", &HM_4CH_LAYOUT},   {"HM-1500", &HM_4CH_LAYOUT},
+    {"HMS-300", &HM_1CH_LAYOUT},        {"HMS-350", &HM_1CH_LAYOUT},   {"HMS-400", &HM_1CH_LAYOUT},
+    {"HMS-450", &HM_1CH_LAYOUT},        {"HMS-500", &HM_1CH_LAYOUT},   {"HMS-450 v2", &HMS_1CH_V2_LAYOUT},
+    {"HMS-500 v2", &HMS_1CH_V2_LAYOUT}, {"HMS-600", &HMS_2CH_LAYOUT},  {"HMS-700", &HMS_2CH_LAYOUT},
+    {"HMS-800", &HMS_2CH_LAYOUT},       {"HMS-900", &HMS_2CH_LAYOUT},  {"HMS-1000", &HMS_2CH_LAYOUT},
+    {"HMS-1600", &HMS_4CH_LAYOUT},      {"HMS-1800", &HMS_4CH_LAYOUT}, {"HMS-2000", &HMS_4CH_LAYOUT},
+    {"HERF-300", &HERF_1CH_LAYOUT},     {"HERF-600", &HMS_2CH_LAYOUT}, {"HERF-800", &HMS_2CH_LAYOUT},
+    {"HERF-1600", &HM_4CH_LAYOUT},      {"HERF-1800", &HM_4CH_LAYOUT},
+};
+static_assert(std::size(HM_MODELS) == HERF_1800 + 1, "one row per HmModel");
 
 }  // namespace
 
-bool hm_model_is_hms(HmModel model) {
-  switch (model) {
-    case HMS_300:
-    case HMS_350:
-    case HMS_400:
-    case HMS_450:
-    case HMS_500:
-    case HMS_450_V2:
-    case HMS_500_V2:
-    case HMS_600:
-    case HMS_700:
-    case HMS_800:
-    case HMS_900:
-    case HMS_1000:
-    case HMS_1600:
-    case HMS_1800:
-    case HMS_2000:
-      return true;
-    case HM_300:
-    case HM_350:
-    case HM_400:
-    case HM_600:
-    case HM_700:
-    case HM_800:
-    case HM_1000:
-    case HM_1200:
-    case HM_1500:
-    case HERF_300:
-    case HERF_600:
-    case HERF_800:
-    case HERF_1600:
-    case HERF_1800:
-      break;
-  }
-  return false;
-}
-
-uint8_t hm_model_channel_count(HmModel model) {
-  const HmModelLayout *layout = hm_model_layout(model);
-  return layout == nullptr ? 0 : layout->channel_count;
-}
+uint8_t hm_model_channel_count(HmModel model) { return HM_MODELS[model].layout->channel_count; }
 
 bool hm_parse_realtime_payload(HmModel model, const uint8_t *payload, uint8_t len, HmTelemetry *telemetry) {
   // The assembled record is field data starting at byte 0 (it does NOT begin with the 0x0B command
   // byte, which only appears in the request). Per-model offsets come from the layout table above.
-  const HmModelLayout *layout = hm_model_layout(model);
-  if (payload == nullptr || telemetry == nullptr || layout == nullptr || len < layout->record_len) {
+  const HmModelLayout *layout = HM_MODELS[model].layout;
+  if (payload == nullptr || telemetry == nullptr || len < layout->record_len) {
     return false;
   }
   // A longer record belongs to another model and would decode to plausible nonsense. No HERF-300 record
@@ -473,69 +409,7 @@ bool hm_parse_realtime_payload(HmModel model, const uint8_t *payload, uint8_t le
   return true;
 }
 
-const char *hm_model_to_string(HmModel model) {
-  switch (model) {
-    case HM_300:
-      return "HM-300";
-    case HM_350:
-      return "HM-350";
-    case HM_400:
-      return "HM-400";
-    case HM_600:
-      return "HM-600";
-    case HM_700:
-      return "HM-700";
-    case HM_800:
-      return "HM-800";
-    case HM_1000:
-      return "HM-1000";
-    case HM_1200:
-      return "HM-1200";
-    case HM_1500:
-      return "HM-1500";
-    case HMS_300:
-      return "HMS-300";
-    case HMS_350:
-      return "HMS-350";
-    case HMS_400:
-      return "HMS-400";
-    case HMS_450:
-      return "HMS-450";
-    case HMS_500:
-      return "HMS-500";
-    case HMS_450_V2:
-      return "HMS-450 v2";
-    case HMS_500_V2:
-      return "HMS-500 v2";
-    case HMS_600:
-      return "HMS-600";
-    case HMS_700:
-      return "HMS-700";
-    case HMS_800:
-      return "HMS-800";
-    case HMS_900:
-      return "HMS-900";
-    case HMS_1000:
-      return "HMS-1000";
-    case HMS_1600:
-      return "HMS-1600";
-    case HMS_1800:
-      return "HMS-1800";
-    case HMS_2000:
-      return "HMS-2000";
-    case HERF_300:
-      return "HERF-300";
-    case HERF_600:
-      return "HERF-600";
-    case HERF_800:
-      return "HERF-800";
-    case HERF_1600:
-      return "HERF-1600";
-    case HERF_1800:
-      return "HERF-1800";
-  }
-  return "unknown";
-}
+const char *hm_model_to_string(HmModel model) { return HM_MODELS[model].name; }
 
 const char *hm_status_to_string(HmStatus status) {
   switch (status) {

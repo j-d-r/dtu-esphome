@@ -84,7 +84,7 @@ Cross-checked between Ahoy and OpenDTU; where they disagree it is called out.
   unanswered request. This component does both, for polls and power limits.
   Ahoy's `sendSwitchChCmd` appends a CRC16 as well - OpenDTU's capture-derived
   layout (CRC8 only) is the one used here.
-- **Record layouts** (`hm_model_layout`): Ahoy `hms{1,2,4}chAssignment` and
+- **Record layouts** (`HM_MODELS`): Ahoy `hms{1,2,4}chAssignment` and
   OpenDTU `HMS_{1CH,2CH,4CH}` agree byte for byte. HMS 1-channel is identical to
   HM 1-channel. HMS 2-channel (len 42) and HMS 4-channel (len 66) interleave the
   DC channels differently from their HM counterparts, and HMS 4-channel reports
@@ -225,7 +225,7 @@ IAC/100, PAC/10, Q/10, F/100, PF/1000, T(`int16`)/10, EVT/1):
 | T / EVT | 26 / 28 | 38 / 40 | 58 / 60 |
 
 `=CHn` means the input shares the paired channel's voltage (Ahoy `CALC_UDC_CH`).
-These offsets live in `hm_model_layout()` in `protocol.cpp` and are unit-tested in
+These offsets live in `HM_MODELS` in `protocol.cpp` and are unit-tested in
 `tests/native/test_protocol.cpp`.
 
 ## Extra serial prefixes, 2026-10-25
