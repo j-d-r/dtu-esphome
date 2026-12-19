@@ -13,6 +13,18 @@ otherwise the config is rejected. Options common to both:
   polled for telemetry.
 - **`inverters`** (**Required**, list, at least one): the inverters this hub
   talks to. See below.
+- `poll_without_time` (*Optional*, boolean, default `false`): poll inverters
+  even while the ESP's clock is not set. See below.
+
+Every poll carries the current time, and the inverter sets its own clock from
+it. The hub therefore starts polling only once the clock is set, and a config
+needs a [`time:`](https://esphome.io/components/time/) platform such as `sntp`
+or `homeassistant`; without one it is rejected. Until then the log shows
+"clock not set, inverters are not polled". Power limits are sent anyway.
+
+With `poll_without_time: true` no time source is needed, but the inverter is
+told the ESP's uptime, a date in 1970, whenever the clock is not set. Its
+"yield today" may then be wrong, because it resets with the date.
 
 ### `hoymiles_dtu_rf24:` (HM)
 

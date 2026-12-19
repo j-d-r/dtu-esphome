@@ -29,6 +29,7 @@ external_components:
 # hoymiles_dtu_cmt build without hoymiles_dtu_rf24 or the spi component.
 hoymiles_dtu_cmt:
   id: dtu
+  poll_without_time: true
   sclk_pin: ${sclk_pin}
   sdio_pin: ${sdio_pin}
   csb_pin: ${csb_pin}

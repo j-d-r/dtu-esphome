@@ -170,8 +170,10 @@ component(s) you use.
 
 ## Minimal configuration
 
-The snippets below show only the hub and the packages. For complete device
-configurations (Wi-Fi, API, OTA, logger, time and external components included),
+The snippets below show only the time source, the hub and the packages. A
+`time:` platform is required, because every poll carries the current time (see
+[docs/configuration.md](docs/configuration.md)). For complete device
+configurations (Wi-Fi, API, OTA, logger and external components included),
 see [docs/example-hm.yaml](docs/example-hm.yaml) for HM inverters on an
 nRF24, [docs/example-hms.yaml](docs/example-hms.yaml) for HMS inverters on a
 CMT2300A, and [docs/example-hm-hms.yaml](docs/example-hm-hms.yaml) for both
@@ -189,6 +191,9 @@ how many DC channel entities are created.
 ### HM (nRF24)
 
 ```yaml
+time:
+  - platform: sntp
+
 spi:
   id: dtu_spi
   clk_pin: GPIO18
@@ -238,6 +243,9 @@ packages:
 ### HMS (CMT2300A)
 
 ```yaml
+time:
+  - platform: sntp
+
 hoymiles_dtu_cmt:
   id: dtu_cmt
   sclk_pin: GPIO5

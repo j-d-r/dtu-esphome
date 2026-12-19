@@ -6,6 +6,7 @@ CONF_LAST_RX_PAYLOAD = "last_rx_payload"
 CONF_MODEL = "model"
 CONF_PERCENT = "percent"
 CONF_PERSISTENT = "persistent"
+CONF_POLL_WITHOUT_TIME = "poll_without_time"
 CONF_SERIAL = "serial"
 
 CONF_AC_CURRENT = "ac_current"

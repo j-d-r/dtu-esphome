@@ -5,6 +5,7 @@ from esphome.components.hoymiles_dtu_base import (
     BASE_SCHEMA,
     NRF24,
     HoymilesDtuBase,
+    final_validate_time_source,
     hoymiles_dtu_ns,
     register_hub,
     validate_inverter_models,
@@ -53,8 +54,11 @@ CONFIG_SCHEMA = cv.All(
     validate_inverter_models(NRF24),
 )
 
-FINAL_VALIDATE_SCHEMA = spi.final_validate_device_schema(
-    "hoymiles_dtu_rf24", require_miso=True, require_mosi=True
+FINAL_VALIDATE_SCHEMA = cv.All(
+    spi.final_validate_device_schema(
+        "hoymiles_dtu_rf24", require_miso=True, require_mosi=True
+    ),
+    final_validate_time_source,
 )
 
 
