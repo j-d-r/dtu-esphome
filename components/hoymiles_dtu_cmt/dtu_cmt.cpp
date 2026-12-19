@@ -96,7 +96,6 @@ void HoymilesDtuCmt::transmit_channel_change_(uint32_t now) {
     request_state_ = RequestState::TX_WAIT;
   } else {
     // Could not even start the transmission; skip straight to the request.
-    radio_.set_channel(work_channel_);
     transmit_request(now);
   }
 }
@@ -121,7 +120,7 @@ void HoymilesDtuCmt::poll_tx(uint32_t now) {
   if (!done && now - request_started_ms_ <= TX_TIMEOUT_MS) {
     return;
   }
-  radio_.end_transmit();
+  radio_.sleep();
   tx_result_ = done ? "TX_DONE" : "tx timeout";
   if (!done) {
     ESP_LOGW(TAG, "CMT2300A did not report TX done within %ums", static_cast<unsigned>(TX_TIMEOUT_MS));
@@ -203,7 +202,7 @@ void HoymilesDtuCmt::read_available_packets_() {
   while (radio_.packet_available()) {
     uint8_t packet[CMT_MAX_PACKET_LEN];
     const int8_t rssi = radio_.rssi_dbm();
-    const uint8_t len = radio_.read_packet(packet, sizeof(packet));
+    const uint8_t len = radio_.read_packet(packet);
     if (len == 0) {
       break;
     }

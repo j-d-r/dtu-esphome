@@ -109,7 +109,6 @@ uint8_t hm_build_power_limit_request(uint64_t inverter_radio_id, uint32_t dtu_se
   write_request_header(buffer, HM_TX_REQ_DEVCONTROL, inverter_radio_id, dtu_serial);
   buffer[9] = HM_SINGLE_FRAME;
   buffer[10] = HM_DEV_CTRL_ACTIVE_POWER;
-  buffer[11] = 0x00;
   const uint16_t limit = static_cast<uint16_t>(percent * 10);  // relative %, transmitted ×10
   buffer[12] = (limit >> 8) & 0xFF;
   buffer[13] = limit & 0xFF;
