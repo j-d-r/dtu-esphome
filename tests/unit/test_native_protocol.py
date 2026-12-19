@@ -63,8 +63,8 @@ def test_native_protocol(tmp_path):
     assert run_result.returncode == 0, run_result.stdout
 
 
-def _model_channel_counts() -> dict[str, int]:
-    """DC inputs per model from the component's MODELS table, read without esphome.
+def _models() -> dict[str, tuple[str, int]]:
+    """Enum name and DC inputs per model from the component's MODELS table, read without esphome.
 
     Module-level literal assignments (radio names) are evaluated as is; HmModel.X,
     Family(...) and ModelInfo(...) are replaced by stand-ins.
@@ -78,7 +78,7 @@ def _model_channel_counts() -> dict[str, int]:
         return channels
 
     def model_info(model, channels):
-        return channels
+        return model, channels
 
     namespace = {"HmModel": _Enum(), "Family": family, "ModelInfo": model_info}
     tree = ast.parse((COMPONENT / "__init__.py").read_text())
@@ -105,13 +105,19 @@ def _model_channel_counts() -> dict[str, int]:
     raise AssertionError("MODELS not found")
 
 
+def test_model_keys_match_enum():
+    """Each YAML model name must select the C++ model of the same name."""
+    for key, (enum_name, _) in _models().items():
+        assert enum_name == key.upper()
+
+
 def test_channel_counts_match_cpp(tmp_path):
     """MODELS channel counts (config warnings) must agree with protocol.cpp."""
     compiler = _find_compiler()
     if compiler is None:
         pytest.skip("no C++ compiler available")
 
-    counts = _model_channel_counts()
+    counts = {model: channels for model, (_, channels) in _models().items()}
     lines = "\n".join(
         f'  std::printf("{model} %u\\n", hm_model_channel_count({model.upper()}));'
         for model in counts
