@@ -6,7 +6,6 @@ from esphome import automation
 import esphome.codegen as cg
 import esphome.config_validation as cv
 from esphome.const import CONF_ID, CONF_TIME
-from esphome.cpp_generator import MockObj
 import esphome.final_validate as fv
 
 from .const import (
@@ -64,41 +63,37 @@ HMS_2CH = Family(CMT, 2, ("1143", "1144", "1146", "114A", "1410"))
 HMS_4CH = Family(CMT, 4, ("1164", "1166", "1420", "1421"))
 
 
-class ModelInfo(NamedTuple):
-    model: MockObj  # HmModel enum value
-    family: Family
-
-
+# YAML model name -> family. The HmModel value has the same name in upper case.
 MODELS = {
-    "hm_300": ModelInfo(HmModel.HM_300, HM_1CH),
-    "hm_350": ModelInfo(HmModel.HM_350, HM_1CH),
-    "hm_400": ModelInfo(HmModel.HM_400, HM_1CH),
-    "hm_600": ModelInfo(HmModel.HM_600, HM_2CH),
-    "hm_700": ModelInfo(HmModel.HM_700, HM_2CH),
-    "hm_800": ModelInfo(HmModel.HM_800, HM_2CH),
-    "hm_1000": ModelInfo(HmModel.HM_1000, HM_4CH),
-    "hm_1200": ModelInfo(HmModel.HM_1200, HM_4CH),
-    "hm_1500": ModelInfo(HmModel.HM_1500, HM_4CH),
-    "herf_300": ModelInfo(HmModel.HERF_300, HERF_1CH),
-    "herf_600": ModelInfo(HmModel.HERF_600, HERF_2CH),
-    "herf_800": ModelInfo(HmModel.HERF_800, HERF_2CH),
-    "herf_1600": ModelInfo(HmModel.HERF_1600, HERF_4CH),
-    "herf_1800": ModelInfo(HmModel.HERF_1800, HERF_4CH),
-    "hms_300": ModelInfo(HmModel.HMS_300, HMS_1CH),
-    "hms_350": ModelInfo(HmModel.HMS_350, HMS_1CH),
-    "hms_400": ModelInfo(HmModel.HMS_400, HMS_1CH),
-    "hms_450": ModelInfo(HmModel.HMS_450, HMS_1CH),
-    "hms_500": ModelInfo(HmModel.HMS_500, HMS_1CH),
-    "hms_450_v2": ModelInfo(HmModel.HMS_450_V2, HMS_1CH_V2),
-    "hms_500_v2": ModelInfo(HmModel.HMS_500_V2, HMS_1CH_V2),
-    "hms_600": ModelInfo(HmModel.HMS_600, HMS_2CH),
-    "hms_700": ModelInfo(HmModel.HMS_700, HMS_2CH),
-    "hms_800": ModelInfo(HmModel.HMS_800, HMS_2CH),
-    "hms_900": ModelInfo(HmModel.HMS_900, HMS_2CH),
-    "hms_1000": ModelInfo(HmModel.HMS_1000, HMS_2CH),
-    "hms_1600": ModelInfo(HmModel.HMS_1600, HMS_4CH),
-    "hms_1800": ModelInfo(HmModel.HMS_1800, HMS_4CH),
-    "hms_2000": ModelInfo(HmModel.HMS_2000, HMS_4CH),
+    "hm_300": HM_1CH,
+    "hm_350": HM_1CH,
+    "hm_400": HM_1CH,
+    "hm_600": HM_2CH,
+    "hm_700": HM_2CH,
+    "hm_800": HM_2CH,
+    "hm_1000": HM_4CH,
+    "hm_1200": HM_4CH,
+    "hm_1500": HM_4CH,
+    "herf_300": HERF_1CH,
+    "herf_600": HERF_2CH,
+    "herf_800": HERF_2CH,
+    "herf_1600": HERF_4CH,
+    "herf_1800": HERF_4CH,
+    "hms_300": HMS_1CH,
+    "hms_350": HMS_1CH,
+    "hms_400": HMS_1CH,
+    "hms_450": HMS_1CH,
+    "hms_500": HMS_1CH,
+    "hms_450_v2": HMS_1CH_V2,
+    "hms_500_v2": HMS_1CH_V2,
+    "hms_600": HMS_2CH,
+    "hms_700": HMS_2CH,
+    "hms_800": HMS_2CH,
+    "hms_900": HMS_2CH,
+    "hms_1000": HMS_2CH,
+    "hms_1600": HMS_4CH,
+    "hms_1800": HMS_4CH,
+    "hms_2000": HMS_4CH,
 }
 
 
@@ -150,7 +145,7 @@ def _validate_inverter(config):
     # plausible-looking nonsense rather than failing. Only warn, though - the prefix
     # lists are what OpenDTU and Ahoy know about, and Hoymiles keeps adding
     # hardware revisions.
-    prefixes = MODELS[config[CONF_MODEL]].family.prefixes
+    prefixes = MODELS[config[CONF_MODEL]].prefixes
     prefix = f"{config[CONF_SERIAL] >> 32:04X}"
     if prefix not in prefixes:
         expected = " or ".join(prefixes)
@@ -172,7 +167,7 @@ INVERTER_SCHEMA = cv.All(
             cv.GenerateID(): cv.declare_id(HoymilesDtuInverter),
             cv.Required(CONF_SERIAL): validate_serial,
             cv.Required(CONF_MODEL): cv.enum(
-                {key: info.model for key, info in MODELS.items()}, lower=True
+                {key: getattr(HmModel, key.upper()) for key in MODELS}, lower=True
             ),
         }
     ),
@@ -199,7 +194,7 @@ def validate_inverter_models(radio):
     def validator(config):
         for index, inverter in enumerate(config[CONF_INVERTERS]):
             model = inverter[CONF_MODEL]
-            needed = MODELS[model].family.radio
+            needed = MODELS[model].radio
             if needed != radio:
                 component, name = RADIOS[needed]
                 raise cv.Invalid(

@@ -48,24 +48,17 @@ def test_native_protocol(tmp_path, compiler):
     assert run_result.returncode == 0, run_result.stdout
 
 
-def _models() -> dict[str, tuple[str, int]]:
-    """Enum name and DC inputs per model from the component's MODELS table, read without esphome.
+def _models() -> dict[str, int]:
+    """DC inputs per model from the component's MODELS table, read without esphome.
 
-    Module-level literal assignments (radio names) are evaluated as is; HmModel.X,
-    Family(...) and ModelInfo(...) are replaced by stand-ins.
+    Module-level literal assignments (radio names) are evaluated as is; Family(...) is
+    replaced by its channel count.
     """
-
-    class _Enum:
-        def __getattr__(self, name):
-            return name
 
     def family(radio, channels, prefixes):
         return channels
 
-    def model_info(model, channels):
-        return model, channels
-
-    namespace = {"HmModel": _Enum(), "Family": family, "ModelInfo": model_info}
+    namespace = {"Family": family}
     tree = ast.parse((COMPONENT / "__init__.py").read_text())
     for node in tree.body:
         if not isinstance(node, ast.Assign) or len(node.targets) != 1:
@@ -90,18 +83,13 @@ def _models() -> dict[str, tuple[str, int]]:
     raise AssertionError("MODELS not found")
 
 
-def test_model_keys_match_enum():
-    """Each YAML model name must select the C++ model of the same name."""
-    for key, (enum_name, _) in _models().items():
-        assert enum_name == key.upper()
-
-
-def test_channel_counts_match_cpp(tmp_path, compiler):
-    """MODELS channel counts (config warnings) must agree with protocol.cpp."""
-    counts = {model: channels for model, (_, channels) in _models().items()}
+def test_models_match_cpp(tmp_path, compiler):
+    """Names and channel counts (config warnings) in MODELS must agree with protocol.cpp."""
+    models = _models()
     lines = "\n".join(
-        f'  std::printf("{model} %u\\n", hm_model_channel_count({model.upper()}));'
-        for model in counts
+        f'  std::printf("%s/%u\\n", hm_model_to_string({model.upper()}), '
+        f"hm_model_channel_count({model.upper()}));"
+        for model in models
     )
     program = tmp_path / "channel_counts.cpp"
     program.write_text(
@@ -135,9 +123,11 @@ def test_channel_counts_match_cpp(tmp_path, compiler):
     output = subprocess.run(
         [str(binary)], text=True, stdout=subprocess.PIPE, check=True
     ).stdout
-    pairs = (line.split() for line in output.splitlines())
-    cpp_counts = {model: int(count) for model, count in pairs}
-    assert cpp_counts == counts
+    # hms_450_v2 -> HMS-450 v2
+    assert output.splitlines() == [
+        f"{model.upper().replace('_V2', ' v2').replace('_', '-')}/{channels}"
+        for model, channels in models.items()
+    ]
 
 
 def test_rp2_dtu_serial(tmp_path, compiler):
