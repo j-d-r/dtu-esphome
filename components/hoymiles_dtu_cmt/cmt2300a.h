@@ -173,6 +173,9 @@ class Cmt2300a {
   // Read one packet (length-prefixed in the FIFO) and clear the receive flags. Returns its length,
   // or 0 when the FIFO held nothing usable.
   uint8_t read_packet(uint8_t *buffer, uint8_t max_len);
+  // Flush a finished packet that packet_available() will never accept, e.g. one with a bad CRC. Left in
+  // the FIFO it would be read in place of the next good packet. Returns true when one was dropped.
+  bool drop_bad_packet();
   int8_t rssi_dbm() { return static_cast<int8_t>(static_cast<int>(read_register(CMT_REG_RSSI_DBM)) - 128); }
 
   // Load the FIFO and start transmitting. Completion is polled with transmit_done(), so a TX never
