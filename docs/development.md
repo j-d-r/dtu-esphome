@@ -20,12 +20,17 @@ Run local checks with:
 uv run pre-commit run --all-files
 ```
 
-Run the unit tests (native C++ decoder tests, protocol tests and config
-validation) with:
+Run the unit tests (native C++ decoder and hub tests, and config validation)
+with:
 
 ```sh
 uv run pytest tests/unit
 ```
+
+`tests/native/test_hub.cpp` runs the real hub code (scheduling, retries, record
+handling) against simulated inverters and a simulated clock. ESPHome's classes
+are replaced by the stand-ins in `tests/native/stubs/`, and the radio drivers
+by fakes, so `cmt2300a.cpp` and `nrf24l01.cpp` are not covered.
 
 Compile the basic ESP32 fixture (nRF24/HM) and the HMS one (CMT2300A, no `spi:`
 bus) with:
