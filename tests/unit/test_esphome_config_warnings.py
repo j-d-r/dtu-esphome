@@ -9,7 +9,6 @@ A serial whose printed prefix is not one the model ships with is reported the sa
 """
 
 from pathlib import Path
-import shutil
 import subprocess
 import textwrap
 
@@ -140,14 +139,29 @@ CASES = [
         None,
         id="hms-no-channels",
     ),
+    pytest.param(
+        # Two entries, still one warning.
+        CMT_HUB.format(serial="112500000000", model="hms_500_v2") + sensors((1,), (2,)),
+        "its channel 2 sensors",
+        None,
+        id="hms-v2-extra-channel-split-entries",
+    ),
+    pytest.param(
+        # Each inverter is only checked against its own channels.
+        NRF24_HUB.format(serial="116100000000", model="hm_1500")
+        + '    - id: inv2\n      serial: "112100000000"\n      model: hm_400\n'
+        + sensors((1, 2, 3, 4))
+        + "  - platform: hoymiles_dtu_base\n    inverter_id: inv2\n"
+        + '    channels:\n      - number: 1\n        dc_power: {name: "Other"}\n',
+        None,
+        None,
+        id="two-inverters-all-channels",
+    ),
 ]
 
 
 @pytest.mark.parametrize("config_text,extra,missing", CASES)
-def test_channel_warnings(tmp_path, config_text, extra, missing):
-    esphome = shutil.which("esphome")
-    if esphome is None:
-        pytest.skip("esphome executable not found")
+def test_channel_warnings(tmp_path, esphome, config_text, extra, missing):
     config = tmp_path / "case.yaml"
     config.write_text(HEADER + "\n" + config_text)
     result = subprocess.run(
@@ -196,10 +210,7 @@ PREFIX_CASES = [
 
 
 @pytest.mark.parametrize("config_text,expected", PREFIX_CASES)
-def test_serial_prefix_warning(tmp_path, config_text, expected):
-    esphome = shutil.which("esphome")
-    if esphome is None:
-        pytest.skip("esphome executable not found")
+def test_serial_prefix_warning(tmp_path, esphome, config_text, expected):
     config = tmp_path / "case.yaml"
     config.write_text(HEADER + "\n" + config_text)
     result = subprocess.run(

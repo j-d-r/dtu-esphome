@@ -1,0 +1,55 @@
+# The packages in configs/ that users include, with every `type` and number of `channels`. Only
+# validated: they add entities the other fixtures already compile.
+esphome:
+  name: hoymiles-dtu-packages
+
+esp32:
+  variant: esp32s3
+  framework:
+    type: esp-idf
+
+logger:
+
+external_components:
+  - source:
+      type: local
+      path: ../../../components
+    components: [hoymiles_dtu_base, hoymiles_dtu_rf24, hoymiles_dtu_cmt]
+
+spi:
+  id: dtu_spi
+  clk_pin: GPIO18
+  mosi_pin: GPIO11
+  miso_pin: GPIO16
+
+hoymiles_dtu_rf24:
+  id: dtu_rf24
+  poll_without_time: true
+  spi_id: dtu_spi
+  cs_pin: GPIO9
+  ce_pin: GPIO12
+
+hoymiles_dtu_cmt:
+  id: dtu_cmt
+  poll_without_time: true
+  sclk_pin: GPIO5
+  sdio_pin: GPIO8
+  csb_pin: GPIO6
+  fcsb_pin: GPIO7
+
+packages:
+  rf24_hub: !include
+    file: ../../../configs/dtu.yaml
+    vars: {type: rf24, dtu_id: dtu_rf24, name: DTU24}
+  cmt_hub: !include
+    file: ../../../configs/dtu.yaml
+    vars: {type: cmt, dtu_id: dtu_cmt, name: DTUCMT}
+  hm_1ch: !include
+    file: ../../../configs/inverter.yaml
+    vars: {type: rf24, dtu_id: dtu_rf24, id: hm400, name: HM400, serial: "112100000000", model: hm_400, channels: 1}
+  hm_4ch: !include
+    file: ../../../configs/inverter.yaml
+    vars: {type: rf24, dtu_id: dtu_rf24, id: hm1200, name: HM1200, serial: "116100000000", model: hm_1200, channels: 4}
+  hms_2ch: !include
+    file: ../../../configs/inverter.yaml
+    vars: {type: cmt, dtu_id: dtu_cmt, id: hms800, name: HMS800, serial: "114400000000", model: hms_800, channels: 2}

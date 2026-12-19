@@ -1,35 +1,20 @@
 """Compile and run the native C++ protocol test against the real component sources.
 
 This keeps the on-device decoder (components/hoymiles_dtu_base/protocol.cpp) under test
-without a parallel Python re-implementation. Skipped when no C++ compiler exists.
+without a parallel Python re-implementation.
 """
 
 import ast
 import contextlib
 from pathlib import Path
-import shutil
 import subprocess
-
-import pytest
 
 REPO = Path(__file__).parents[2]
 COMPONENT = REPO / "components" / "hoymiles_dtu_base"
 NATIVE = REPO / "tests" / "native"
 
 
-def _find_compiler() -> str | None:
-    for candidate in ("c++", "g++", "clang++"):
-        path = shutil.which(candidate)
-        if path is not None:
-            return path
-    return None
-
-
-def test_native_protocol(tmp_path):
-    compiler = _find_compiler()
-    if compiler is None:
-        pytest.skip("no C++ compiler available")
-
+def test_native_protocol(tmp_path, compiler):
     binary = tmp_path / "test_protocol"
     compile_cmd = [
         compiler,
@@ -111,12 +96,8 @@ def test_model_keys_match_enum():
         assert enum_name == key.upper()
 
 
-def test_channel_counts_match_cpp(tmp_path):
+def test_channel_counts_match_cpp(tmp_path, compiler):
     """MODELS channel counts (config warnings) must agree with protocol.cpp."""
-    compiler = _find_compiler()
-    if compiler is None:
-        pytest.skip("no C++ compiler available")
-
     counts = {model: channels for model, (_, channels) in _models().items()}
     lines = "\n".join(
         f'  std::printf("{model} %u\\n", hm_model_channel_count({model.upper()}));'
@@ -159,12 +140,8 @@ def test_channel_counts_match_cpp(tmp_path):
     assert cpp_counts == counts
 
 
-def test_rp2_dtu_serial(tmp_path):
+def test_rp2_dtu_serial(tmp_path, compiler):
     """An RP2 without a MAC must derive its serial from the board's unique ID."""
-    compiler = _find_compiler()
-    if compiler is None:
-        pytest.skip("no C++ compiler available")
-
     program = tmp_path / "rp2_serial.cpp"
     program.write_text(
         """\

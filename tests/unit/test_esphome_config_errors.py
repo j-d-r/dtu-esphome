@@ -8,7 +8,6 @@ SPI host that a `spi:` bus already owns, or no source for the time the polls nee
 """
 
 from pathlib import Path
-import shutil
 import subprocess
 import textwrap
 
@@ -86,6 +85,8 @@ def spi_buses(*interfaces):
     return "spi:\n" + buses + "\n"
 
 
+VALID_HUB = NRF24_HUB.format(serial="116182806989", model="hm_1200")
+
 CASES = [
     pytest.param(
         # Unquoted, YAML reads an all-digit serial as a decimal number.
@@ -159,16 +160,66 @@ CASES = [
         "nothing sets it: add a `time:` platform",
         id="hms-no-time-source",
     ),
+    pytest.param(
+        CMT_HUB.format(
+            serial="114400000000",
+            model="hms_800",
+            extra="  region: us\n  frequency: 904MHz",
+        ),
+        "us band (905-925 MHz)",
+        id="frequency-outside-us-band",
+    ),
+    pytest.param(
+        CMT_HUB.format(
+            serial="114400000000",
+            model="hms_800",
+            extra="  region: brazil\n  frequency: 914MHz",
+        ),
+        "brazil band (915-928 MHz)",
+        id="frequency-outside-brazil-band",
+    ),
+    pytest.param(
+        CMT_HUB.format(
+            serial="114400000000", model="hms_800", extra="  interface: hardware"
+        ).replace("sclk_pin: GPIO12", "sclk_pin: {number: GPIO12, inverted: true}"),
+        "hardware SPI cannot drive inverted",
+        id="inverted-pin-on-hardware-spi",
+    ),
+    pytest.param(
+        NRF24_HUB[: NRF24_HUB.index("  inverters:")] + "  inverters: []\n",
+        "length of value must be at least 1",
+        id="no-inverters",
+    ),
+    pytest.param(
+        VALID_HUB + "text_sensor:\n  - platform: hoymiles_dtu_base\n    dtu_id: dtu\n"
+        '    status: {name: "Status"}\n',
+        "inverter text sensors require inverter_id",
+        id="status-without-inverter-id",
+    ),
+    pytest.param(
+        VALID_HUB + "text_sensor:\n  - platform: hoymiles_dtu_base\n"
+        '    inverter_id: inv\n    last_radio_error: {name: "Error"}\n',
+        "radio diagnostic text sensors require dtu_id",
+        id="radio-error-without-dtu-id",
+    ),
+    pytest.param(
+        VALID_HUB + "text_sensor:\n  - platform: hoymiles_dtu_base\n",
+        "either inverter_id or dtu_id is required",
+        id="text-sensor-without-id",
+    ),
+    pytest.param(
+        VALID_HUB + "interval:\n  - interval: 1h\n    then:\n"
+        "      - hoymiles_dtu_base.radio_set_power_limit:\n"
+        "          id: dtu\n          percent: 101\n",
+        "value must be at most 100",
+        id="power-limit-above-100",
+    ),
 ]
 
 
-@pytest.mark.parametrize("hub,expected_message", CASES)
-def test_config_is_rejected(tmp_path, hub, expected_message):
-    esphome = shutil.which("esphome")
-    if esphome is None:
-        pytest.skip("esphome executable not found")
+def assert_rejected(tmp_path, esphome, text, expected_message):
     config = tmp_path / "invalid.yaml"
-    config.write_text(HEADER + "\n" + hub)
+    config.write_text(text)
     result = subprocess.run(
         [esphome, "config", str(config)],
         cwd=REPO,
@@ -179,3 +230,25 @@ def test_config_is_rejected(tmp_path, hub, expected_message):
     )
     assert result.returncode != 0, result.stdout
     assert expected_message in result.stdout, result.stdout
+
+
+@pytest.mark.parametrize("hub,expected_message", CASES)
+def test_config_is_rejected(tmp_path, esphome, hub, expected_message):
+    assert_rejected(tmp_path, esphome, HEADER + "\n" + hub, expected_message)
+
+
+def test_hardware_spi_is_rejected_off_esp32(tmp_path, esphome):
+    esp32 = "esp32:\n  board: esp32dev\n  framework:\n    type: arduino\n"
+    assert esp32 in HEADER
+    header = HEADER.replace(esp32, "esp8266:\n  board: d1_mini\n")
+    hub = CMT_HUB.format(
+        serial="114400000000", model="hms_800", extra="  interface: hardware"
+    )
+    # GPIO26/27 do not exist on an ESP8266.
+    hub = hub.replace("GPIO27", "GPIO5").replace("GPIO26", "GPIO4")
+    assert_rejected(
+        tmp_path,
+        esphome,
+        header + "\n" + hub,
+        "hardware 3-wire SPI is only available on ESP32",
+    )

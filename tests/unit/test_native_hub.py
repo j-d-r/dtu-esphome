@@ -1,15 +1,11 @@
 """Compile and run the native hub test against the real hub sources.
 
 The scheduler, retries and record handling (dtu_base.cpp, dtu_cmt.cpp, dtu_rf24.cpp) run
-against simulated inverters; see tests/native/test_hub.cpp. Skipped when no C++ compiler
-exists.
+against simulated inverters; see tests/native/test_hub.cpp.
 """
 
 from pathlib import Path
-import shutil
 import subprocess
-
-import pytest
 
 REPO = Path(__file__).parents[2]
 COMPONENTS = REPO / "components"
@@ -22,11 +18,7 @@ SOURCES = (
 )
 
 
-def test_native_hub(tmp_path):
-    compiler = next(filter(None, map(shutil.which, ("c++", "g++", "clang++"))), None)
-    if compiler is None:
-        pytest.skip("no C++ compiler available")
-
+def test_native_hub(tmp_path, compiler):
     # The sources include each other as "esphome/components/<name>/...".
     include = tmp_path / "include" / "esphome" / "components"
     include.mkdir(parents=True)

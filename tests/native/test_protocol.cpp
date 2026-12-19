@@ -91,6 +91,11 @@ static uint8_t build_fragment(uint64_t radio_id, uint8_t frame_id, bool last, co
   return len;
 }
 
+static void test_dtu_serial() {
+  // The last seven hex digits of the MAC, with A-F turned into 4-9, after a leading 8.
+  CHECK(hm_generate_dtu_serial() == 0x88456789UL);
+}
+
 static void test_crc_vectors() {
   const uint8_t v8[] = {0x15, 0x01, 0x02, 0x03, 0x04};
   CHECK(hm_crc8(v8, sizeof(v8)) == 0x11);
@@ -106,6 +111,42 @@ static void test_radio_id_and_address() {
   hm_radio_id_to_address(radio_id, addr);
   const uint8_t expected[5] = {0x01, 0x82, 0x80, 0x69, 0x89};
   CHECK(memcmp(addr, expected, 5) == 0);
+}
+
+// The request examples of docs/hoymiles-protocol.md, built in a buffer full of old data. A buffer one
+// byte too small is refused.
+static void test_documented_requests() {
+  const uint64_t radio_id = hm_radio_id_from_serial(0x116100000000ULL);
+  const uint32_t dtu = 0x80000000UL;
+  uint8_t pkt[32];
+
+  const uint8_t realtime[27] = {0x15, 0x00, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x80, 0x0B, 0x00, 0x6A, 0xDF,
+                                0x40, 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x54, 0xF3, 0x8C};
+  memset(pkt, 0xEE, sizeof(pkt));
+  CHECK(hm_build_realtime_request(radio_id, dtu, 0x6ADF40C0UL, pkt, 27) == 27);
+  CHECK(memcmp(pkt, realtime, 27) == 0);
+  CHECK(hm_build_realtime_request(radio_id, dtu, 0x6ADF40C0UL, pkt, 26) == 0);
+
+  const uint8_t limit_hm[19] = {0x51, 0x00, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x81,
+                                0x0B, 0x00, 0x01, 0xF4, 0x00, 0x01, 0xAE, 0x80, 0x81};  // 50 %, not persistent
+  memset(pkt, 0xEE, sizeof(pkt));
+  CHECK(hm_build_power_limit_request(radio_id, dtu, 50, false, false, pkt, 19) == 19);
+  CHECK(memcmp(pkt, limit_hm, 19) == 0);
+  const uint8_t limit_hms[19] = {0x51, 0x00, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x81,
+                                 0x0B, 0x00, 0x02, 0xBC, 0x00, 0x03, 0x3D, 0x81, 0x5A};  // 70 %, persistent
+  memset(pkt, 0xEE, sizeof(pkt));
+  CHECK(hm_build_power_limit_request(radio_id, dtu, 70, true, true, pkt, 19) == 19);
+  CHECK(memcmp(pkt, limit_hms, 19) == 0);
+  CHECK(hm_build_power_limit_request(radio_id, dtu, 70, true, true, pkt, 18) == 0);
+  // 0 % is a valid limit.
+  CHECK(hm_build_power_limit_request(radio_id, dtu, 0, false, false, pkt, 19) == 19);
+  CHECK(pkt[12] == 0x00 && pkt[13] == 0x00);
+
+  const uint8_t channel[15] = {0x56, 0x00, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00,
+                               0x00, 0x02, 0x15, 0x21, 0x14, 0x14, 0xE0};
+  memset(pkt, 0xEE, sizeof(pkt));
+  CHECK(hm_build_channel_change_request(radio_id, dtu, HM_REGION_EU, 20, pkt, 15) == 15);
+  CHECK(memcmp(pkt, channel, 15) == 0);
 }
 
 static void test_realtime_request_byte_order() {
@@ -415,6 +456,57 @@ static void test_model_families() {
   CHECK(strcmp(hm_model_to_string(HERF_1600), "HERF-1600") == 0);
 }
 
+// Packets that are only wrong in their fragment number or length: the CRC8 is valid.
+static void test_frame_limits() {
+  const uint64_t radio_id = hm_radio_id_from_serial(0x116182806989ULL);
+  const uint8_t data[4] = {1, 2, 3, 4};
+  uint8_t packet[32];
+  HmFrame frame;
+  uint8_t len = build_fragment(radio_id, 0, true, data, sizeof(data), packet);
+  CHECK(!hm_parse_frame(packet, len, radio_id, &frame));
+  len = build_fragment(radio_id, HM_MAX_FRAME_COUNT, true, data, sizeof(data), packet);
+  CHECK(hm_parse_frame(packet, len, radio_id, &frame));
+  CHECK(frame.id == HM_MAX_FRAME_COUNT);
+  len = build_fragment(radio_id, HM_MAX_FRAME_COUNT + 1, true, data, sizeof(data), packet);
+  CHECK(!hm_parse_frame(packet, len, radio_id, &frame));
+
+  // One data byte is the shortest fragment.
+  len = build_fragment(radio_id, 1, true, data, 1, packet);
+  CHECK(hm_parse_frame(packet, len, radio_id, &frame));
+  CHECK(frame.len == 1);
+  len = build_fragment(radio_id, 1, true, data, 0, packet);
+  CHECK(!hm_parse_frame(packet, len, radio_id, &frame));
+}
+
+static void test_assembly_limits() {
+  HmFrame frames[5];
+  for (uint8_t i = 0; i < 5; i++) {
+    frames[i].id = i + 1;
+    frames[i].len = HM_MAX_FRAME_DATA;
+    frames[i].data.fill(i + 1);
+  }
+  uint8_t payload[HM_MAX_PAYLOAD_SIZE + 32];
+  uint8_t len = 0;
+  // Four full fragments fill the buffer exactly; one byte less is too small.
+  CHECK(hm_assemble_payload(frames, 4, payload, 4 * HM_MAX_FRAME_DATA, &len));
+  CHECK(len == 4 * HM_MAX_FRAME_DATA);
+  CHECK(!hm_assemble_payload(frames, 4, payload, 4 * HM_MAX_FRAME_DATA - 1, &len));
+  // Five overflow the hub's buffer: refused, and nothing is written behind it.
+  static_assert(5 * HM_MAX_FRAME_DATA > HM_MAX_PAYLOAD_SIZE);
+  memset(payload, 0xEE, sizeof(payload));
+  CHECK(!hm_assemble_payload(frames, 5, payload, HM_MAX_PAYLOAD_SIZE, &len));
+  for (size_t i = HM_MAX_PAYLOAD_SIZE; i < sizeof(payload); i++) {
+    CHECK(payload[i] == 0xEE);
+  }
+
+  CHECK(!hm_assemble_payload(frames, 0, payload, HM_MAX_PAYLOAD_SIZE, &len));
+  frames[1].id = 1;  // 1 twice, 2 missing
+  CHECK(!hm_assemble_payload(frames, 2, payload, HM_MAX_PAYLOAD_SIZE, &len));
+  frames[1].id = 2;
+  frames[1].len = 0;
+  CHECK(!hm_assemble_payload(frames, 2, payload, HM_MAX_PAYLOAD_SIZE, &len));
+}
+
 static void test_decode_hms_4ch() {
   uint8_t p[68];
   memset(p, 0, sizeof(p));
@@ -547,6 +639,10 @@ static void test_dev_control_response() {
   bad[14] = hm_crc8(bad, 14);
   CHECK(!hm_parse_dev_control_response(bad, sizeof(bad), doc_radio_id, &accepted));
   CHECK(!hm_parse_dev_control_response(reply, 14, doc_radio_id, &accepted));
+  // One byte short, with a valid CRC8.
+  memcpy(bad, reply, sizeof(reply));
+  bad[13] = hm_crc8(bad, 13);
+  CHECK(!hm_parse_dev_control_response(bad, 14, doc_radio_id, &accepted));
   CHECK(!hm_parse_dev_control_response(nullptr, 15, doc_radio_id, &accepted));
 }
 
@@ -716,13 +812,17 @@ static void test_decode_4ch_golden_capture() {
 }
 
 int main() {
+  test_dtu_serial();
   test_crc_vectors();
   test_radio_id_and_address();
+  test_documented_requests();
   test_realtime_request_byte_order();
   test_power_limit_request();
   test_channel_change_request();
   test_packet_addressed_to_dtu();
   test_frame_parse_and_assembly();
+  test_frame_limits();
+  test_assembly_limits();
   test_dev_control_response();
   test_decode_1ch();
   test_decode_2ch();
