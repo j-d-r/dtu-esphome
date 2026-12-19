@@ -130,13 +130,14 @@ void HoymilesDtuBase::finish_request_(bool success, const char *error, uint32_t 
   if (exchange_kind_ == ExchangeKind::DEV_CONTROL) {
     ESP_LOGI(TAG, "Power limit %u%% (%s): tx=%s -> %s", power_limit_percent_,
              power_limit_persistent_ ? "persistent" : "non-persistent", tx_result_, dev_ctrl_outcome_(success));
+    if (success) {
+      PUBLISH_STATE(last_radio_error_text_sensor_, "");
+    } else {
+      publish_radio_error_(error);
+    }
   } else {
     log_exchange_summary(success, error, now);
-  }
-  if (!success) {
-    if (exchange_kind_ == ExchangeKind::DEV_CONTROL) {
-      publish_radio_error_(error);
-    } else {
+    if (!success) {
       active_inverter_->set_last_error(error);
     }
   }
