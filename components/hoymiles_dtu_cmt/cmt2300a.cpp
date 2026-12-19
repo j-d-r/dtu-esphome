@@ -318,6 +318,16 @@ uint8_t Cmt2300a::read_packet(uint8_t *buffer, uint8_t max_len) {
   return read_len;
 }
 
+bool Cmt2300a::drop_bad_packet() {
+  const uint8_t flags = read_register(CMT_REG_INT_FLAG);
+  if ((flags & (CMT_MASK_PKT_OK_FLG | CMT_MASK_PKT_ERR_FLG)) == 0 || (flags & CMT_MASK_RX_OK) == CMT_MASK_RX_OK) {
+    return false;
+  }
+  clear_rx_fifo();
+  clear_interrupt_flags_();
+  return true;
+}
+
 bool Cmt2300a::begin_transmit(const uint8_t *payload, uint8_t len) {
   if (payload == nullptr || len == 0 || len > CMT_MAX_PACKET_LEN) {
     return false;

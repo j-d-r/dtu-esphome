@@ -219,6 +219,9 @@ void HoymilesDtuCmt::read_available_packets_() {
     last_rssi_dbm_ = rssi;
     ingest_packet_(packet, len);
   }
+  if (radio_.drop_bad_packet()) {
+    ESP_LOGD(TAG, "Dropped a corrupt packet");
+  }
 }
 
 void HoymilesDtuCmt::log_exchange_summary(bool success, const char *error, uint32_t now) {
