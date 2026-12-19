@@ -78,8 +78,8 @@ void HoymilesDtuRf24::transmit_request(uint32_t now) {
     char hex_buf[format_hex_pretty_size(sizeof(request_))];
     ESP_LOGD(TAG, "TX request inverter=%012llX ch=%u addr=%s len=%u data=%s", active_inverter_->get_serial(),
              HM_RF_CHANNELS[tx_channel_index_],
-             format_hex_pretty_to(addr_buf, inverter_address_, sizeof(inverter_address_), '.'), request_len_,
-             format_hex_pretty_to(hex_buf, request_, request_len_, '.'));
+             format_hex_pretty_to(addr_buf, inverter_address_, sizeof(inverter_address_)), request_len_,
+             format_hex_pretty_to(hex_buf, request_, request_len_));
   }
 #endif
 
@@ -185,11 +185,7 @@ void HoymilesDtuRf24::read_available_packets_() {
     if (len == 0) {
       break;
     }
-#ifdef ESPHOME_LOG_HAS_DEBUG
-    char hex_buf[format_hex_pretty_size(HM_MAX_PACKET_SIZE)];
-    ESP_LOGD(TAG, "RX ch=%u len=%u data=%s", radio_.get_channel(), len,
-             format_hex_pretty_to(hex_buf, packet, len, '.'));
-#endif
+    ESP_LOGD_HEX(TAG, packet, len, sizeof(packet), "RX ch=%u len=%u data=%s", radio_.get_channel(), len);
     ingest_packet_(packet, len);
   }
 }

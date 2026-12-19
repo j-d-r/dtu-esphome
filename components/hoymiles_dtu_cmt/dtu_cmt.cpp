@@ -88,12 +88,10 @@ void HoymilesDtuCmt::transmit_channel_change_(uint32_t now) {
   request_started_ms_ = now;
   // The inverter is listening on its boot frequency, so the command has to go out there.
   radio_.set_channel(boot_channel_);
-#ifdef ESPHOME_LOG_HAS_DEBUG
-  char hex_buf[format_hex_pretty_size(CMT_MAX_PACKET_LEN)];
-  ESP_LOGD(TAG, "TX channel-change inverter=%012llX -> channel %u (%.2f MHz) on %.2f MHz data=%s",
-           active_inverter_->get_serial(), work_channel_, radio_.frequency_hz(work_channel_) / 1e6f,
-           radio_.frequency_hz(boot_channel_) / 1e6f, format_hex_pretty_to(hex_buf, packet, len, '.'));
-#endif
+  ESP_LOGD_HEX(TAG, packet, len, sizeof(packet),
+               "TX channel-change inverter=%012llX -> channel %u (%.2f MHz) on %.2f MHz data=%s",
+               active_inverter_->get_serial(), work_channel_, radio_.frequency_hz(work_channel_) / 1e6f,
+               radio_.frequency_hz(boot_channel_) / 1e6f);
   if (radio_.begin_transmit(packet, len)) {
     request_state_ = RequestState::TX_WAIT;
   } else {
@@ -108,12 +106,9 @@ void HoymilesDtuCmt::transmit_request(uint32_t now) {
   request_started_ms_ = now;
   tx_result_ = "not sent";
   radio_.set_channel(work_channel_);
-#ifdef ESPHOME_LOG_HAS_DEBUG
-  char hex_buf[format_hex_pretty_size(sizeof(request_))];
-  ESP_LOGD(TAG, "TX request inverter=%012llX %.2f MHz attempt=%u len=%u data=%s", active_inverter_->get_serial(),
-           radio_.frequency_hz(work_channel_) / 1e6f, tx_attempt_, request_len_,
-           format_hex_pretty_to(hex_buf, request_, request_len_, '.'));
-#endif
+  ESP_LOGD_HEX(TAG, request_, request_len_, sizeof(request_),
+               "TX request inverter=%012llX %.2f MHz attempt=%u len=%u data=%s", active_inverter_->get_serial(),
+               radio_.frequency_hz(work_channel_) / 1e6f, tx_attempt_, request_len_);
   if (radio_.begin_transmit(request_, request_len_)) {
     request_state_ = RequestState::TX_WAIT;
   } else {
@@ -212,11 +207,8 @@ void HoymilesDtuCmt::read_available_packets_() {
     if (len == 0) {
       break;
     }
-#ifdef ESPHOME_LOG_HAS_DEBUG
-    char hex_buf[format_hex_pretty_size(sizeof(packet))];
-    ESP_LOGD(TAG, "RX %.2f MHz %d dBm len=%u data=%s", radio_.frequency_hz(radio_.get_channel()) / 1e6f, rssi, len,
-             format_hex_pretty_to(hex_buf, packet, len, '.'));
-#endif
+    ESP_LOGD_HEX(TAG, packet, len, sizeof(packet), "RX %.2f MHz %d dBm len=%u data=%s",
+                 radio_.frequency_hz(radio_.get_channel()) / 1e6f, rssi, len);
     // No hardware address filter: drop anything that is not addressed to this DTU, which also keeps
     // a neighbour's traffic out of the fragment buffer.
     if (!hm_packet_addressed_to_dtu(packet, len, dtu_serial_)) {

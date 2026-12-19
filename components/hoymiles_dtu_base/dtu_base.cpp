@@ -261,7 +261,7 @@ void HoymilesDtuBase::ingest_packet_(const uint8_t *packet, uint8_t len) {
   if (!hm_parse_frame(packet, len, active_inverter_->get_radio_id(), &frame) || frame.id > expected_frames_) {
     invalid_frame_count_++;
     char hex_buf[format_hex_pretty_size(HM_MAX_PACKET_SIZE)];
-    ESP_LOGW(TAG, "Ignored invalid HM frame len=%u data=%s", len, format_hex_pretty_to(hex_buf, packet, len, '.'));
+    ESP_LOGW(TAG, "Ignored invalid HM frame len=%u data=%s", len, format_hex_pretty_to(hex_buf, packet, len));
     return;
   }
   for (uint8_t i = 0; i < frame_count_; i++) {
