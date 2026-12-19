@@ -165,7 +165,7 @@ void HoymilesDtuCmt::poll_rx(uint32_t now) {
       // retransmit before giving up. Re-sending the same limit is idempotent. A reply that was
       // heard and rejected is final, though, and must not be retried.
       if (!dev_ctrl_got_response_ && ++tx_attempt_ < MAX_TX_ATTEMPTS) {
-        transmit_request(now);
+        transmit_channel_change_(now);
         return;
       }
       finish_request_(false, dev_ctrl_failure_reason_(), now);
@@ -195,8 +195,10 @@ void HoymilesDtuCmt::poll_rx(uint32_t now) {
   }
   if (frame_count_ == 0 && ++tx_attempt_ < MAX_TX_ATTEMPTS) {
     // Nothing came back at all. There is no link-layer ACK on a CMT2300A, so a retransmit is the
-    // only way to tell "inverter asleep/out of range" from "one lost packet".
-    transmit_request(now);
+    // only way to tell "inverter asleep/out of range" from "one lost packet". The inverter may also be on
+    // its boot frequency, whatever its status says: the last channel change can have been lost, or it
+    // restarted since. So move it again before each retransmit, as Ahoy does.
+    transmit_channel_change_(now);
     return;
   }
   finish_request_(false, record_failure_reason_(), now);

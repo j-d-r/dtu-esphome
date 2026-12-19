@@ -125,7 +125,7 @@ class HoymilesDtuBase : public PollingComponent {
   // Clear the per-exchange fragment/counter state, adopt `inverter` as the exchange target, and keep
   // the loop at full speed. A radio overrides it to add its own per-exchange setup.
   virtual void begin_exchange(ExchangeKind kind, HoymilesDtuInverter *inverter);
-  // Send request_ (again) and set request_state_ to TX_WAIT. The first transmission of a poll goes
+  // Send request_ (again) and set request_state_ to TX_WAIT. The first transmission of an exchange goes
   // through transmit_first_request, which a radio overrides when it needs a preamble (the CMT2300A's
   // channel change).
   virtual void transmit_request(uint32_t now) = 0;

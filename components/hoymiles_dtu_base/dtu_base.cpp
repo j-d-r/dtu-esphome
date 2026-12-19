@@ -176,7 +176,7 @@ void HoymilesDtuBase::start_power_limit_request_(uint32_t now) {
     finish_request_(false, "power-limit build failed", now);
     return;
   }
-  transmit_request(now);
+  transmit_first_request(now);
 }
 
 void HoymilesDtuBase::begin_exchange(ExchangeKind kind, HoymilesDtuInverter *inverter) {
