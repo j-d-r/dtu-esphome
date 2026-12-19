@@ -4,6 +4,10 @@
 
 #include <cstring>
 
+#ifdef USE_RP2
+#include <pico/unique_id.h>
+#endif
+
 namespace esphome::hoymiles_dtu {
 
 static uint16_t read_u16_be(const uint8_t *data, size_t offset) {
@@ -111,6 +115,16 @@ uint32_t hm_generate_dtu_serial() {
   get_mac_address_raw(mac);
   uint32_t chip_id = (static_cast<uint32_t>(mac[2]) << 24) | (static_cast<uint32_t>(mac[3]) << 16) |
                      (static_cast<uint32_t>(mac[4]) << 8) | mac[5];
+#ifdef USE_RP2
+  // Without Wi-Fi an RP2 has no MAC yet when the hub is created, and every board would get the same
+  // serial. Use the board's unique ID, both halves because either may be equal on two boards.
+  static constexpr uint8_t NO_MAC[sizeof(mac)] = {};
+  if (memcmp(mac, NO_MAC, sizeof(mac)) == 0) {
+    pico_unique_board_id_t board_id;
+    pico_get_unique_board_id(&board_id);
+    chip_id = read_u32_be(board_id.id, 0) ^ read_u32_be(board_id.id, 4);
+  }
+#endif
   uint32_t dtu_serial = 0x80000000UL;
   for (uint8_t i = 0; i < 28; i += 4) {
     uint8_t nibble = (chip_id >> i) & 0x0F;
