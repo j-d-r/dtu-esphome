@@ -25,8 +25,6 @@ class Nrf24Probe : public Component {
 
  private:
   struct TransferResult {
-    uint8_t status{0xFF};
-    uint8_t config{0xFF};
     uint8_t setup_aw_before{0xFF};
     uint8_t setup_aw_after{0xFF};
     uint8_t raw_nop{0xFF};

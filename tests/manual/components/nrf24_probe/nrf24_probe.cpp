@@ -200,8 +200,6 @@ Nrf24Probe::TransferResult Nrf24Probe::run_transfer_probe_(bool manual_cs) {
   transfer_(config_tx, config_rx, sizeof(config_tx), manual_cs);
   result.raw_config_status = config_rx[0];
   result.raw_config_value = config_rx[1];
-  result.status = result.raw_nop;
-  result.config = result.raw_config_value;
 
   const uint8_t setup_aw_tx[2] = {REG_SETUP_AW, NOP};
   uint8_t setup_aw_rx[2] = {0xFF, 0xFF};
@@ -306,8 +304,6 @@ Nrf24Probe::TransferResult Nrf24Probe::run_bitbang_probe_() {
   result.raw_config_status = bitbang_transfer_byte_(REG_CONFIG);
   result.raw_config_value = bitbang_transfer_byte_(NOP);
   gpio_set_level(static_cast<gpio_num_t>(cs_pin_), 1);
-  result.status = result.raw_nop;
-  result.config = result.raw_config_value;
   delayMicroseconds(20);
 
   gpio_set_level(static_cast<gpio_num_t>(cs_pin_), 0);
