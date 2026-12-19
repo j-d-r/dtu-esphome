@@ -341,7 +341,7 @@ template<typename Hub> struct Bench {
   }
 
   void run(uint32_t duration_ms) {
-    for (const uint32_t end = g_now_ms + duration_ms; g_now_ms < end;) {
+    for (uint32_t i = 0; i < duration_ms; i++) {
       g_now_ms++;
       if (g_now_ms % hub.get_update_interval() == 0) {
         hub.update();
@@ -588,6 +588,48 @@ static void test_status_follows_the_inverter() {
   CHECK(bench.entities[0].last_seen.states.back() == "30s");
 }
 
+static void test_offline_timeout_survives_the_clock_rollover() {
+  FakeInverter fake(HMS_SERIAL);
+  HmsBench bench(HMS_800, {&fake});
+  const auto offline_count = [&bench] {
+    int n = 0;
+    for (const std::string &state : bench.entities[0].status.states) {
+      n += state == "offline";
+    }
+    return n;
+  };
+  g_now_ms = 0U - 100000;  // millis() restarts from 0 after 49.7 days
+  bench.run(40000);
+  CHECK(bench.entities[0].status.states.back() == "producing");
+  const int before = offline_count();
+  bench.run(100000);
+  CHECK(g_now_ms < 100000);
+  CHECK_EQ(offline_count(), before);
+  fake.powered = false;
+  bench.run(90000);
+  CHECK_EQ(offline_count(), before + 1);
+}
+
+// A sensor for an input the model does not have reports unknown, not the 0 it decodes to.
+static void test_missing_inputs_report_unknown() {
+  FakeInverter fake(HMS_SERIAL);
+  HmsBench bench(HMS_800, {&fake});
+  sensor::Sensor inputs[HM_MAX_CHANNELS][4];
+  for (uint8_t i = 0; i < HM_MAX_CHANNELS; i++) {
+    bench.inverters[0].set_channel_dc_voltage_sensor(i + 1, &inputs[i][0]);
+    bench.inverters[0].set_channel_dc_current_sensor(i + 1, &inputs[i][1]);
+    bench.inverters[0].set_channel_dc_power_sensor(i + 1, &inputs[i][2]);
+    bench.inverters[0].set_channel_yield_today_sensor(i + 1, &inputs[i][3]);
+  }
+  bench.run_poll();
+  for (uint8_t i = 0; i < HM_MAX_CHANNELS; i++) {
+    for (const sensor::Sensor &sensor : inputs[i]) {
+      CHECK_EQ(sensor.states.size(), 1);
+      CHECK(!sensor.states.empty() && std::isnan(sensor.states[0]) == (i >= 2));
+    }
+  }
+}
+
 // --- Record assembly ----------------------------------------------------------------------------
 
 static void test_fragments_in_any_order_and_twice() {
@@ -768,6 +810,8 @@ int main(int argc, char **argv) {
   RUN(test_poll_without_time_sends_the_uptime);
   RUN(test_inverter_that_never_answers_goes_offline_once);
   RUN(test_status_follows_the_inverter);
+  RUN(test_offline_timeout_survives_the_clock_rollover);
+  RUN(test_missing_inputs_report_unknown);
   RUN(test_fragments_in_any_order_and_twice);
   RUN(test_missing_fragment_is_requested_again);
   RUN(test_incomplete_record_gives_up);

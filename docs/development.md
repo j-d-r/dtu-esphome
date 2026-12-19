@@ -27,10 +27,14 @@ with:
 uv run pytest tests/unit
 ```
 
+Tests that need `esphome` or a C++ compiler are skipped when it is missing, but
+fail when the `CI` environment variable is set.
+
 `tests/native/test_hub.cpp` runs the real hub code (scheduling, retries, record
 handling) against simulated inverters and a simulated clock. ESPHome's classes
 are replaced by the stand-ins in `tests/native/stubs/`, and the radio drivers
-by fakes, so `cmt2300a.cpp` and `nrf24l01.cpp` are not covered.
+by fakes. Of the drivers, only the CMT2300A frequency table is tested
+(`tests/native/test_cmt.cpp`).
 
 Compile the basic ESP32 fixture (nRF24/HM) and the HMS one (CMT2300A, no `spi:`
 bus) with:
