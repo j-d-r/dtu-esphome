@@ -148,7 +148,8 @@ class HoymilesDtuBase : public PollingComponent {
   void ingest_packet_(const uint8_t *packet, uint8_t len);
   // Assemble the collected fragments, decode them for the active inverter's model, and publish.
   // Returns true only once a complete, decodable record has been published. A record that fails its
-  // CRC16 is dropped and flagged (record_crc_error_) so the radio re-requests it.
+  // CRC16 is dropped and flagged (record_crc_error_) so the radio re-requests it. A complete record that
+  // cannot be used sets record_error_: asking again would not help, so the radio ends the exchange.
   bool process_response_(uint32_t now);
   // True when the inverter answered but the record is not usable yet: fragments are missing, or the
   // assembled record failed its CRC16. The radio re-requests the record in that case.
@@ -204,6 +205,7 @@ class HoymilesDtuBase : public PollingComponent {
   uint8_t invalid_frame_count_{0};
   uint8_t duplicate_frame_count_{0};
   bool record_crc_error_{false};
+  const char *record_error_{nullptr};
   uint8_t tx_attempt_{0};              // retransmits of the request when nothing came back, within one poll
   uint8_t record_attempt_{0};          // whole-record re-requests when fragments are missing
   const char *tx_result_{"not sent"};  // how the last transmission ended, for the exchange log
