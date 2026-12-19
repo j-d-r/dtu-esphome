@@ -1,6 +1,7 @@
 #include "protocol.h"
 
 #include "esphome/core/hal.h"
+#include "esphome/core/helpers.h"
 
 #include <cstring>
 #include <iterator>
@@ -11,34 +12,6 @@
 
 namespace esphome::hoymiles_dtu {
 
-static uint16_t read_u16_be(const uint8_t *data, size_t offset) {
-  return (static_cast<uint16_t>(data[offset]) << 8) | data[offset + 1];
-}
-
-static uint32_t read_u32_be(const uint8_t *data, size_t offset) {
-  return (static_cast<uint32_t>(data[offset]) << 24) | (static_cast<uint32_t>(data[offset + 1]) << 16) |
-         (static_cast<uint32_t>(data[offset + 2]) << 8) | data[offset + 3];
-}
-
-static uint32_t read_u32_le(const uint8_t *data, size_t offset) {
-  return data[offset] | (static_cast<uint32_t>(data[offset + 1]) << 8) |
-         (static_cast<uint32_t>(data[offset + 2]) << 16) | (static_cast<uint32_t>(data[offset + 3]) << 24);
-}
-
-static void write_hm_u32_le(uint8_t *data, uint32_t value) {
-  data[0] = value & 0xFF;
-  data[1] = (value >> 8) & 0xFF;
-  data[2] = (value >> 16) & 0xFF;
-  data[3] = (value >> 24) & 0xFF;
-}
-
-static void write_hm_u32_be(uint8_t *data, uint32_t value) {
-  data[0] = (value >> 24) & 0xFF;
-  data[1] = (value >> 16) & 0xFF;
-  data[2] = (value >> 8) & 0xFF;
-  data[3] = value & 0xFF;
-}
-
 // The header every DTU request starts with: [0] opcode, [1..4] target inverter id, [5..8] DTU serial.
 // On-air byte order must match Ahoy exactly, or the inverter ACKs at the radio layer but rejects the
 // request at the app layer (it checks [1..4] against its own id) and routes its reply (to the
@@ -48,8 +21,8 @@ static void write_hm_u32_be(uint8_t *data, uint32_t value) {
 // reproduces their actual output, verified against a live capture: inverter id `82 80 69 89`.)
 static void write_request_header(uint8_t *buffer, uint8_t opcode, uint64_t inverter_radio_id, uint32_t dtu_serial) {
   buffer[0] = opcode;
-  write_hm_u32_le(&buffer[1], static_cast<uint32_t>(inverter_radio_id >> 8));
-  write_hm_u32_be(&buffer[5], dtu_serial);
+  put_le32(&buffer[1], static_cast<uint32_t>(inverter_radio_id >> 8));
+  put_be32(&buffer[5], dtu_serial);
 }
 
 // Append the CRC16 over the control data (from [10]) and the trailing CRC8 to a request of `len`
@@ -62,41 +35,15 @@ static uint8_t append_request_crcs(uint8_t *buffer, uint8_t len) {
   return len + 1;
 }
 
-uint8_t hm_crc8(const uint8_t *data, size_t len) {
-  uint8_t crc = 0;
-  for (size_t i = 0; i < len; i++) {
-    crc ^= data[i];
-    for (uint8_t bit = 0; bit < 8; bit++) {
-      if ((crc & 0x80) != 0) {
-        crc = static_cast<uint8_t>((crc << 1) ^ 0x01);
-      } else {
-        crc = static_cast<uint8_t>(crc << 1);
-      }
-    }
-  }
-  return crc;
-}
+uint8_t hm_crc8(const uint8_t *data, size_t len) { return crc8(data, len, 0x00, 0x01, true); }
 
-uint16_t hm_crc16(const uint8_t *data, size_t len) {
-  uint16_t crc = 0xFFFF;
-  for (size_t i = 0; i < len; i++) {
-    crc ^= data[i];
-    for (uint8_t bit = 0; bit < 8; bit++) {
-      if ((crc & 0x0001) != 0) {
-        crc = static_cast<uint16_t>((crc >> 1) ^ 0xA001);
-      } else {
-        crc = static_cast<uint16_t>(crc >> 1);
-      }
-    }
-  }
-  return crc;
-}
+uint16_t hm_crc16(const uint8_t *data, size_t len) { return crc16(data, len); }
 
 // True when a reply ends in a valid CRC8 over all bytes before it and carries the inverter id of
 // `inverter_radio_id` in [1..4] (the request header layout above). `len` must be at least 5.
 static bool reply_valid(const uint8_t *packet, uint8_t len, uint64_t inverter_radio_id) {
   return hm_crc8(packet, len - 1) == packet[len - 1] &&
-         read_u32_le(packet, 1) == static_cast<uint32_t>(inverter_radio_id >> 8);
+         encode_value_le<uint32_t>(&packet[1]) == static_cast<uint32_t>(inverter_radio_id >> 8);
 }
 
 uint64_t hm_radio_id_from_serial(uint64_t serial) {
@@ -123,7 +70,7 @@ uint32_t hm_generate_dtu_serial() {
   if (memcmp(mac, NO_MAC, sizeof(mac)) == 0) {
     pico_unique_board_id_t board_id;
     pico_get_unique_board_id(&board_id);
-    chip_id = read_u32_be(board_id.id, 0) ^ read_u32_be(board_id.id, 4);
+    chip_id = encode_value<uint32_t>(&board_id.id[0]) ^ encode_value<uint32_t>(&board_id.id[4]);
   }
 #endif
   uint32_t dtu_serial = 0x80000000UL;
@@ -149,7 +96,7 @@ uint8_t hm_build_realtime_request(uint64_t inverter_radio_id, uint32_t dtu_seria
   // Timestamp is transmitted big-endian (MSB first). Confirmed two ways: a live on-air
   // capture of Ahoy (`6A 43 90 09` = a valid epoch) and Ahoy's source, where the
   // misleadingly-named CP_U32_LittleEndian macro actually writes MSB-first (helper.h).
-  write_hm_u32_be(&buffer[12], timestamp);
+  put_be32(&buffer[12], timestamp);
   return append_request_crcs(buffer, 24);
 }
 
@@ -200,7 +147,7 @@ uint8_t hm_build_channel_change_request(uint64_t inverter_radio_id, uint32_t dtu
 }
 
 bool hm_packet_addressed_to_dtu(const uint8_t *packet, uint8_t len, uint32_t dtu_serial) {
-  return packet != nullptr && len >= 9 && read_u32_be(packet, 5) == dtu_serial;
+  return packet != nullptr && len >= 9 && encode_value<uint32_t>(&packet[5]) == dtu_serial;
 }
 
 bool hm_parse_frame(const uint8_t *packet, uint8_t len, uint64_t inverter_radio_id, HmFrame *frame) {
@@ -264,7 +211,7 @@ bool hm_payload_crc_valid(const uint8_t *payload, uint8_t len) {
   if (payload == nullptr || len < 3) {
     return false;
   }
-  return hm_crc16(payload, len - 2) == read_u16_be(payload, len - 2);
+  return hm_crc16(payload, len - 2) == encode_value<uint16_t>(&payload[len - 2]);
 }
 
 namespace {
@@ -386,24 +333,24 @@ bool hm_parse_realtime_payload(HmModel model, const uint8_t *payload, uint8_t le
   float previous_dc_voltage = 0.0f;
   for (uint8_t c = 0; c < layout->channel_count; c++) {
     const HmChannelLayout &ch = layout->channels[c];
-    previous_dc_voltage =
-        ch.dc_voltage == SHARED_DC_VOLTAGE ? previous_dc_voltage : read_u16_be(payload, ch.dc_voltage) / 10.0f;
+    previous_dc_voltage = ch.dc_voltage == SHARED_DC_VOLTAGE ? previous_dc_voltage
+                                                             : encode_value<uint16_t>(&payload[ch.dc_voltage]) / 10.0f;
     out.channels[c].dc_voltage = previous_dc_voltage;
-    out.channels[c].dc_current = read_u16_be(payload, ch.dc_current) / 100.0f;
-    out.channels[c].dc_power = read_u16_be(payload, ch.dc_power) / 10.0f;
-    out.channels[c].yield_today = read_u16_be(payload, ch.yield_today);
-    out.channels[c].yield_total = read_u32_be(payload, ch.yield_total) / 1000.0f;
+    out.channels[c].dc_current = encode_value<uint16_t>(&payload[ch.dc_current]) / 100.0f;
+    out.channels[c].dc_power = encode_value<uint16_t>(&payload[ch.dc_power]) / 10.0f;
+    out.channels[c].yield_today = encode_value<uint16_t>(&payload[ch.yield_today]);
+    out.channels[c].yield_total = encode_value<uint32_t>(&payload[ch.yield_total]) / 1000.0f;
     out.yield_today += out.channels[c].yield_today;
     out.yield_total += out.channels[c].yield_total;
   }
-  out.ac_voltage = read_u16_be(payload, layout->ac_voltage) / 10.0f;
-  out.ac_frequency = read_u16_be(payload, layout->ac_frequency) / 100.0f;
-  out.ac_power = read_u16_be(payload, layout->ac_power) / 10.0f;
-  out.reactive_power = static_cast<int16_t>(read_u16_be(payload, layout->reactive_power)) / 10.0f;
-  out.ac_current = read_u16_be(payload, layout->ac_current) / 100.0f;
-  out.power_factor = read_u16_be(payload, layout->power_factor) / 1000.0f;
-  out.temperature = static_cast<int16_t>(read_u16_be(payload, layout->temperature)) / 10.0f;
-  out.event_code = read_u16_be(payload, layout->event_code);
+  out.ac_voltage = encode_value<uint16_t>(&payload[layout->ac_voltage]) / 10.0f;
+  out.ac_frequency = encode_value<uint16_t>(&payload[layout->ac_frequency]) / 100.0f;
+  out.ac_power = encode_value<uint16_t>(&payload[layout->ac_power]) / 10.0f;
+  out.reactive_power = encode_value<int16_t>(&payload[layout->reactive_power]) / 10.0f;
+  out.ac_current = encode_value<uint16_t>(&payload[layout->ac_current]) / 100.0f;
+  out.power_factor = encode_value<uint16_t>(&payload[layout->power_factor]) / 1000.0f;
+  out.temperature = encode_value<int16_t>(&payload[layout->temperature]) / 10.0f;
+  out.event_code = encode_value<uint16_t>(&payload[layout->event_code]);
   out.valid = true;
   *telemetry = out;
   return true;
