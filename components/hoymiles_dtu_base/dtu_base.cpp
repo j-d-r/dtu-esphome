@@ -68,7 +68,9 @@ void HoymilesDtuInverter::publish_telemetry(const HmTelemetry &telemetry, uint32
 void HoymilesDtuInverter::publish_signal_strength(int8_t rssi_dbm) { PUBLISH_STATE(signal_strength_sensor_, rssi_dbm); }
 
 void HoymilesDtuInverter::mark_offline_if_expired(uint32_t now, uint32_t timeout_ms) {
-  if (status_ == OFFLINE || last_seen_ms_ == 0 || now - last_seen_ms_ < timeout_ms) {
+  // An inverter that never answered (last_seen_ms_ 0) gets the same timeout, counted from startup, so a
+  // restart does not report it offline before it had time to reply.
+  if ((status_ == OFFLINE && status_published_) || now - last_seen_ms_ < timeout_ms) {
     return;
   }
   // last_error_ keeps the reason the polls are failing; the status sensor says offline.
@@ -79,6 +81,7 @@ void HoymilesDtuInverter::mark_offline_if_expired(uint32_t now, uint32_t timeout
 }
 
 void HoymilesDtuInverter::publish_status_() {
+  status_published_ = true;
   PUBLISH_STATE(status_text_sensor_, hm_status_to_string(status_));
   if (last_seen_text_sensor_ != nullptr && last_seen_ms_ != 0) {
     char buffer[24];
