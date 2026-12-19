@@ -170,7 +170,8 @@ bool Nrf24l01::packet_available() {
 }
 
 uint8_t Nrf24l01::read_packet(uint8_t *payload) {
-  const uint8_t width = get_dynamic_payload_size_();
+  uint8_t width = 0;
+  command_(NRF_R_RX_PL_WID, nullptr, &width, 1);
   if (width == 0 || width > NRF_MAX_PAYLOAD) {
     command_(NRF_FLUSH_RX);
     return 0;
@@ -191,20 +192,10 @@ void Nrf24l01::set_ce_(bool level) { ce_pin_->digital_write(level); }
 
 void Nrf24l01::clear_status_(uint8_t mask) { write_register_(NRF_REG_STATUS, mask); }
 
-uint8_t Nrf24l01::get_dynamic_payload_size_() {
-  uint8_t width = 0;
-  command_(NRF_R_RX_PL_WID, nullptr, &width, 1);
-  return width;
-}
-
 uint8_t Nrf24l01::read_register_(uint8_t reg) {
   uint8_t value = 0xFF;
-  read_register_(reg, &value, 1);
+  command_(NRF_R_REGISTER | (reg & 0x1F), nullptr, &value, 1);
   return value;
-}
-
-void Nrf24l01::read_register_(uint8_t reg, uint8_t *data, uint8_t len) {
-  command_(NRF_R_REGISTER | (reg & 0x1F), nullptr, data, len);
 }
 
 void Nrf24l01::write_register_(uint8_t reg, uint8_t value) { write_register_(reg, &value, 1); }

@@ -31,7 +31,8 @@ void HoymilesDtuCmt::setup() {
   }
 
   // The IRQ line is the CMT2300A's GPIO3 (INT2 = packet received).
-  if (!setup_irq_pin_(gpio::INTERRUPT_RISING_EDGE) && irq_pin_ != nullptr) {
+  setup_irq_pin_(gpio::INTERRUPT_RISING_EDGE);
+  if (irq_pin_ != nullptr && !irq_attached_()) {
     ESP_LOGW(TAG, "IRQ pin is not an internal GPIO; polling the chip's interrupt flags instead");
   }
 
@@ -230,8 +231,6 @@ void HoymilesDtuCmt::log_exchange_summary(bool success, const char *error, uint3
              "duration=%ums",
              serial, radio_.frequency_hz(work_channel_) / 1e6f, tx_result_, rx_packet_count_, frame_count_,
              invalid_frame_count_, duplicate_frame_count_, last_rssi_dbm_, static_cast<unsigned>(duration_ms));
-  } else if (repeated_failure_(error)) {
-    ESP_LOGD(TAG, "Exchange %012llX failed again: %s", serial, error);
   } else {
     ESP_LOGW(TAG,
              "Exchange %012llX failed: reason=%s %.2f MHz tx=%s attempts=%u packets=%u accepted=%u invalid=%u "

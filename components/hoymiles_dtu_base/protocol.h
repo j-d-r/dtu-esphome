@@ -100,7 +100,6 @@ struct HmChannelData {
 };
 
 struct HmTelemetry {
-  bool valid{false};
   float ac_voltage{0.0f};
   float ac_current{0.0f};
   float ac_power{0.0f};

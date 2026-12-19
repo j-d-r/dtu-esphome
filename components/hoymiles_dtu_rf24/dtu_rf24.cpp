@@ -22,7 +22,8 @@ static constexpr uint32_t RX_INITIAL_PENDULUM_MS = 85;
 static constexpr uint32_t RX_CHANNEL_DWELL_MS = 5;
 
 void HoymilesDtuRf24::setup() {
-  if (!setup_irq_pin_(gpio::INTERRUPT_FALLING_EDGE)) {
+  setup_irq_pin_(gpio::INTERRUPT_FALLING_EDGE);
+  if (!irq_attached_()) {
     ESP_LOGW(TAG, "IRQ pin is %s; using high-frequency polling fallback during exchanges",
              irq_pin_ == nullptr ? "not configured" : "not an internal GPIO");
   }
@@ -201,8 +202,6 @@ void HoymilesDtuRf24::log_exchange_summary(bool success, const char *error, uint
              "duplicate=%u duration=%ums",
              serial, tx_channel, tx_result_, rx_channel, rx_packet_count_, frame_count_, invalid_frame_count_,
              duplicate_frame_count_, static_cast<unsigned>(duration_ms));
-  } else if (repeated_failure_(error)) {
-    ESP_LOGD(TAG, "Exchange %012llX failed again: %s", serial, error);
   } else {
     ESP_LOGW(TAG,
              "Exchange %012llX failed: reason=%s tx_ch=%u tx=%s status=0x%02X rx_start=%u packets=%u accepted=%u "

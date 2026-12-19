@@ -136,7 +136,7 @@ visible drop in AC power. HMS encodes the *persistent* variant differently from
 HM (`0x0003` vs `0x0101`, per OpenDTU), so verify `persistent: true`
 separately before relying on it.
 
-Note that `-> no confirmation frame` with the limit visibly applied is a known
+Note that `-> no confirmation` with the limit visibly applied is a known
 HM-side quirk (a single unhopped confirmation frame, see
 [docs/rf-protocol.md](../../../docs/rf-protocol.md#the-power-limit-path))
 and the confirmation check itself is the HM one — Ahoy uses the same check for

@@ -8,7 +8,6 @@
 #include "esphome/core/helpers.h"
 
 #include <array>
-#include <cstring>
 #include <vector>
 
 namespace esphome::hoymiles_dtu {
@@ -36,10 +35,19 @@ class HoymilesDtuInverter {
   SUB_SENSOR(signal_strength)
   SUB_TEXT_SENSOR(status)
   SUB_TEXT_SENSOR(last_seen)
-  void set_channel_dc_voltage_sensor(uint8_t channel, sensor::Sensor *sensor);
-  void set_channel_dc_current_sensor(uint8_t channel, sensor::Sensor *sensor);
-  void set_channel_dc_power_sensor(uint8_t channel, sensor::Sensor *sensor);
-  void set_channel_yield_today_sensor(uint8_t channel, sensor::Sensor *sensor);
+  // `channel` counts from 1.
+  void set_channel_dc_voltage_sensor(uint8_t channel, sensor::Sensor *sensor) {
+    channels_[channel - 1].dc_voltage = sensor;
+  }
+  void set_channel_dc_current_sensor(uint8_t channel, sensor::Sensor *sensor) {
+    channels_[channel - 1].dc_current = sensor;
+  }
+  void set_channel_dc_power_sensor(uint8_t channel, sensor::Sensor *sensor) {
+    channels_[channel - 1].dc_power = sensor;
+  }
+  void set_channel_yield_today_sensor(uint8_t channel, sensor::Sensor *sensor) {
+    channels_[channel - 1].yield_today = sensor;
+  }
 
   uint64_t get_serial() const { return serial_; }
   uint64_t get_radio_id() const { return radio_id_; }
@@ -62,7 +70,6 @@ class HoymilesDtuInverter {
 
  protected:
   void publish_status_();
-  void set_channel_sensor_(uint8_t channel, sensor::Sensor *HmChannelSensors::*field, sensor::Sensor *sensor);
 
   uint64_t serial_{0};
   uint64_t radio_id_{0};
@@ -138,14 +145,9 @@ class HoymilesDtuBase : public PollingComponent {
   virtual void poll_rx(uint32_t now) = 0;
   // The radio-specific telemetry exchange log line, and stopping the receiver, for finish_request_.
   // A completed exchange logs at DEBUG (the telemetry line already reports it at INFO), a failure at
-  // WARN unless it is a repeat (repeated_failure_).
+  // WARN. Not called for a failure that repeats the inverter's previous one.
   virtual void log_exchange_summary(bool success, const char *error, uint32_t now) = 0;
   virtual void stop_radio() = 0;
-  // Build the realtime-data request for `inverter` into request_/request_len_. Uses wall-clock time
-  // when it is available, else uptime seconds (poll_without_time_). Returns false when the build failed.
-  bool build_telemetry_request_(HoymilesDtuInverter *inverter, uint32_t now);
-  // Build the queued active-power-limit request for `inverter` into request_/request_len_.
-  bool build_power_limit_request_(HoymilesDtuInverter *inverter);
   // Account for one received packet: publish the raw-payload diagnostic, then either check it as a
   // DevControl confirmation or parse/deduplicate it as a realtime fragment.
   void ingest_packet_(const uint8_t *packet, uint8_t len);
@@ -166,23 +168,13 @@ class HoymilesDtuBase : public PollingComponent {
     }
     return frame_count_ == 0 ? "no response" : "incomplete response";
   }
-  // True when a failed telemetry exchange ends for the same reason as the active inverter's previous
-  // one. Such a repeat logs at DEBUG, so an inverter that is off for the night logs one warning
-  // rather than one per poll.
-  bool repeated_failure_(const char *error) const { return strcmp(active_inverter_->get_last_error(), error) == 0; }
-  // Why a DevControl exchange failed, and how its outcome reads in the exchange log.
+  // Why a DevControl exchange failed.
   const char *dev_ctrl_failure_reason_() const {
     return dev_ctrl_got_response_ ? "power-limit rejected" : "no confirmation";
   }
-  const char *dev_ctrl_outcome_(bool success) const {
-    if (success) {
-      return "ACCEPTED by inverter";
-    }
-    return dev_ctrl_got_response_ ? "REJECTED" : "no confirmation frame";
-  }
-  // Set up the IRQ pin and attach a wake-the-loop interrupt on `edge`. Returns whether an interrupt
-  // is attached; false when no pin is configured or it is not an internal GPIO.
-  bool setup_irq_pin_(gpio::InterruptType edge);
+  // Set up the IRQ pin, if there is one, and attach a wake-the-loop interrupt on `edge` if it is an
+  // internal GPIO (irq_attached_).
+  void setup_irq_pin_(gpio::InterruptType edge);
   bool irq_attached_() const { return irq_pin_ != nullptr && irq_pin_->is_internal(); }
   static void irq_handler(HoymilesDtuBase *arg);
   // At an RX timeout with a record that needs re-requesting (record_needs_retry_), count one

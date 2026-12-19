@@ -30,6 +30,7 @@ using Bytes = std::vector<uint8_t>;
 static int g_failures = 0;
 static const char *g_test = "";
 static bool g_verbose = false;
+static std::vector<std::string> g_log;
 
 #define CHECK(cond) \
   do { \
@@ -74,15 +75,15 @@ void get_mac_address_raw(uint8_t *mac) {
 }
 
 void test_log(char level, const char *format, ...) {
-  if (!g_verbose) {
-    return;
-  }
-  std::printf("%8u %c ", g_now_ms, level);
+  char line[512];
   va_list args;
   va_start(args, format);
-  std::vprintf(format, args);
+  std::vsnprintf(line, sizeof(line), format, args);
   va_end(args);
-  std::printf("\n");
+  g_log.emplace_back(line);
+  if (g_verbose) {
+    std::printf("%8u %c %s\n", g_now_ms, level, line);
+  }
 }
 }  // namespace esphome
 
@@ -322,6 +323,7 @@ template<typename Hub> struct Bench {
     g_now_ms = 0;
     g_clock_set = true;
     g_air = Air{};
+    g_log.clear();
     g_air.inverters = fakes;
     hub.set_update_interval(interval_ms);
     hub.set_last_radio_error_text_sensor(&radio_error);
@@ -464,6 +466,33 @@ static void test_rejected_limit_is_not_retried() {
   bench.run(5000);
   CHECK_EQ(fake.limit_requests, 1);
   CHECK(bench.radio_error.states == States{"power-limit rejected"});
+}
+
+static int count_log(const char *text) {
+  int n = 0;
+  for (const std::string &line : g_log) {
+    n += line.find(text) != std::string::npos;
+  }
+  return n;
+}
+
+static void test_limit_above_100_is_refused() {
+  FakeInverter fake(HMS_SERIAL);
+  HmsBench bench(HMS_800, {&fake});
+  bench.hub.radio_set_power_limit(101, false);
+  bench.run(5000);
+  CHECK(g_air.sent.empty());
+  CHECK(bench.radio_error.states == States{"power limit above 100%"});
+  CHECK_EQ(count_log("not sent -> power limit above 100%"), 1);
+}
+
+static void test_repeated_failure_is_logged_once() {
+  FakeInverter fake(HMS_SERIAL);
+  fake.powered = false;
+  HmsBench bench(HMS_800, {&fake});
+  bench.run(50000);
+  CHECK_EQ(count_log("failed: reason=no response"), 1);
+  CHECK_EQ(count_log("failed again: no response"), 2);
 }
 
 static void test_limit_confirmation_from_another_inverter_is_ignored() {
@@ -797,6 +826,8 @@ int main(int argc, char **argv) {
   RUN(test_hms_silent_inverter_gets_three_tries);
   RUN(test_radio_error_clears_on_accepted_limit);
   RUN(test_rejected_limit_is_not_retried);
+  RUN(test_limit_above_100_is_refused);
+  RUN(test_repeated_failure_is_logged_once);
   RUN(test_limit_confirmation_from_another_inverter_is_ignored);
   RUN(test_slow_inverters_do_not_starve_the_last_one);
   RUN(test_every_inverter_is_polled_once_per_interval);

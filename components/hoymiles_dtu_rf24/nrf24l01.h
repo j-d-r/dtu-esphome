@@ -79,9 +79,7 @@ class Nrf24l01 : public spi::SPIDevice<spi::BIT_ORDER_MSB_FIRST, spi::CLOCK_POLA
   void set_rx_mode_(bool enabled);
   void set_ce_(bool level);
   void clear_status_(uint8_t mask);
-  uint8_t get_dynamic_payload_size_();
   uint8_t read_register_(uint8_t reg);
-  void read_register_(uint8_t reg, uint8_t *data, uint8_t len);
   void write_register_(uint8_t reg, uint8_t value);
   void write_register_(uint8_t reg, const uint8_t *data, uint8_t len);
   uint8_t command_(uint8_t command);

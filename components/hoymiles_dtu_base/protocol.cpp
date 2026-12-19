@@ -350,7 +350,6 @@ bool hm_parse_realtime_payload(HmModel model, const uint8_t *payload, uint8_t le
   out.power_factor = encode_value<uint16_t>(&payload[layout->power_factor]) / 1000.0f;
   out.temperature = encode_value<int16_t>(&payload[layout->temperature]) / 10.0f;
   out.event_code = encode_value<uint16_t>(&payload[layout->event_code]);
-  out.valid = true;
   *telemetry = out;
   return true;
 }
