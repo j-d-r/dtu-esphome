@@ -35,8 +35,8 @@ class HoymilesDtuCmt : public HoymilesDtuBase {
   void dump_config() override;
 
  protected:
-  // What the in-flight transmission is. A poll of an inverter that is currently offline starts with
-  // CHANNEL_CHANGE (sent on the boot frequency) and continues with REQUEST once that is on air.
+  // What the in-flight transmission is. An exchange with an offline inverter, and every retry after silence, starts
+  // with CHANNEL_CHANGE (sent on the boot frequency) and continues with REQUEST once that is on air.
   enum class TxStep : uint8_t {
     CHANNEL_CHANGE,
     REQUEST,

@@ -80,7 +80,8 @@ Cross-checked between Ahoy and OpenDTU; where they disagree it is called out.
   `[9..11]` = `02 15 21` on the 860 MHz band / `03 17 3C` on the 900 MHz band,
   `[12]` = target channel, `[13]` = `0x14`, then **CRC8 only** (15 bytes total,
   no CRC16). It is never answered. OpenDTU sends it before polling an
-  unreachable inverter, on the boot frequency; this component does the same.
+  unreachable inverter, on the boot frequency; Ahoy sends it after any
+  unanswered request. This component does both, for polls and power limits.
   Ahoy's `sendSwitchChCmd` appends a CRC16 as well - OpenDTU's capture-derived
   layout (CRC8 only) is the one used here.
 - **Record layouts** (`hm_model_layout`): Ahoy `hms{1,2,4}chAssignment` and
