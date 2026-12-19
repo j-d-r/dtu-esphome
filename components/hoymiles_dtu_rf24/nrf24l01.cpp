@@ -42,6 +42,11 @@ static constexpr uint8_t NRF_STATUS_MAX_RT = 0x10;
 // STATUS bits 3:1 (RX_P_NO) read 0b111 exactly when the RX FIFO is empty.
 static constexpr uint8_t NRF_STATUS_RX_P_NO = 0x0E;
 
+// Pipe 0 holds the inverter's address, only to receive its ACKs while transmitting. Left on while
+// listening, it would also ACK what another DTU sends to that inverter.
+static constexpr uint8_t NRF_RX_PIPES_TRANSMIT = 0x03;
+static constexpr uint8_t NRF_RX_PIPES_LISTEN = 0x02;
+
 static constexpr uint8_t NRF_ADDRESS_WIDTH = 5;
 static constexpr uint8_t NRF_MAX_PAYLOAD = 32;
 
@@ -72,7 +77,7 @@ void Nrf24l01::configure_() {
   set_ce_(false);
   write_register_(NRF_REG_CONFIG, NRF_CONFIG_EN_CRC | NRF_CONFIG_CRCO | NRF_CONFIG_PWR_UP);
   write_register_(NRF_REG_EN_AA, 0x3F);
-  write_register_(NRF_REG_EN_RXADDR, 0x03);
+  write_register_(NRF_REG_EN_RXADDR, NRF_RX_PIPES_TRANSMIT);
   write_register_(NRF_REG_SETUP_AW, 0x03);
   write_register_(NRF_REG_SETUP_RETR, 0x3F);
   write_register_(NRF_REG_RF_SETUP, 0x20 | (static_cast<uint8_t>(pa_level_) << 1));
@@ -108,6 +113,7 @@ void Nrf24l01::start_listening(uint8_t channel) {
   command_(NRF_FLUSH_RX);
   clear_status_(NRF_STATUS_RX_DR | NRF_STATUS_TX_DS | NRF_STATUS_MAX_RT);
   set_channel(channel);
+  write_register_(NRF_REG_EN_RXADDR, NRF_RX_PIPES_LISTEN);
   set_rx_mode_(true);
   set_ce_(true);
   listening_ = true;
@@ -121,6 +127,7 @@ void Nrf24l01::stop_listening() {
   listening_ = false;
   set_ce_(false);
   set_rx_mode_(false);
+  write_register_(NRF_REG_EN_RXADDR, NRF_RX_PIPES_TRANSMIT);
   delayMicroseconds(130);
 }
 
