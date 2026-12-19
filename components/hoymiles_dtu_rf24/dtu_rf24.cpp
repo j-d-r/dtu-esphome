@@ -145,6 +145,10 @@ void HoymilesDtuRf24::poll_rx(uint32_t now) {
     finish_request_(true, "", now);
     return;
   }
+  if (record_error_ != nullptr) {
+    finish_request_(false, record_error_, now);
+    return;
+  }
   if (now - rx_started_ms_ >= RX_TIMEOUT_MS) {
     // Partial record: the inverter is answering but we missed fragment(s), or the record failed its
     // CRC16. Re-request the whole record (keeping fragments we already have — read_available_packets_

@@ -190,6 +190,7 @@ void HoymilesDtuBase::begin_exchange(ExchangeKind kind, HoymilesDtuInverter *inv
   invalid_frame_count_ = 0;
   duplicate_frame_count_ = 0;
   record_crc_error_ = false;
+  record_error_ = nullptr;
   dev_ctrl_got_response_ = false;
   dev_ctrl_confirmed_ = false;
   request_len_ = 0;
@@ -276,6 +277,7 @@ bool HoymilesDtuBase::process_response_(uint32_t now) {
   uint8_t payload[HM_MAX_PAYLOAD_SIZE];
   uint8_t payload_len = 0;
   if (!hm_assemble_payload(frames_.data(), expected_frames_, payload, sizeof(payload), &payload_len)) {
+    record_error_ = "record too long";
     return false;
   }
   if (!hm_payload_crc_valid(payload, payload_len)) {
@@ -290,7 +292,9 @@ bool HoymilesDtuBase::process_response_(uint32_t now) {
   HmTelemetry telemetry;
   const uint8_t record_len = payload_len - 2;  // without the CRC16 checked above
   if (!hm_parse_realtime_payload(active_inverter_->get_model(), payload, record_len, &telemetry)) {
-    active_inverter_->set_last_error("payload parse failed");
+    ESP_LOGD(TAG, "Record of %u bytes is not a %s record", record_len,
+             hm_model_to_string(active_inverter_->get_model()));
+    record_error_ = "record does not match model";
     return false;
   }
   float dc_power = 0.0f;
