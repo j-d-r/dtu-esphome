@@ -167,12 +167,13 @@ class Cmt2300a {
   }
 
   bool start_listening();
-  bool stop_listening();
+  // Leave RX or TX: clear the flags and park in SLEEP.
+  void sleep();
   // True once a complete, CRC-valid packet sits in the FIFO.
   bool packet_available();
-  // Read one packet (length-prefixed in the FIFO) and clear the receive flags. Returns its length,
-  // or 0 when the FIFO held nothing usable.
-  uint8_t read_packet(uint8_t *buffer, uint8_t max_len);
+  // Read one packet (length-prefixed in the FIFO) into `buffer` (room for CMT_MAX_PACKET_LEN bytes) and
+  // clear the receive flags. Returns its length, or 0 when the FIFO held nothing usable.
+  uint8_t read_packet(uint8_t *buffer);
   // Flush a finished packet that packet_available() will never accept, e.g. one with a bad CRC. Left in
   // the FIFO it would be read in place of the next good packet. Returns true when one was dropped.
   bool drop_bad_packet();
@@ -182,8 +183,6 @@ class Cmt2300a {
   // blocks the ESPHome loop for the ~30 ms a packet takes on air.
   bool begin_transmit(const uint8_t *payload, uint8_t len);
   bool transmit_done() { return (read_register(CMT_REG_INT_CLR1) & CMT_MASK_TX_DONE_FLG) != 0; }
-  // Leave TX: clear the flags and park in SLEEP (the caller normally calls start_listening() next).
-  void end_transmit();
 
   void clear_rx_fifo();
   uint8_t read_register(uint8_t addr);
@@ -192,9 +191,10 @@ class Cmt2300a {
 
  protected:
   bool switch_state_(uint8_t go_command, uint8_t wait_state);
+  void write_bank_(uint8_t addr, const uint8_t *values, size_t len);
   void configure_banks_();
   void config_interrupt_(uint8_t int1_sel, uint8_t int2_sel);
-  uint8_t clear_interrupt_flags_();
+  void clear_interrupt_flags_();
   void enable_read_fifo_();
   void enable_write_fifo_();
   void clear_tx_fifo_();

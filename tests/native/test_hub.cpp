@@ -261,18 +261,14 @@ bool Cmt2300a::start_listening() {
   g_air.start_listening();
   return true;
 }
-bool Cmt2300a::stop_listening() {
-  g_air.listening = false;
-  return true;
-}
+void Cmt2300a::sleep() { g_air.listening = false; }
 bool Cmt2300a::begin_transmit(const uint8_t *payload, uint8_t len) {
   g_air.listening = false;  // the chip leaves RX by itself
   g_air.transmit(payload, len, CMT_AIRTIME_MS, true);
   return true;
 }
-void Cmt2300a::end_transmit() {}
 bool Cmt2300a::packet_available() { return g_air.packet_available(); }
-uint8_t Cmt2300a::read_packet(uint8_t *buffer, uint8_t) { return g_air.read_packet(buffer); }
+uint8_t Cmt2300a::read_packet(uint8_t *buffer) { return g_air.read_packet(buffer); }
 bool Cmt2300a::drop_bad_packet() { return false; }
 uint8_t Cmt2300a::read_register(uint8_t addr) {
   if (addr == CMT_REG_INT_CLR1) {

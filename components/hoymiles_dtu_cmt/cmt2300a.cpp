@@ -89,9 +89,6 @@ uint8_t Cmt2300a::channel_from_frequency(HmCmtRegion region, uint32_t frequency_
 }
 
 bool Cmt2300a::setup() {
-  if (sclk_ == nullptr || sdio_ == nullptr || csb_ == nullptr || fcsb_ == nullptr) {
-    return false;
-  }
   if (!setup_transport_()) {
     return false;
   }
@@ -157,29 +154,23 @@ bool Cmt2300a::chip_present() {
   return probe == 0xAA;
 }
 
+void Cmt2300a::write_bank_(uint8_t addr, const uint8_t *values, size_t len) {
+  for (size_t i = 0; i < len; i++) {
+    write_register(addr + i, values[i]);
+  }
+}
+
 void Cmt2300a::configure_banks_() {
-  for (size_t i = 0; i < sizeof(CMT_BANK_CMT); i++) {
-    write_register(CMT_BANK_CMT_ADDR + i, CMT_BANK_CMT[i]);
-  }
-  for (size_t i = 0; i < sizeof(CMT_BANK_SYSTEM); i++) {
-    write_register(CMT_BANK_SYSTEM_ADDR + i, CMT_BANK_SYSTEM[i]);
-  }
-  const uint8_t *frequency = region_ == HM_REGION_EU ? CMT_BANK_FREQUENCY_860 : CMT_BANK_FREQUENCY_900;
-  for (size_t i = 0; i < sizeof(CMT_BANK_FREQUENCY_860); i++) {
-    write_register(CMT_BANK_FREQUENCY_ADDR + i, frequency[i]);
-  }
-  for (size_t i = 0; i < sizeof(CMT_BANK_DATA_RATE); i++) {
-    write_register(CMT_BANK_DATA_RATE_ADDR + i, CMT_BANK_DATA_RATE[i]);
-  }
+  write_bank_(CMT_BANK_CMT_ADDR, CMT_BANK_CMT, sizeof(CMT_BANK_CMT));
+  write_bank_(CMT_BANK_SYSTEM_ADDR, CMT_BANK_SYSTEM, sizeof(CMT_BANK_SYSTEM));
+  write_bank_(CMT_BANK_FREQUENCY_ADDR, region_ == HM_REGION_EU ? CMT_BANK_FREQUENCY_860 : CMT_BANK_FREQUENCY_900,
+              sizeof(CMT_BANK_FREQUENCY_860));
+  write_bank_(CMT_BANK_DATA_RATE_ADDR, CMT_BANK_DATA_RATE, sizeof(CMT_BANK_DATA_RATE));
   if (region_ != HM_REGION_EU) {
     write_register(CMT_REG_FSK4, 0x0B);
   }
-  for (size_t i = 0; i < sizeof(CMT_BANK_BASEBAND); i++) {
-    write_register(CMT_BANK_BASEBAND_ADDR + i, CMT_BANK_BASEBAND[i]);
-  }
-  for (size_t i = 0; i < sizeof(CMT_BANK_TX); i++) {
-    write_register(CMT_BANK_TX_ADDR + i, CMT_BANK_TX[i]);
-  }
+  write_bank_(CMT_BANK_BASEBAND_ADDR, CMT_BANK_BASEBAND, sizeof(CMT_BANK_BASEBAND));
+  write_bank_(CMT_BANK_TX_ADDR, CMT_BANK_TX, sizeof(CMT_BANK_TX));
 }
 
 void Cmt2300a::config_interrupt_(uint8_t int1_sel, uint8_t int2_sel) {
@@ -189,9 +180,8 @@ void Cmt2300a::config_interrupt_(uint8_t int1_sel, uint8_t int2_sel) {
   write_register(CMT_REG_INT2_CTL, int2 | (int2_sel & CMT_MASK_INT2_SEL));
 }
 
-// Clear every pending interrupt flag, returning the set that was pending (in INT_FLAG /
-// INT_EN bit positions). Port of CMT2300A_ClearInterruptFlags.
-uint8_t Cmt2300a::clear_interrupt_flags_() {
+// Clear every pending interrupt flag. Port of CMT2300A_ClearInterruptFlags.
+void Cmt2300a::clear_interrupt_flags_() {
   uint8_t flag1 = read_register(CMT_REG_INT_FLAG);
   uint8_t flag2 = read_register(CMT_REG_INT_CLR1);
   if (int_active_low_) {
@@ -199,33 +189,14 @@ uint8_t Cmt2300a::clear_interrupt_flags_() {
     flag2 = ~flag2;
   }
   uint8_t clear1 = 0;
-  uint8_t clear2 = 0;
-  uint8_t pending = 0;
+  // These five sit at the same bits in INT_FLAG and INT_CLR2.
+  uint8_t clear2 = flag1 & (CMT_MASK_PREAM_OK_CLR | CMT_MASK_SYNC_OK_CLR | CMT_MASK_NODE_OK_CLR | CMT_MASK_CRC_OK_CLR |
+                            CMT_MASK_PKT_DONE_CLR);
   if ((flag1 & CMT_MASK_LBD_FLG) != 0) {
     clear2 |= CMT_MASK_LBD_CLR;
   }
   if ((flag1 & (CMT_MASK_COL_ERR_FLG | CMT_MASK_PKT_ERR_FLG)) != 0) {
     clear2 |= CMT_MASK_PKT_DONE_CLR;  // both error flags clear via PKT_DONE
-  }
-  if ((flag1 & CMT_MASK_PREAM_OK_FLG) != 0) {
-    clear2 |= CMT_MASK_PREAM_OK_CLR;
-    pending |= CMT_MASK_PREAM_OK_FLG;
-  }
-  if ((flag1 & CMT_MASK_SYNC_OK_FLG) != 0) {
-    clear2 |= CMT_MASK_SYNC_OK_CLR;
-    pending |= CMT_MASK_SYNC_OK_FLG;
-  }
-  if ((flag1 & CMT_MASK_NODE_OK_FLG) != 0) {
-    clear2 |= CMT_MASK_NODE_OK_CLR;
-    pending |= CMT_MASK_NODE_OK_FLG;
-  }
-  if ((flag1 & CMT_MASK_CRC_OK_FLG) != 0) {
-    clear2 |= CMT_MASK_CRC_OK_CLR;
-    pending |= CMT_MASK_CRC_OK_FLG;
-  }
-  if ((flag1 & CMT_MASK_PKT_OK_FLG) != 0) {
-    clear2 |= CMT_MASK_PKT_DONE_CLR;
-    pending |= CMT_MASK_PKT_OK_FLG;
   }
   if ((flag2 & CMT_MASK_SL_TMO_FLG) != 0) {
     clear1 |= CMT_MASK_SL_TMO_CLR;
@@ -235,11 +206,9 @@ uint8_t Cmt2300a::clear_interrupt_flags_() {
   }
   if ((flag2 & CMT_MASK_TX_DONE_FLG) != 0) {
     clear1 |= CMT_MASK_TX_DONE_CLR;
-    pending |= CMT_MASK_TX_DONE_EN;
   }
   write_register(CMT_REG_INT_CLR1, clear1);
   write_register(CMT_REG_INT_CLR2, clear2);
-  return pending;
 }
 
 void Cmt2300a::enable_read_fifo_() {
@@ -288,14 +257,14 @@ bool Cmt2300a::start_listening() {
   return switch_state_(CMT_GO_RX, CMT_STA_RX);
 }
 
-bool Cmt2300a::stop_listening() {
+void Cmt2300a::sleep() {
   clear_interrupt_flags_();
-  return switch_state_(CMT_GO_SLEEP, CMT_STA_SLEEP);
+  switch_state_(CMT_GO_SLEEP, CMT_STA_SLEEP);
 }
 
 bool Cmt2300a::packet_available() { return (read_register(CMT_REG_INT_FLAG) & CMT_MASK_RX_OK) == CMT_MASK_RX_OK; }
 
-uint8_t Cmt2300a::read_packet(uint8_t *buffer, uint8_t max_len) {
+uint8_t Cmt2300a::read_packet(uint8_t *buffer) {
   // Variable-length packets are stored length-prefixed, so the first FIFO byte is the payload size.
   uint8_t len = 0;
   read_fifo_(&len, 1);
@@ -305,17 +274,9 @@ uint8_t Cmt2300a::read_packet(uint8_t *buffer, uint8_t max_len) {
     clear_interrupt_flags_();
     return 0;
   }
-  const uint8_t read_len = len > max_len ? max_len : len;
-  read_fifo_(buffer, read_len);
-  if (read_len < len) {
-    // Drain the remainder so the next frame starts at a length byte.
-    uint8_t discard;
-    for (uint8_t i = read_len; i < len; i++) {
-      read_fifo_(&discard, 1);
-    }
-  }
+  read_fifo_(buffer, len);
   clear_interrupt_flags_();
-  return read_len;
+  return len;
 }
 
 bool Cmt2300a::drop_bad_packet() {
@@ -347,11 +308,6 @@ bool Cmt2300a::begin_transmit(const uint8_t *payload, uint8_t len) {
   return switch_state_(CMT_GO_TX, CMT_STA_TX);
 }
 
-void Cmt2300a::end_transmit() {
-  clear_interrupt_flags_();
-  switch_state_(CMT_GO_SLEEP, CMT_STA_SLEEP);
-}
-
 bool Cmt2300a::switch_state_(uint8_t go_command, uint8_t wait_state) {
   write_register(CMT_REG_MODE_CTL, go_command);
   for (uint16_t i = 0; i < STATE_SWITCH_TRIES; i++) {
@@ -375,7 +331,6 @@ bool Cmt2300a::switch_state_(uint8_t go_command, uint8_t wait_state) {
 // --- 3-wire SPI transport ----------------------------------------------------------------------
 
 bool Cmt2300a::setup_transport_() {
-  hardware_spi_active_ = false;
 #ifdef USE_ESP32
   if (use_hardware_spi_) {
     if (setup_hardware_spi_()) {
