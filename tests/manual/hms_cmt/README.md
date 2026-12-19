@@ -100,8 +100,8 @@ If AC power looks right but the DC channels look swapped, wrong by a factor of
 ten, or one channel reads zero, the record layout for that model family is
 wrong — note the raw record (`last_rx_payload` plus the accepted fragments at
 DEBUG level) and the exact model. HMS-450/500 **v2** (serial prefix 1125/1400)
-is the known-uncertain case: its reactive power and event code come from
-offsets where OpenDTU and Ahoy disagree.
+is the known-uncertain case: its reactive power offset follows Ahoy and has not
+been seen with a non-zero value.
 
 ## Step 5 — steady state
 

@@ -288,7 +288,8 @@ bool HoymilesDtuBase::process_response_(uint32_t now) {
     return false;
   }
   HmTelemetry telemetry;
-  if (!hm_parse_realtime_payload(active_inverter_->get_model(), payload, payload_len, &telemetry)) {
+  const uint8_t record_len = payload_len - 2;  // without the CRC16 checked above
+  if (!hm_parse_realtime_payload(active_inverter_->get_model(), payload, record_len, &telemetry)) {
     active_inverter_->set_last_error("payload parse failed");
     return false;
   }

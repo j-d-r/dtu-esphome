@@ -454,10 +454,10 @@ Which model uses which layout:
 | HM 4-input | HM-1000/1200/1500 (1161, 1162, 1062); HERF-1600/1800 (2801) |
 | HMS 2-input | HMS-600/700/800/900/1000 (1143, 1144, 1146, 114A, 1410); HERF-600/800 (2821) |
 | HMS 4-input | HMS-1600/1800/2000 (1164, 1166, 1420, 1421) |
-| HMS-450/500 v2 | 1125, 1400: one input in a 2-input-shaped record (DC1 at the HMS 2-input offsets, AC fields at the 2-input offsets, EVT at 18, Q at 20, length 40) |
+| HMS-450/500 v2 | 1125, 1400: one input in a 2-input-shaped record (DC1 at the HMS 2-input offsets, AC fields at the 2-input offsets, Q at 32, EVT at 40, length 42; the second input's fields are zero) |
 | HERF-300 | 2841: DC1 at the HMS 2-input offsets, AC fields at the 2-input offsets, Q and EVT both read from 40, length 42 |
 
-The last two rows are not certain. See [Verification status](#verification-status).
+Q on HMS-450/500 v2, and Q, T and EVT on HERF-300, are not certain. See [Verification status](#verification-status).
 
 ### Decoding the example
 
@@ -662,8 +662,8 @@ replies are not described in this document.
 | Discovery requests | byte layout from the CCC report captures; not used by this component |
 | HMS (whole CMT2300A path) | implemented from Ahoy and OpenDTU, **not checked on hardware** |
 | HM 1-/2-input, HMS, HERF record layouts | from Ahoy/OpenDTU, which agree; not checked on hardware |
-| HMS-450/500 v2: EVT and Q offsets | OpenDTU (EVT 18, Q 20, length 40) and Ahoy (EVT 40, Q 32, length 42) disagree. This component follows OpenDTU. |
-| HERF-300: Q, T and EVT | OpenDTU marks them "to be verified" |
+| HMS-450/500 v2 | checked against a captured HMS-500 v2 record ([OpenDTU #1148](https://github.com/tbnobody/OpenDTU/issues/1148)): length 42, EVT 40 as in Ahoy. OpenDTU reads EVT at 18 and Q at 20, which are always zero there. Q was also zero at 32, so that offset rests on Ahoy alone. |
+| HERF-300: Q, T, EVT and record length | OpenDTU marks the fields "to be verified"; no captured record, so only a minimum length is enforced |
 | HMS persistent power limit `00 03` | OpenDTU; Ahoy sends `01 01` |
 | HMS channel change: CRC8 only | OpenDTU; Ahoy also adds a CRC16 |
 
