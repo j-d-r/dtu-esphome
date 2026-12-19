@@ -68,6 +68,7 @@ class HoymilesDtuInverter {
   uint64_t radio_id_{0};
   HmModel model_{HM_1500};
   HmStatus status_{OFFLINE};
+  bool status_published_{false};
   bool poll_pending_{false};
   uint32_t last_seen_ms_{0};
   const char *last_error_{"never polled"};
