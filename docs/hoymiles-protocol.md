@@ -393,8 +393,8 @@ record again. Ahoy and this component (`hm_payload_crc_valid`) both do this.
 ## The realtime record
 
 All fields are unsigned 16-bit big-endian numbers, except the lifetime
-yields (unsigned 32-bit) and the temperature (signed 16-bit). Divide the raw
-value by the scale:
+yields (unsigned 32-bit), and the reactive power and temperature (signed
+16-bit). Divide the raw value by the scale:
 
 | Field | Size | Scale | Unit |
 | --- | --- | --- | --- |
@@ -406,11 +406,16 @@ value by the scale:
 | UAC: AC voltage | u16 | 10 | V |
 | F: grid frequency | u16 | 100 | Hz |
 | PAC: AC power | u16 | 10 | W |
-| Q: reactive power | u16 | 10 | var |
+| Q: reactive power | **s16** | 10 | var |
 | IAC: AC current | u16 | 100 | A |
 | PF: power factor | u16 | 1000 | – |
 | T: temperature | **s16** | 10 | °C |
 | EVT: event (alarm) counter | u16 | 1 | – |
+
+Ahoy also decodes the power factor as signed; OpenDTU and this component do
+not. An HMS-450-1T reported PF 0.997 with Q at -15.2 var
+([OpenDTU #2091](https://github.com/tbnobody/OpenDTU/issues/2091)), so the
+sign is in Q.
 
 Bytes `[0..1]` hold a value that none of the references decode (`00 01` in
 the example). The inverter's total yield today/total is the sum over its DC
