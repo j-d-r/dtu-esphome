@@ -488,7 +488,9 @@ void Cmt2300a::write_register(uint8_t addr, uint8_t value) {
     trans.cmd = 0;  // write
     trans.addr = addr & 0x7F;
     trans.length = 8;
-    trans.tx_buffer = &value;
+    // Inline data: without DMA the driver reads tx_buffer in 4-byte words, past a single byte.
+    trans.flags = SPI_TRANS_USE_TXDATA;
+    trans.tx_data[0] = value;
     ESP_ERROR_CHECK_WITHOUT_ABORT(spi_device_polling_transmit(spi_register_, &trans));
     return;
   }
@@ -539,8 +541,9 @@ void Cmt2300a::write_fifo_(const uint8_t *data, uint8_t len) {
     spi_device_acquire_bus(spi_fifo_, portMAX_DELAY);
     spi_transaction_t trans = {};
     trans.length = 8;
+    trans.flags = SPI_TRANS_USE_TXDATA;  // see write_register()
     for (uint8_t i = 0; i < len; i++) {
-      trans.tx_buffer = data + i;
+      trans.tx_data[0] = data[i];
       ESP_ERROR_CHECK_WITHOUT_ABORT(spi_device_polling_transmit(spi_fifo_, &trans));
       delayMicroseconds(FIFO_GAP_US);
     }
