@@ -118,9 +118,11 @@ inverter address   01 S3 S2 S1 S0      dummy HM:  01 00 00 00 00
 DTU address        01 D3 D2 D1 D0      dummy DTU: 01 80 00 00 00
 ```
 
-The DTU transmits to the inverter's address (and also listens on it on
-pipe 0, to receive the hardware ACK). It receives replies on its own address,
-on pipe 1. HMS has no hardware address. A HMS receiver gets every packet on
+The DTU transmits to the inverter's address. While transmitting it also
+enables that address on pipe 0, to receive the hardware ACK. It receives
+replies on its own address, on pipe 1, with pipe 0 off: otherwise its chip
+would also ACK what another DTU sends to that inverter. HMS has no hardware
+address. A HMS receiver gets every packet on
 its frequency and keeps only those that carry its own DTU serial in `[5..8]`.
 
 ### DTU serial
