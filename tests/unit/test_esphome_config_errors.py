@@ -4,7 +4,7 @@ The valid-config fixtures live in tests/components/hoymiles_dtu/ and are covered
 test_esphome_config.py. These are the guards that stop a config which would compile
 and flash happily but never talk to the inverter: an inverter model paired with the
 radio it cannot use, a CMT2300A frequency the chip cannot tune to, or a CMT2300A
-SPI host that a `spi:` bus already owns.
+SPI host that a `spi:` bus already owns, or no source for the time the polls need.
 """
 
 from pathlib import Path
@@ -45,6 +45,7 @@ NRF24_HUB = textwrap.dedent(
 
     hoymiles_dtu_rf24:
       id: dtu
+      poll_without_time: true
       spi_id: dtu_spi
       cs_pin: GPIO5
       ce_pin: GPIO4
@@ -59,6 +60,7 @@ CMT_HUB = textwrap.dedent(
     """\
     hoymiles_dtu_cmt:
       id: dtu
+      poll_without_time: true
       sclk_pin: GPIO12
       sdio_pin: GPIO14
       csb_pin: GPIO27
@@ -142,6 +144,20 @@ CASES = [
         ),
         "no hardware SPI host left",
         id="cmt-no-hardware-host-left",
+    ),
+    pytest.param(
+        NRF24_HUB.format(serial="116182806989", model="hm_1200").replace(
+            "  poll_without_time: true\n", ""
+        ),
+        "nothing sets it: add a `time:` platform",
+        id="hm-no-time-source",
+    ),
+    pytest.param(
+        CMT_HUB.format(serial="114400000000", model="hms_800", extra="").replace(
+            "  poll_without_time: true\n", ""
+        ),
+        "nothing sets it: add a `time:` platform",
+        id="hms-no-time-source",
     ),
 ]
 

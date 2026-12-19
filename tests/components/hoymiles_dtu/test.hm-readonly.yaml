@@ -28,6 +28,7 @@ external_components:
 
 hoymiles_dtu_rf24:
   id: dtu
+  poll_without_time: true
   spi_id: dtu_spi
   cs_pin: GPIO9
   ce_pin: GPIO12

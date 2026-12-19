@@ -28,6 +28,7 @@ external_components:
 # stay compiled and validated together.
 hoymiles_dtu_rf24:
   id: dtu
+  poll_without_time: true
   spi_id: dtu_spi
   cs_pin: GPIO5
   ce_pin: GPIO4

@@ -5,6 +5,7 @@ from esphome.components.hoymiles_dtu_base import (
     BASE_SCHEMA,
     CMT,
     HoymilesDtuBase,
+    final_validate_time_source,
     hoymiles_dtu_ns,
     register_hub,
     validate_inverter_models,
@@ -163,7 +164,7 @@ def _cmt_spi_host_index(config, full_config):
 
 def _final_validate(config):
     _cmt_spi_host_index(config, fv.full_config.get())
-    return config
+    return final_validate_time_source(config)
 
 
 FINAL_VALIDATE_SCHEMA = _final_validate

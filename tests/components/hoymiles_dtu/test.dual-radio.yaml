@@ -22,6 +22,14 @@ external_components:
       path: ../../../components
     components: [hoymiles_dtu_base, hoymiles_dtu_rf24, hoymiles_dtu_cmt]
 
+# The other fixtures have no network and set poll_without_time; this one has a real time source.
+wifi:
+  ssid: test
+  password: test-password
+
+time:
+  - platform: sntp
+
 spi:
   id: dtu_spi
   clk_pin: GPIO18

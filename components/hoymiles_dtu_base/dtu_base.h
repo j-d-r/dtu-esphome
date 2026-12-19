@@ -88,15 +88,17 @@ class HoymilesDtuBase : public PollingComponent {
   // Optional radio IRQ line. It only wakes the loop promptly; both radios poll the chip's own flags,
   // so reception works without it.
   void set_irq_pin(GPIOPin *pin) { irq_pin_ = pin; }
+  // Poll even while the clock is not set, sending the uptime as the time.
+  void set_poll_without_time(bool poll_without_time) { poll_without_time_ = poll_without_time; }
 
   // Queue an active-power-limit DevControl exchange for the first configured inverter. The radio's
   // state machine picks it up on the next idle loop, so this never blocks or transmits inline.
   void radio_set_power_limit(uint16_t percent, bool persistent);
 
   // Once per update interval: mark inverters that stopped answering offline, queue a poll of every
-  // inverter, and wake loop(). Only one exchange can be in flight, so loop() polls them back to back;
-  // a poll still queued from the previous cycle (radio busy the whole time) simply stays queued. The
-  // radio hubs disable their loop while there is nothing to do, so whatever queues work wakes it.
+  // inverter (once the clock is set), and wake loop(). Only one exchange can be in flight, so loop() polls them back to
+  // back; a poll still queued from the previous cycle (radio busy the whole time) simply stays queued. The radio hubs
+  // disable their loop while there is nothing to do, so whatever queues work wakes it.
   void update() override;
   // A failed radio marks the component failed in setup(), which stops loop() for good.
   void loop() override;
@@ -140,7 +142,7 @@ class HoymilesDtuBase : public PollingComponent {
   virtual void log_exchange_summary(bool success, const char *error, uint32_t now) = 0;
   virtual void stop_radio() = 0;
   // Build the realtime-data request for `inverter` into request_/request_len_. Uses wall-clock time
-  // when it is available, else uptime seconds. Returns false when the build failed.
+  // when it is available, else uptime seconds (poll_without_time_). Returns false when the build failed.
   bool build_telemetry_request_(HoymilesDtuInverter *inverter, uint32_t now);
   // Build the queued active-power-limit request for `inverter` into request_/request_len_.
   bool build_power_limit_request_(HoymilesDtuInverter *inverter);
@@ -195,6 +197,7 @@ class HoymilesDtuBase : public PollingComponent {
 
   std::vector<HoymilesDtuInverter *> inverters_;
   size_t next_inverter_{0};  // where next_due_inverter_ starts looking
+  bool poll_without_time_{false};
   GPIOPin *irq_pin_{nullptr};
   // Derived from the chip MAC, like Ahoy; every request carries it as the sender address.
   uint32_t dtu_serial_{hm_generate_dtu_serial()};

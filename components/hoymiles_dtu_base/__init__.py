@@ -5,14 +5,16 @@ from typing import NamedTuple
 from esphome import automation
 import esphome.codegen as cg
 import esphome.config_validation as cv
-from esphome.const import CONF_ID
+from esphome.const import CONF_ID, CONF_TIME
 from esphome.cpp_generator import MockObj
+import esphome.final_validate as fv
 
 from .const import (
     CONF_INVERTERS,
     CONF_MODEL,
     CONF_PERCENT,
     CONF_PERSISTENT,
+    CONF_POLL_WITHOUT_TIME,
     CONF_SERIAL,
 )
 
@@ -182,6 +184,7 @@ BASE_SCHEMA = cv.Schema(
         cv.Required(CONF_INVERTERS): cv.All(
             cv.ensure_list(INVERTER_SCHEMA), cv.Length(min=1)
         ),
+        cv.Optional(CONF_POLL_WITHOUT_TIME, default=False): cv.boolean,
     }
 ).extend(cv.polling_component_schema("15s"))
 
@@ -208,9 +211,21 @@ def validate_inverter_models(radio):
     return validator
 
 
+def final_validate_time_source(config):
+    """Reject a hub that would wait forever for a clock nothing sets."""
+    if not config[CONF_POLL_WITHOUT_TIME] and not fv.full_config.get().get(CONF_TIME):
+        raise cv.Invalid(
+            "inverters are only polled once the clock is set, and nothing sets it: "
+            "add a `time:` platform (e.g. sntp or homeassistant), or set "
+            f"{CONF_POLL_WITHOUT_TIME}: true to send them the uptime instead"
+        )
+    return config
+
+
 async def register_hub(var, config):
-    """Code shared by both radio hubs: component registration and the inverter list."""
+    """Code shared by both radio hubs: registration, options and the inverter list."""
     await cg.register_component(var, config)
+    cg.add(var.set_poll_without_time(config[CONF_POLL_WITHOUT_TIME]))
     for inverter_config in config[CONF_INVERTERS]:
         inverter = cg.new_Pvariable(inverter_config[CONF_ID])
         cg.add(inverter.set_serial(inverter_config[CONF_SERIAL]))

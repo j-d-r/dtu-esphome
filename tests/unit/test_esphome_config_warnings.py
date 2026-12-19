@@ -46,6 +46,7 @@ NRF24_HUB = textwrap.dedent(
 
     hoymiles_dtu_rf24:
       id: dtu
+      poll_without_time: true
       spi_id: dtu_spi
       cs_pin: GPIO5
       ce_pin: GPIO4
@@ -60,6 +61,7 @@ CMT_HUB = textwrap.dedent(
     """\
     hoymiles_dtu_cmt:
       id: dtu
+      poll_without_time: true
       sclk_pin: GPIO12
       sdio_pin: GPIO14
       csb_pin: GPIO27
