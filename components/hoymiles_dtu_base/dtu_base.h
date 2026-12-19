@@ -186,11 +186,14 @@ class HoymilesDtuBase : public PollingComponent {
   // re-request against `max_attempts` and log it. True when the caller should re-transmit.
   bool record_retry_due_(uint8_t max_attempts);
   void publish_radio_error_(const char *error);
+  // The next inverter waiting for a poll, or nullptr. Continues after the one returned last, so slow
+  // inverters at the top of the list cannot keep the others from being polled.
   HoymilesDtuInverter *next_due_inverter_();
   // The shared tail of dump_config(); `radio` names the chip ("nRF24", "CMT2300A").
   void log_dtu_config_(const char *radio);
 
   std::vector<HoymilesDtuInverter *> inverters_;
+  size_t next_inverter_{0};  // where next_due_inverter_ starts looking
   GPIOPin *irq_pin_{nullptr};
   // Derived from the chip MAC, like Ahoy; every request carries it as the sender address.
   uint32_t dtu_serial_{hm_generate_dtu_serial()};

@@ -148,13 +148,17 @@ void HoymilesDtuBase::finish_request_(bool success, const char *error, uint32_t 
 }
 
 void HoymilesDtuBase::run_idle_(uint32_t now) {
+  // A power limit goes before the polls, but right after another one a waiting poll gets its turn first:
+  // limits sent faster than an unreachable inverter times out would otherwise block every poll.
+  if (!power_limit_pending_ || exchange_kind_ == ExchangeKind::DEV_CONTROL) {
+    if (HoymilesDtuInverter *inverter = next_due_inverter_()) {
+      start_request_(inverter, now);
+      return;
+    }
+  }
   if (power_limit_pending_) {
     power_limit_pending_ = false;
     start_power_limit_request_(now);
-    return;
-  }
-  if (HoymilesDtuInverter *inverter = next_due_inverter_()) {
-    start_request_(inverter, now);
     return;
   }
   this->disable_loop();
@@ -318,7 +322,9 @@ void HoymilesDtuBase::publish_radio_error_(const char *error) {
 }
 
 HoymilesDtuInverter *HoymilesDtuBase::next_due_inverter_() {
-  for (auto *inverter : inverters_) {
+  for (size_t i = 0; i < inverters_.size(); i++) {
+    HoymilesDtuInverter *inverter = inverters_[next_inverter_];
+    next_inverter_ = (next_inverter_ + 1) % inverters_.size();
     if (inverter->poll_pending()) {
       return inverter;
     }
