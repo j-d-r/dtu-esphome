@@ -62,7 +62,6 @@ packages:
     files:
       - path: configs/dtu.yaml
         vars:
-          type: rf24
           dtu_id: dtu_rf24
           name: DTU24
 

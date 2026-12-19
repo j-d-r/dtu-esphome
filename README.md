@@ -215,7 +215,6 @@ packages:
     files:
       - path: configs/dtu.yaml
         vars:
-          type: rf24
           dtu_id: dtu_rf24
           name: DTU24
 
@@ -264,7 +263,6 @@ packages:
     files:
       - path: configs/dtu.yaml
         vars:
-          type: cmt
           dtu_id: dtu_cmt
           name: DTU_CMT
 

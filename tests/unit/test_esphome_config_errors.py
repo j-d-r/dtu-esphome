@@ -193,18 +193,18 @@ CASES = [
     pytest.param(
         VALID_HUB + "text_sensor:\n  - platform: hoymiles_dtu_base\n    dtu_id: dtu\n"
         '    status: {name: "Status"}\n',
-        "inverter text sensors require inverter_id",
+        "status requires inverter_id",
         id="status-without-inverter-id",
     ),
     pytest.param(
         VALID_HUB + "text_sensor:\n  - platform: hoymiles_dtu_base\n"
         '    inverter_id: inv\n    last_radio_error: {name: "Error"}\n',
-        "radio diagnostic text sensors require dtu_id",
+        "last_radio_error requires dtu_id",
         id="radio-error-without-dtu-id",
     ),
     pytest.param(
         VALID_HUB + "text_sensor:\n  - platform: hoymiles_dtu_base\n",
-        "either inverter_id or dtu_id is required",
+        "Must contain at least one of inverter_id, dtu_id",
         id="text-sensor-without-id",
     ),
     pytest.param(
