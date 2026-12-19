@@ -522,14 +522,16 @@ static void test_dev_control_response() {
   CHECK(hm_parse_dev_control_response(reply, sizeof(reply), doc_radio_id, &accepted));
   CHECK(accepted);
 
-  // A non-zero status byte is a valid reply that rejects the limit.
-  uint8_t rejected[15];
-  memcpy(rejected, reply, sizeof(reply));
-  rejected[10] = 0x01;
-  rejected[14] = hm_crc8(rejected, 14);
-  accepted = true;
-  CHECK(hm_parse_dev_control_response(rejected, sizeof(rejected), doc_radio_id, &accepted));
-  CHECK(!accepted);
+  // Any non-zero status byte makes it a valid reply that rejects the limit.
+  for (uint8_t status_index : {10, 11, 13}) {
+    uint8_t rejected[15];
+    memcpy(rejected, reply, sizeof(reply));
+    rejected[status_index] = 0x01;
+    rejected[14] = hm_crc8(rejected, 14);
+    accepted = true;
+    CHECK(hm_parse_dev_control_response(rejected, sizeof(rejected), doc_radio_id, &accepted));
+    CHECK(!accepted);
+  }
 
   // Not an answer at all: bad CRC8, another inverter, another opcode or sub-command, too short.
   uint8_t bad[15];
