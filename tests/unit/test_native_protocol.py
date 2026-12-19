@@ -151,3 +151,72 @@ def test_channel_counts_match_cpp(tmp_path):
     pairs = (line.split() for line in output.splitlines())
     cpp_counts = {model: int(count) for model, count in pairs}
     assert cpp_counts == counts
+
+
+def test_rp2_dtu_serial(tmp_path):
+    """An RP2 without a MAC must derive its serial from the board's unique ID."""
+    compiler = _find_compiler()
+    if compiler is None:
+        pytest.skip("no C++ compiler available")
+
+    program = tmp_path / "rp2_serial.cpp"
+    program.write_text(
+        """\
+#include "protocol.h"
+#include <cstdio>
+#include <cstring>
+#include <pico/unique_id.h>
+
+static uint8_t mac_[6];
+static uint8_t id_[8];
+namespace esphome {
+void get_mac_address_raw(uint8_t *mac) { memcpy(mac, mac_, 6); }
+}  // namespace esphome
+void pico_get_unique_board_id(pico_unique_board_id_t *out) { memcpy(out->id, id_, 8); }
+
+static void print_serial() {
+  std::printf("%08X\\n", (unsigned) esphome::hoymiles_dtu::hm_generate_dtu_serial());
+}
+
+int main() {
+  const uint8_t board[8] = {0, 0, 0, 0x10, 0x01, 0x23, 0x45, 0x67};
+  memcpy(id_, board, 8);
+  print_serial();  // no MAC
+  id_[3] = 0x20;
+  print_serial();  // another board: only the first half differs
+  id_[7] = 0x68;
+  print_serial();  // another board: only the second half differs
+  const uint8_t mac[6] = {0x28, 0xCD, 0xC1, 0x01, 0x02, 0x03};
+  memcpy(mac_, mac, 6);
+  print_serial();  // a MAC wins over the board ID
+  return 0;
+}
+"""
+    )
+    binary = tmp_path / "rp2_serial"
+    compile_result = subprocess.run(
+        [
+            compiler,
+            "-std=c++17",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-DUSE_RP2",
+            f"-I{COMPONENT}",
+            f"-I{NATIVE / 'stubs'}",
+            str(program),
+            str(COMPONENT / "protocol.cpp"),
+            "-o",
+            str(binary),
+        ],
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        check=False,
+    )
+    assert compile_result.returncode == 0, compile_result.stdout
+
+    output = subprocess.run(
+        [str(binary)], text=True, stdout=subprocess.PIPE, check=True
+    ).stdout
+    assert output.split() == ["81234577", "81234547", "81234548", "81010203"]

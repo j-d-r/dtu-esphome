@@ -131,8 +131,8 @@ The DTU also needs a 4-byte serial, `D3 D2 D1 D0`. The inverter sends its
 replies to that ID. Any value works if it is unique among DTUs in range and
 stays the same: an HMS inverter remembers the DTU it is bound to. Hoymiles
 DTUs and Ahoy use `0x8` followed by seven digits. This component builds
-them from the ESP32's MAC (`hm_generate_dtu_serial`). The examples use
-`80 00 00 00`.
+them from the chip's MAC, or from the board's unique ID on an RP2 without
+Wi-Fi (`hm_generate_dtu_serial`). The examples use `80 00 00 00`.
 
 ## Packet structure
 
