@@ -54,9 +54,9 @@ so treat those three values as unconfirmed on that model.
 **HMS (CMT2300A, `hoymiles_dtu_cmt:`)** — the HMS record layouts differ from the
 HM ones even at the same channel count, so each family is its own decoder. The
 serial prefix column is the first four printed digits of the label; pick the
-model that matches your serial, since a mismatched family decodes to
-plausible-looking nonsense (the component warns at build time if the pair looks
-wrong):
+model that matches your serial, since a mismatched family is either rejected
+or, when the record length is the same, decodes to plausible-looking nonsense
+(the component warns at build time if the pair looks wrong):
 
 | Channels | Serial prefix | Models (`model:` value) |
 | --- | --- | --- |
@@ -66,10 +66,9 @@ wrong):
 | 4 | 1164, 1166, 1420, 1421 | HMS-1600 (`hms_1600`), HMS-1800 (`hms_1800`), HMS-2000 (`hms_2000`) |
 
 The `v2` models (serial prefix 1125/1400) report a single DC input in a
-2-channel-shaped record. Their DC and AC fields follow OpenDTU's layout; Ahoy
-decodes reactive power and the event code from different offsets for this
-prefix, and that disagreement is unresolved — those two values may be wrong on
-these models.
+2-channel-shaped record. The layout matches a record captured from a real
+HMS-500 v2, except that its reactive power was zero: that field follows Ahoy
+and is unconfirmed on these models.
 
 HMT (3-phase) inverters are out of scope: they report six DC channels and
 three-phase AC, neither of which this component models.

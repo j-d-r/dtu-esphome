@@ -221,17 +221,17 @@ static void test_decode_hms_1ch_v2() {
   put16(p, 10, 1470);    // pdc 147.0
   put32(p, 14, 260000);  // yt 260.000
   put16(p, 22, 950);     // yd 950
-  put16(p, 18, 7);       // evt (in the slot a 2-channel record uses for channel 2's yield total)
-  put16(p, 20, 40);      // q 4.0
   put16(p, 26, 2301);    // uac 230.1
   put16(p, 28, 5002);    // f 50.02
   put16(p, 30, 1450);    // pac 145.0
+  put16(p, 32, 40);      // q 4.0
   put16(p, 34, 63);      // iac 0.63
   put16(p, 36, 995);     // pf 0.995
   put16(p, 38, 322);     // temp 32.2
+  put16(p, 40, 7);       // evt
   HmTelemetry t;
   CHECK(hm_model_channel_count(HMS_500_V2) == 1);
-  CHECK(hm_parse_realtime_payload(HMS_500_V2, p, 40, &t));
+  CHECK(hm_parse_realtime_payload(HMS_500_V2, p, 42, &t));
   CHECK_NEAR(t.channels[0].dc_voltage, 360.0f);
   CHECK_NEAR(t.channels[0].dc_current, 4.1f);
   CHECK_NEAR(t.channels[0].dc_power, 147.0f);
@@ -241,8 +241,46 @@ static void test_decode_hms_1ch_v2() {
   CHECK_NEAR(t.power_factor, 0.995f);
   CHECK_NEAR(t.temperature, 32.2f);
   CHECK(t.event_code == 7);
-  // A record one field shorter than the layout needs must be rejected, not decoded past the end.
-  CHECK(!hm_parse_realtime_payload(HMS_500_V2, p, 39, &t));
+  CHECK(!hm_parse_realtime_payload(HMS_500_V2, p, 41, &t));
+
+  // A real HMS-500 v2 record with its CRC16 (OpenDTU issue 1148).
+  const uint8_t real[44] = {0x00, 0x01, 0x01, 0x7D, 0x00, 0x00, 0x00, 0xDD, 0x00, 0x00, 0x03, 0x4D, 0x00, 0x00, 0x00,
+                            0x00, 0x33, 0xB1, 0x00, 0x00, 0x00, 0x00, 0x03, 0x79, 0x00, 0x00, 0x09, 0x19, 0x13, 0x83,
+                            0x03, 0x20, 0x00, 0x00, 0x00, 0x22, 0x03, 0xE7, 0x01, 0x9D, 0x00, 0x59, 0x00, 0x37};
+  CHECK(hm_payload_crc_valid(real, sizeof(real)));
+  CHECK(hm_parse_realtime_payload(HMS_500_V2, real, sizeof(real) - 2, &t));
+  CHECK_NEAR(t.channels[0].dc_voltage, 38.1f);
+  CHECK_NEAR(t.channels[0].dc_current, 2.21f);
+  CHECK_NEAR(t.channels[0].dc_power, 84.5f);
+  CHECK_NEAR(t.yield_today, 889.0f);
+  CHECK_NEAR(t.yield_total, 13.233f);
+  CHECK_NEAR(t.ac_voltage, 232.9f);
+  CHECK_NEAR(t.ac_frequency, 49.95f);
+  CHECK_NEAR(t.ac_power, 80.0f);
+  CHECK_NEAR(t.reactive_power, 0.0f);
+  CHECK_NEAR(t.ac_current, 0.34f);
+  CHECK_NEAR(t.power_factor, 0.999f);
+  CHECK_NEAR(t.temperature, 41.3f);
+  CHECK(t.event_code == 89);
+}
+
+// Only the model's own record length is accepted, so a record from another model is never published.
+static void test_record_length() {
+  uint8_t p[80];
+  memset(p, 0, sizeof(p));
+  HmTelemetry t;
+  const struct {
+    HmModel model;
+    uint8_t len;
+  } cases[] = {{HM_400, 30},  {HM_800, 42},   {HM_1200, 62},  {HMS_500, 30},  {HMS_500_V2, 42},
+               {HMS_800, 42}, {HMS_2000, 66}, {HERF_800, 42}, {HERF_1800, 62}};
+  for (const auto &c : cases) {
+    CHECK(hm_parse_realtime_payload(c.model, p, c.len, &t));
+    CHECK(!hm_parse_realtime_payload(c.model, p, c.len - 1, &t));
+    CHECK(!hm_parse_realtime_payload(c.model, p, c.len + 1, &t));
+    CHECK(!hm_parse_realtime_payload(c.model, p, c.len + 2, &t));  // the CRC16 must not be counted
+  }
+  CHECK(hm_parse_realtime_payload(HERF_300, p, 44, &t));  // exact length unknown, only a minimum
 }
 
 static void test_decode_hms_2ch() {
@@ -677,7 +715,7 @@ static void test_decode_4ch_golden_capture() {
   CHECK(!hm_payload_crc_valid(payload, 2));
   CHECK(!hm_payload_crc_valid(nullptr, plen));
   HmTelemetry t;
-  CHECK(hm_parse_realtime_payload(HM_1200, payload, plen, &t));
+  CHECK(hm_parse_realtime_payload(HM_1200, payload, plen - 2, &t));
   CHECK_NEAR(t.ac_voltage, 236.8f);
   CHECK_NEAR(t.ac_frequency, 49.99f);
   CHECK_NEAR(t.ac_power, 15.2f);
@@ -711,6 +749,7 @@ int main() {
   test_decode_4ch_golden_capture();
   test_decode_hms_1ch();
   test_decode_hms_1ch_v2();
+  test_record_length();
   test_decode_hms_2ch();
   test_decode_hms_4ch();
   test_decode_herf_1ch();

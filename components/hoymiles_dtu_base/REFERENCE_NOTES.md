@@ -88,12 +88,18 @@ Cross-checked between Ahoy and OpenDTU; where they disagree it is called out.
   HM 1-channel. HMS 2-channel (len 42) and HMS 4-channel (len 66) interleave the
   DC channels differently from their HM counterparts, and HMS 4-channel reports
   a voltage per input rather than one per MPPT pair.
-- **HMS-450/500 v2** (serial prefix 1125/1400) is the one unresolved
-  disagreement: OpenDTU `HMS_1CHv2` decodes one DC channel from the 2-channel
-  offsets but takes the event code from 18 and reactive power from 20 (len 40),
-  where Ahoy uses the plain 2-channel assignment (event code 40, reactive power
-  32, len 42). This component follows OpenDTU and flags both fields as
-  unverified.
+- **HMS-450/500 v2** (serial prefix 1125/1400) is where the
+  references disagree: OpenDTU `HMS_1CHv2` decodes one DC channel from the
+  2-channel offsets but takes the event code from 18 and reactive power from 20
+  (len 40), where Ahoy uses the plain 2-channel assignment (event code 40,
+  reactive power 32, len 42). This component follows Ahoy since 2026-12-19: the
+  captured HMS-500 v2 records in OpenDTU issue 1148 are 42 bytes long, hold zero
+  at 18 and 20 (the layout's author called both "probably wrong (always zero)")
+  and 89, later 9, at 40. Reactive power was zero at 32 too, so it stays
+  unconfirmed.
+- **Record length**: Ahoy strips the CRC16 and requires the exact length
+  (`Communication.h`, `pyldLen`); OpenDTU only checks a minimum, with the CRC16
+  counted. This component follows Ahoy, except for HERF-300 (minimum only).
 - **Power limit**: the DevControl request is identical except for the control
   word. HM: `RelativNonPersistent` `0x0001`, `RelativPersistent` `0x0101`. HMS:
   `0x0001` / `0x0003` (OpenDTU `_powerLimitControlTypeValues`). Ahoy sends the HM

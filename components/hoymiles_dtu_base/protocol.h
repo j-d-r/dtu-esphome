@@ -159,8 +159,9 @@ bool hm_assemble_payload(const HmFrame *frames, uint8_t frame_count, uint8_t *pa
 bool hm_payload_crc_valid(const uint8_t *payload, uint8_t len);
 // Number of DC channels this model reports (1, 2, or 4).
 uint8_t hm_model_channel_count(HmModel model);
-// Decode an assembled realtime record into telemetry. Field byte offsets follow the model's channel
-// count (Ahoy hm{1,2,4}chAssignment). Returns false on a null/too-short payload or unknown model.
+// Decode an assembled realtime record into telemetry. `len` excludes the record's trailing CRC16. Field
+// byte offsets follow the model's channel count (Ahoy hm{1,2,4}chAssignment). Returns false on a null
+// payload, an unknown model or a record length that is not the model's.
 bool hm_parse_realtime_payload(HmModel model, const uint8_t *payload, uint8_t len, HmTelemetry *telemetry);
 const char *hm_model_to_string(HmModel model);
 const char *hm_status_to_string(HmStatus status);

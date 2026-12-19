@@ -267,11 +267,11 @@ struct HmChannelLayout {
 };
 
 // Realtime record layout for a model family. Offsets mirror Ahoy src/hm/hmDefines.h
-// hm{1,2,4}chAssignment (verified on-air against an HM-1200). min_len is the field-byte count that
-// must be present before the record's trailing CRC16.
+// hm{1,2,4}chAssignment (verified on-air against an HM-1200). record_len is the number of
+// field bytes, without the record's trailing CRC16.
 struct HmModelLayout {
   uint8_t channel_count;
-  uint8_t min_len;
+  uint8_t record_len;
   uint8_t ac_voltage;
   uint8_t ac_current;
   uint8_t ac_power;
@@ -319,11 +319,10 @@ constexpr HmModelLayout HMS_4CH_LAYOUT = {
     64,
     {{2, 6, 10, 22, 14}, {4, 8, 12, 24, 18}, {26, 30, 34, 46, 38}, {28, 32, 36, 48, 42}}};
 // HMS-450/500 "v2" (serial prefix 1125/1400): one DC input, but a record shaped like the 2-channel
-// one, with the second channel's yield slots carrying the event code and reactive power instead.
-// Source: OpenDTU HMS_1CHv2.cpp. Ahoy instead decodes this prefix with its full 2-channel assignment
-// (reactive power at 32, event code at 40); that disagreement is unresolved and untested here, so the
-// two extra fields may be wrong on these models even though the DC/AC power values are not.
-constexpr HmModelLayout HMS_1CH_V2_LAYOUT = {1, 40, 26, 34, 30, 20, 28, 36, 38, 18, {{2, 6, 10, 22, 14}, {}, {}, {}}};
+// one with the second channel's fields at zero. Ahoy decodes it with its 2-channel assignment, as here.
+// OpenDTU HMS_1CHv2.cpp reads reactive power at 20 and the event code at 18, but both are always zero in
+// the records its layout was derived from (OpenDTU issue 1148).
+constexpr HmModelLayout HMS_1CH_V2_LAYOUT = {1, 42, 26, 34, 30, 32, 28, 36, 38, 40, {{2, 6, 10, 22, 14}, {}, {}, {}}};
 
 // HERF record layouts (OpenDTU HERF_{1CH,2CH,4CH}.cpp; Ahoy has no HERF support). HERF-600/800 use
 // exactly the HMS 2-channel layout and HERF-1600/1800 the HM 4-channel one (OpenDTU's HERF_4CH is a
@@ -425,7 +424,12 @@ bool hm_parse_realtime_payload(HmModel model, const uint8_t *payload, uint8_t le
   // The assembled record is field data starting at byte 0 (it does NOT begin with the 0x0B command
   // byte, which only appears in the request). Per-model offsets come from the layout table above.
   const HmModelLayout *layout = hm_model_layout(model);
-  if (payload == nullptr || telemetry == nullptr || layout == nullptr || len < layout->min_len) {
+  if (payload == nullptr || telemetry == nullptr || layout == nullptr || len < layout->record_len) {
+    return false;
+  }
+  // A longer record belongs to another model and would decode to plausible nonsense. No HERF-300 record
+  // has been seen yet, so its exact length is not enforced.
+  if (len != layout->record_len && layout != &HERF_1CH_LAYOUT) {
     return false;
   }
   HmTelemetry out;

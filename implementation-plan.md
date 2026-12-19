@@ -175,8 +175,8 @@ Remaining tasks:
 1. Work through `tests/manual/hms_cmt/README.md` against a real HMS inverter.
    The 3-wire SPI transport (step 1, both hardware and bit-banged) and the frequency binding (step 3) are the
    two parts with no upstream equivalent to fall back on.
-2. Resolve the HMS-450/500 v2 layout disagreement between OpenDTU and Ahoy
-   (reactive power and event-code offsets) from a real record.
+2. Confirm the HMS-450/500 v2 reactive power offset (32, from Ahoy) with a
+   record where it is not zero. Length and event code are settled.
 3. Confirm the HMS persistent power-limit control word (`0x0003`) on hardware.
 4. Consider per-inverter frequencies if a multi-HMS setup needs them (today the
    working frequency is hub-wide, as in OpenDTU).
