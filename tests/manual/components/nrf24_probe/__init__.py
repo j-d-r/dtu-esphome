@@ -1,15 +1,17 @@
 import esphome.codegen as cg
 import esphome.config_validation as cv
-from esphome.const import CONF_ID
+from esphome.const import (
+    CONF_CS_PIN,
+    CONF_ID,
+    CONF_IRQ_PIN,
+    CONF_MISO_PIN,
+    CONF_MOSI_PIN,
+)
 
 CODEOWNERS = ["@swifty99"]
 
 CONF_CE_PIN = "ce_pin"
-CONF_CS_PIN = "cs_pin"
 CONF_SCK_PIN = "sck_pin"
-CONF_MOSI_PIN = "mosi_pin"
-CONF_MISO_PIN = "miso_pin"
-CONF_IRQ_PIN = "irq_pin"
 
 nrf24_probe_ns = cg.esphome_ns.namespace("nrf24_probe")
 Nrf24Probe = nrf24_probe_ns.class_("Nrf24Probe", cg.Component)

@@ -4,9 +4,14 @@ import esphome.codegen as cg
 from esphome.components import sensor
 import esphome.config_validation as cv
 from esphome.const import (
+    CONF_CHANNELS,
+    CONF_MODEL,
     CONF_NUMBER,
     CONF_PLATFORM,
+    CONF_POWER_FACTOR,
+    CONF_REACTIVE_POWER,
     CONF_SIGNAL_STRENGTH,
+    CONF_TEMPERATURE,
     DEVICE_CLASS_CURRENT,
     DEVICE_CLASS_ENERGY,
     DEVICE_CLASS_FREQUENCY,
@@ -39,15 +44,10 @@ from .const import (
     CONF_AC_FREQUENCY,
     CONF_AC_POWER,
     CONF_AC_VOLTAGE,
-    CONF_CHANNELS,
     CONF_DC_CURRENT,
     CONF_DC_POWER,
     CONF_DC_VOLTAGE,
     CONF_INVERTER_ID,
-    CONF_MODEL,
-    CONF_POWER_FACTOR,
-    CONF_REACTIVE_POWER,
-    CONF_TEMPERATURE,
     CONF_YIELD_TODAY,
     CONF_YIELD_TOTAL,
 )
