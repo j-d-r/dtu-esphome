@@ -1,7 +1,7 @@
 import esphome.codegen as cg
 from esphome.components import text_sensor
 import esphome.config_validation as cv
-from esphome.const import ENTITY_CATEGORY_DIAGNOSTIC
+from esphome.const import CONF_STATUS, ENTITY_CATEGORY_DIAGNOSTIC
 
 from . import HoymilesDtuBase, HoymilesDtuInverter
 from .const import (
@@ -10,7 +10,6 @@ from .const import (
     CONF_LAST_RADIO_ERROR,
     CONF_LAST_RX_PAYLOAD,
     CONF_LAST_SEEN,
-    CONF_STATUS,
 )
 
 # Text sensors by the id they need.

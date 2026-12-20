@@ -11,7 +11,7 @@ from esphome.components.hoymiles_dtu_base import (
     validate_inverter_radio,
 )
 import esphome.config_validation as cv
-from esphome.const import CONF_ID
+from esphome.const import CONF_ID, CONF_IRQ_PIN
 
 # DTU hub for HM-series inverters on an nRF24L01+ (2.4 GHz): an ESPHome SPI device plus
 # CE and an optional IRQ line. Everything radio-independent is in hoymiles_dtu_base.
@@ -20,7 +20,6 @@ DEPENDENCIES = ["spi"]
 AUTO_LOAD = ["hoymiles_dtu_base"]
 
 CONF_CE_PIN = "ce_pin"
-CONF_IRQ_PIN = "irq_pin"
 CONF_PA_LEVEL = "pa_level"
 
 HoymilesDtuRf24 = hoymiles_dtu_ns.class_("HoymilesDtuRf24", HoymilesDtuBase)
