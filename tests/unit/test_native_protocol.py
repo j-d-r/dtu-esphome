@@ -4,10 +4,15 @@ This keeps the on-device decoder (components/hoymiles_dtu_base/protocol.cpp) und
 without a parallel Python re-implementation.
 """
 
-import ast
-import contextlib
 from pathlib import Path
 import subprocess
+import sys
+
+import pytest
+
+pytest.importorskip("esphome")
+sys.path.insert(0, str(Path(__file__).parents[2] / "components"))
+from hoymiles_dtu_base import MODELS  # noqa: E402
 
 REPO = Path(__file__).parents[2]
 COMPONENT = REPO / "components" / "hoymiles_dtu_base"
@@ -48,60 +53,23 @@ def test_native_protocol(tmp_path, compiler):
     assert run_result.returncode == 0, run_result.stdout
 
 
-def _models() -> dict[str, int]:
-    """DC inputs per model from the component's MODELS table, read without esphome.
-
-    Module-level literal assignments (radio names) are evaluated as is; Family(...) is
-    replaced by its channel count.
-    """
-
-    def family(radio, channels, prefixes):
-        return channels
-
-    namespace = {"Family": family}
-    tree = ast.parse((COMPONENT / "__init__.py").read_text())
-    for node in tree.body:
-        if not isinstance(node, ast.Assign) or len(node.targets) != 1:
-            continue
-        target = node.targets[0]
-        if not isinstance(target, ast.Name):
-            continue
-        if target.id == "MODELS":
-            expression = ast.Expression(node.value)
-            return eval(compile(expression, "MODELS", "eval"), namespace)
-        value = node.value
-        if (
-            isinstance(value, ast.Call)
-            and isinstance(value.func, ast.Name)
-            and value.func.id == "Family"
-        ):
-            code = compile(ast.Expression(value), target.id, "eval")
-            namespace[target.id] = eval(code, namespace)
-            continue
-        with contextlib.suppress(ValueError):
-            namespace[target.id] = ast.literal_eval(value)
-    raise AssertionError("MODELS not found")
-
-
-def test_models_match_cpp(tmp_path, compiler):
-    """Names and channel counts (config warnings) in MODELS must agree with protocol.cpp."""
-    models = _models()
+def test_layout_inputs_match_cpp(tmp_path, compiler):
+    """A family's DC inputs (config warnings) must be those of its layout in protocol.cpp."""
+    families = list(MODELS.values())
     lines = "\n".join(
-        f'  std::printf("%s/%u\\n", hm_model_to_string({model.upper()}), '
-        f"hm_model_channel_count({model.upper()}));"
-        for model in models
+        f'  std::printf("%u\\n", {family.layout}.channel_count);' for family in families
     )
-    program = tmp_path / "channel_counts.cpp"
+    program = tmp_path / "inputs.cpp"
     program.write_text(
         '#include "protocol.h"\n#include <cstdio>\n#include <cstring>\n'
         # protocol.cpp needs this ESPHome function; stubbed like in test_protocol.cpp.
         "namespace esphome {\n"
         "void get_mac_address_raw(uint8_t *mac) { memset(mac, 0, 6); }\n"
         "}  // namespace esphome\n"
-        "using namespace esphome::hoymiles_dtu;\n"
+        "using namespace esphome;\n"
         f"int main() {{\n{lines}\n  return 0;\n}}\n"
     )
-    binary = tmp_path / "channel_counts"
+    binary = tmp_path / "inputs"
     compile_result = subprocess.run(
         [
             compiler,
@@ -123,11 +91,7 @@ def test_models_match_cpp(tmp_path, compiler):
     output = subprocess.run(
         [str(binary)], text=True, stdout=subprocess.PIPE, check=True
     ).stdout
-    # hms_450_v2 -> HMS-450 v2
-    assert output.splitlines() == [
-        f"{model.upper().replace('_V2', ' v2').replace('_', '-')}/{channels}"
-        for model, channels in models.items()
-    ]
+    assert [int(n) for n in output.split()] == [f.channels for f in families]
 
 
 def test_rp2_dtu_serial(tmp_path, compiler):

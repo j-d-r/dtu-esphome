@@ -30,6 +30,7 @@ class HoymilesDtuRf24 : public HoymilesDtuBase {
   void read_available_packets_();
   void log_exchange_summary(bool success, const char *error, uint32_t now) override;
   void stop_radio() override { radio_.stop_listening(); }
+  bool is_hms() const override { return false; }
 
   Nrf24l01 radio_;
   // The inverter's TX/ACK address, set once per exchange by begin_exchange.

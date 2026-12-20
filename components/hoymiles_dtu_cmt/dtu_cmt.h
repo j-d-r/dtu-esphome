@@ -51,6 +51,7 @@ class HoymilesDtuCmt : public HoymilesDtuBase {
   void read_available_packets_();
   void log_exchange_summary(bool success, const char *error, uint32_t now) override;
   void stop_radio() override { radio_.sleep(); }
+  bool is_hms() const override { return true; }
 
   Cmt2300a radio_;
   HmCmtRegion region_{HM_REGION_EU};

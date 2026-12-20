@@ -258,10 +258,8 @@ static void test_decode_hms_1ch() {
   put16(p, 28, 1);       // evt
   HmTelemetry t;
   // An HMS 1-channel record is byte-for-byte an HM 1-channel record.
-  CHECK(hm_model_channel_count(HMS_500) == 1);
-  CHECK(hm_model_is_hms(HMS_500));
-  CHECK(!hm_model_is_hms(HM_400));
-  CHECK(hm_parse_realtime_payload(HMS_500, p, 30, &t));
+  CHECK(HM_1CH_LAYOUT.channel_count == 1);
+  CHECK(hm_parse_realtime_payload(HM_1CH_LAYOUT, p, 30, &t));
   CHECK_CHANNEL(t, 0, 350.0f, 4.0f, 140.0f, 900.0f, 250.0f);
   // Q and PF as an HMS-450-1T sent them (OpenDTU issue 2091): only Q carries the sign.
   CHECK_AC(t, 229.5f, 49.98f, 138.0f, -15.2f, 0.6f, 0.997f, 31.0f, 1);
@@ -286,18 +284,18 @@ static void test_decode_hms_1ch_v2() {
   put16(p, 38, 322);     // temp 32.2
   put16(p, 40, 7);       // evt
   HmTelemetry t;
-  CHECK(hm_model_channel_count(HMS_500_V2) == 1);
-  CHECK(hm_parse_realtime_payload(HMS_500_V2, p, 42, &t));
+  CHECK(HMS_1CH_V2_LAYOUT.channel_count == 1);
+  CHECK(hm_parse_realtime_payload(HMS_1CH_V2_LAYOUT, p, 42, &t));
   CHECK_CHANNEL(t, 0, 360.0f, 4.1f, 147.0f, 950.0f, 260.0f);
   CHECK_AC(t, 230.1f, 50.02f, 145.0f, 4.0f, 0.63f, 0.995f, 32.2f, 7);
-  CHECK(!hm_parse_realtime_payload(HMS_500_V2, p, 41, &t));
+  CHECK(!hm_parse_realtime_payload(HMS_1CH_V2_LAYOUT, p, 41, &t));
 
   // A real HMS-500 v2 record with its CRC16 (OpenDTU issue 1148).
   const uint8_t real[44] = {0x00, 0x01, 0x01, 0x7D, 0x00, 0x00, 0x00, 0xDD, 0x00, 0x00, 0x03, 0x4D, 0x00, 0x00, 0x00,
                             0x00, 0x33, 0xB1, 0x00, 0x00, 0x00, 0x00, 0x03, 0x79, 0x00, 0x00, 0x09, 0x19, 0x13, 0x83,
                             0x03, 0x20, 0x00, 0x00, 0x00, 0x22, 0x03, 0xE7, 0x01, 0x9D, 0x00, 0x59, 0x00, 0x37};
   CHECK(hm_payload_crc_valid(real, sizeof(real)));
-  CHECK(hm_parse_realtime_payload(HMS_500_V2, real, sizeof(real) - 2, &t));
+  CHECK(hm_parse_realtime_payload(HMS_1CH_V2_LAYOUT, real, sizeof(real) - 2, &t));
   CHECK_NEAR(t.channels[0].dc_voltage, 38.1f);
   CHECK_NEAR(t.channels[0].dc_current, 2.21f);
   CHECK_NEAR(t.channels[0].dc_power, 84.5f);
@@ -319,17 +317,17 @@ static void test_record_length() {
   memset(p, 0, sizeof(p));
   HmTelemetry t;
   const struct {
-    HmModel model;
+    const HmModelLayout &layout;
     uint8_t len;
-  } cases[] = {{HM_400, 30},  {HM_800, 42},   {HM_1200, 62},  {HMS_500, 30},  {HMS_500_V2, 42},
-               {HMS_800, 42}, {HMS_2000, 66}, {HERF_800, 42}, {HERF_1800, 62}};
+  } cases[] = {{HM_1CH_LAYOUT, 30},     {HM_2CH_LAYOUT, 42},  {HM_4CH_LAYOUT, 62},
+               {HMS_1CH_V2_LAYOUT, 42}, {HMS_2CH_LAYOUT, 42}, {HMS_4CH_LAYOUT, 66}};
   for (const auto &c : cases) {
-    CHECK(hm_parse_realtime_payload(c.model, p, c.len, &t));
-    CHECK(!hm_parse_realtime_payload(c.model, p, c.len - 1, &t));
-    CHECK(!hm_parse_realtime_payload(c.model, p, c.len + 1, &t));
-    CHECK(!hm_parse_realtime_payload(c.model, p, c.len + 2, &t));  // the CRC16 must not be counted
+    CHECK(hm_parse_realtime_payload(c.layout, p, c.len, &t));
+    CHECK(!hm_parse_realtime_payload(c.layout, p, c.len - 1, &t));
+    CHECK(!hm_parse_realtime_payload(c.layout, p, c.len + 1, &t));
+    CHECK(!hm_parse_realtime_payload(c.layout, p, c.len + 2, &t));  // the CRC16 must not be counted
   }
-  CHECK(hm_parse_realtime_payload(HERF_300, p, 44, &t));  // exact length unknown, only a minimum
+  CHECK(hm_parse_realtime_payload(HERF_1CH_LAYOUT, p, 44, &t));  // exact length unknown, only a minimum
 }
 
 static void test_decode_hms_2ch() {
@@ -354,8 +352,8 @@ static void test_decode_hms_2ch() {
   put16(p, 38, 335);     // temp 33.5
   put16(p, 40, 2);       // evt
   HmTelemetry t;
-  CHECK(hm_model_channel_count(HMS_800) == 2);
-  CHECK(hm_parse_realtime_payload(HMS_800, p, 42, &t));
+  CHECK(HMS_2CH_LAYOUT.channel_count == 2);
+  CHECK(hm_parse_realtime_payload(HMS_2CH_LAYOUT, p, 42, &t));
   CHECK_CHANNEL(t, 0, 340.0f, 4.8f, 163.0f, 700.0f, 300.0f);
   CHECK_CHANNEL(t, 1, 345.0f, 5.0f, 172.0f, 750.0f, 310.0f);
   CHECK_AC(t, 231.0f, 50.0f, 330.0f, 7.0f, 1.43f, 0.99f, 33.5f, 2);
@@ -363,7 +361,7 @@ static void test_decode_hms_2ch() {
   CHECK_NEAR(t.yield_total, 610.0f);
   // The same bytes decoded as an HM 2-channel record must NOT match: the families differ.
   HmTelemetry hm;
-  CHECK(hm_parse_realtime_payload(HM_800, p, 42, &hm));
+  CHECK(hm_parse_realtime_payload(HM_2CH_LAYOUT, p, 42, &hm));
   CHECK(!near(hm.channels[0].dc_current, t.channels[0].dc_current));
 }
 
@@ -385,75 +383,11 @@ static void test_decode_herf_1ch() {
   put16(p, 38, 287);     // temp 28.7
   put16(p, 40, 25);      // q 2.5 and evt 25 (same slot)
   HmTelemetry t;
-  CHECK(hm_model_channel_count(HERF_300) == 1);
-  CHECK(!hm_model_is_hms(HERF_300));
-  CHECK(strcmp(hm_model_to_string(HERF_300), "HERF-300") == 0);
-  CHECK(hm_parse_realtime_payload(HERF_300, p, 42, &t));
+  CHECK(HERF_1CH_LAYOUT.channel_count == 1);
+  CHECK(hm_parse_realtime_payload(HERF_1CH_LAYOUT, p, 42, &t));
   CHECK_CHANNEL(t, 0, 330.0f, 5.2f, 171.6f, 640.0f, 120.0f);
   CHECK_AC(t, 229.8f, 49.98f, 165.0f, 2.5f, 0.72f, 0.998f, 28.7f, 25);
-  CHECK(!hm_parse_realtime_payload(HERF_300, p, 41, &t));
-}
-
-static bool same_telemetry(const HmTelemetry &a, const HmTelemetry &b) {
-  if (a.ac_voltage != b.ac_voltage || a.ac_current != b.ac_current || a.ac_power != b.ac_power ||
-      a.reactive_power != b.reactive_power || a.ac_frequency != b.ac_frequency || a.power_factor != b.power_factor ||
-      a.temperature != b.temperature || a.yield_today != b.yield_today || a.yield_total != b.yield_total ||
-      a.event_code != b.event_code) {
-    return false;
-  }
-  for (uint8_t i = 0; i < HM_MAX_CHANNELS; i++) {
-    const HmChannelData &x = a.channels[i];
-    const HmChannelData &y = b.channels[i];
-    if (x.dc_voltage != y.dc_voltage || x.dc_current != y.dc_current || x.dc_power != y.dc_power ||
-        x.yield_today != y.yield_today || x.yield_total != y.yield_total) {
-      return false;
-    }
-  }
-  return true;
-}
-
-// Every model decodes like the one of its family whose fields the tests above check one by one, and
-// only HMS models get the HMS power-limit encoding.
-static void test_model_families() {
-  const struct {
-    HmModel model;
-    HmModel reference;
-    uint8_t record_len;
-    bool is_hms;
-  } cases[] = {
-      {HM_300, HM_400, 30, false},        {HM_350, HM_400, 30, false},     {HM_400, HM_400, 30, false},
-      {HM_600, HM_800, 42, false},        {HM_700, HM_800, 42, false},     {HM_800, HM_800, 42, false},
-      {HM_1000, HM_1200, 62, false},      {HM_1200, HM_1200, 62, false},   {HM_1500, HM_1200, 62, false},
-      {HMS_300, HM_400, 30, true},        {HMS_350, HM_400, 30, true},     {HMS_400, HM_400, 30, true},
-      {HMS_450, HM_400, 30, true},        {HMS_500, HM_400, 30, true},     {HMS_450_V2, HMS_500_V2, 42, true},
-      {HMS_500_V2, HMS_500_V2, 42, true}, {HMS_600, HMS_800, 42, true},    {HMS_700, HMS_800, 42, true},
-      {HMS_800, HMS_800, 42, true},       {HMS_900, HMS_800, 42, true},    {HMS_1000, HMS_800, 42, true},
-      {HMS_1600, HMS_2000, 66, true},     {HMS_1800, HMS_2000, 66, true},  {HMS_2000, HMS_2000, 66, true},
-      {HERF_300, HERF_300, 42, false},    {HERF_600, HMS_800, 42, false},  {HERF_800, HMS_800, 42, false},
-      {HERF_1600, HM_1200, 62, false},    {HERF_1800, HM_1200, 62, false},
-  };
-  // A distinct value everywhere, so that any two layouts decode it differently.
-  uint8_t p[HM_MAX_PAYLOAD_SIZE];
-  for (size_t i = 0; i < sizeof(p); i++) {
-    p[i] = static_cast<uint8_t>(i * 7 + 3);
-  }
-  int index = 0;
-  for (const auto &c : cases) {
-    CHECK(c.model == index);  // one row per model, in enum order
-    index++;
-    HmTelemetry decoded;
-    HmTelemetry reference;
-    const bool same = hm_parse_realtime_payload(c.model, p, c.record_len, &decoded) &&
-                      hm_parse_realtime_payload(c.reference, p, c.record_len, &reference) &&
-                      hm_model_channel_count(c.model) == hm_model_channel_count(c.reference) &&
-                      same_telemetry(decoded, reference);
-    if (!same || hm_model_is_hms(c.model) != c.is_hms) {
-      std::printf("FAIL %s:%d: %s decoded as another family\n", __FILE__, __LINE__, hm_model_to_string(c.model));
-      g_failures++;
-    }
-  }
-  CHECK(index == HERF_1800 + 1);
-  CHECK(strcmp(hm_model_to_string(HERF_1600), "HERF-1600") == 0);
+  CHECK(!hm_parse_realtime_payload(HERF_1CH_LAYOUT, p, 41, &t));
 }
 
 // Packets that are only wrong in their fragment number or length: the CRC8 is valid.
@@ -539,8 +473,8 @@ static void test_decode_hms_4ch() {
   put16(p, 62, 341);     // temp 34.1
   put16(p, 64, 3);       // evt
   HmTelemetry t;
-  CHECK(hm_model_channel_count(HMS_2000) == 4);
-  CHECK(hm_parse_realtime_payload(HMS_2000, p, 66, &t));
+  CHECK(HMS_4CH_LAYOUT.channel_count == 4);
+  CHECK(hm_parse_realtime_payload(HMS_4CH_LAYOUT, p, 66, &t));
   CHECK_CHANNEL(t, 0, 330.0f, 3.0f, 99.0f, 400.0f, 100.0f);
   CHECK_CHANNEL(t, 1, 332.0f, 3.1f, 102.0f, 420.0f, 110.0f);
   CHECK_CHANNEL(t, 2, 328.0f, 3.2f, 105.0f, 430.0f, 120.0f);
@@ -548,7 +482,7 @@ static void test_decode_hms_4ch() {
   CHECK_AC(t, 232.0f, 49.99f, 410.0f, 9.0f, 1.77f, 0.985f, 34.1f, 3);
   CHECK_NEAR(t.yield_today, 1690.0f);
   CHECK_NEAR(t.yield_total, 460.0f);
-  CHECK(!hm_parse_realtime_payload(HMS_2000, p, 65, &t));
+  CHECK(!hm_parse_realtime_payload(HMS_4CH_LAYOUT, p, 65, &t));
 }
 
 static void test_frame_parse_and_assembly() {
@@ -663,14 +597,14 @@ static void test_decode_1ch() {
   put16(p, 26, 313);    // temp 31.3 C
   put16(p, 28, 5);      // evt
   HmTelemetry t;
-  CHECK(hm_model_channel_count(HM_400) == 1);
-  CHECK(hm_parse_realtime_payload(HM_400, p, 30, &t));
+  CHECK(HM_1CH_LAYOUT.channel_count == 1);
+  CHECK(hm_parse_realtime_payload(HM_1CH_LAYOUT, p, 30, &t));
   CHECK_CHANNEL(t, 0, 40.0f, 8.5f, 340.0f, 1234.0f, 888.6f);
   CHECK_AC(t, 238.2f, 49.99f, 335.0f, 10.0f, 1.41f, 0.999f, 31.3f, 5);
   CHECK_NEAR(t.yield_today, 1234.0f);
   CHECK_NEAR(t.yield_total, 888.6f);
   // Below the minimum record length must fail.
-  CHECK(!hm_parse_realtime_payload(HM_400, p, 29, &t));
+  CHECK(!hm_parse_realtime_payload(HM_1CH_LAYOUT, p, 29, &t));
 }
 
 static void test_decode_2ch() {
@@ -695,8 +629,8 @@ static void test_decode_2ch() {
   put16(p, 38, 280);     // temp 28.0
   put16(p, 40, 6);       // evt
   HmTelemetry t;
-  CHECK(hm_model_channel_count(HM_800) == 2);
-  CHECK(hm_parse_realtime_payload(HM_800, p, 42, &t));
+  CHECK(HM_2CH_LAYOUT.channel_count == 2);
+  CHECK(hm_parse_realtime_payload(HM_2CH_LAYOUT, p, 42, &t));
   CHECK_CHANNEL(t, 0, 350.0f, 5.0f, 175.0f, 600.0f, 400.0f);
   CHECK_CHANNEL(t, 1, 348.0f, 5.2f, 180.0f, 650.0f, 410.0f);
   CHECK_AC(t, 230.0f, 50.01f, 355.0f, 5.0f, 1.55f, 0.98f, 28.0f, 6);
@@ -734,8 +668,8 @@ static void test_decode_4ch() {
   put16(p, 58, 313);     // temp 31.3
   put16(p, 60, 7);       // evt
   HmTelemetry t;
-  CHECK(hm_model_channel_count(HM_1200) == 4);
-  CHECK(hm_parse_realtime_payload(HM_1200, p, 62, &t));
+  CHECK(HM_4CH_LAYOUT.channel_count == 4);
+  CHECK(hm_parse_realtime_payload(HM_4CH_LAYOUT, p, 62, &t));
   // Inputs 1/2 and 3/4 share a voltage.
   CHECK_CHANNEL(t, 0, 330.0f, 2.5f, 80.0f, 100.0f, 100.0f);
   CHECK_CHANNEL(t, 1, 330.0f, 2.6f, 85.0f, 110.0f, 110.0f);
@@ -746,7 +680,7 @@ static void test_decode_4ch() {
   CHECK_NEAR(t.yield_total, 460.0f);
   // Negative temperature (two's complement) decodes as a signed value.
   put16(p, 58, 0xFFCE);  // -50 -> -5.0 C
-  CHECK(hm_parse_realtime_payload(HM_1200, p, 62, &t));
+  CHECK(hm_parse_realtime_payload(HM_4CH_LAYOUT, p, 62, &t));
   CHECK_NEAR(t.temperature, -5.0f);
 }
 
@@ -792,7 +726,7 @@ static void test_decode_4ch_golden_capture() {
   CHECK(!hm_payload_crc_valid(payload, 2));
   CHECK(!hm_payload_crc_valid(nullptr, plen));
   HmTelemetry t;
-  CHECK(hm_parse_realtime_payload(HM_1200, payload, plen - 2, &t));
+  CHECK(hm_parse_realtime_payload(HM_4CH_LAYOUT, payload, plen - 2, &t));
   CHECK_NEAR(t.ac_voltage, 236.8f);
   CHECK_NEAR(t.ac_frequency, 49.99f);
   CHECK_NEAR(t.ac_power, 15.2f);
@@ -834,7 +768,6 @@ int main() {
   test_decode_hms_2ch();
   test_decode_hms_4ch();
   test_decode_herf_1ch();
-  test_model_families();
   if (g_failures == 0) {
     std::printf("OK: all native protocol tests passed\n");
     return 0;

@@ -4,7 +4,6 @@
 #include "esphome/core/helpers.h"
 
 #include <cstring>
-#include <iterator>
 
 #ifdef USE_RP2
 #include <pico/unique_id.h>
@@ -213,37 +212,7 @@ bool hm_payload_crc_valid(const uint8_t *payload, uint8_t len) {
   return hm_crc16(payload, len - 2) == encode_value<uint16_t>(&payload[len - 2]);
 }
 
-namespace {
-
-// Byte offsets of one DC channel's fields within the assembled realtime record. SHARED_DC_VOLTAGE
-// means the input shares the previous channel's voltage reading (Ahoy CALC_UDC_CH: on 4-channel
-// inverters the two inputs of an MPPT pair report a single voltage).
-constexpr uint8_t SHARED_DC_VOLTAGE = 0xFF;
-struct HmChannelLayout {
-  uint8_t dc_voltage;
-  uint8_t dc_current;
-  uint8_t dc_power;
-  uint8_t yield_today;
-  uint8_t yield_total;
-};
-
-// Realtime record layout for a model family. Offsets mirror Ahoy src/hm/hmDefines.h
-// hm{1,2,4}chAssignment (verified on-air against an HM-1200). record_len is the number of
-// field bytes, without the record's trailing CRC16.
-struct HmModelLayout {
-  uint8_t channel_count;
-  uint8_t record_len;
-  uint8_t ac_voltage;
-  uint8_t ac_current;
-  uint8_t ac_power;
-  uint8_t reactive_power;
-  uint8_t ac_frequency;
-  uint8_t power_factor;
-  uint8_t temperature;
-  uint8_t event_code;
-  HmChannelLayout channels[HM_MAX_CHANNELS];
-};
-
+// Offsets of the fields in the record assembled from the packets.
 constexpr HmModelLayout HM_1CH_LAYOUT = {1, 30, 14, 22, 18, 20, 16, 24, 26, 28, {{2, 4, 6, 12, 8}, {}, {}, {}}};
 constexpr HmModelLayout HM_2CH_LAYOUT = {
     2, 42, 26, 34, 30, 32, 28, 36, 38, 40, {{2, 4, 6, 22, 14}, {8, 10, 12, 24, 18}, {}, {}}};
@@ -259,12 +228,6 @@ constexpr HmModelLayout HM_4CH_LAYOUT = {
     58,
     60,
     {{2, 4, 8, 20, 12}, {SHARED_DC_VOLTAGE, 6, 10, 22, 16}, {24, 26, 30, 42, 34}, {SHARED_DC_VOLTAGE, 28, 32, 44, 38}}};
-
-// HMS record layouts. Offsets mirror Ahoy src/hms/hmsDefines.h hms{1,2,4}chAssignment and OpenDTU
-// HMS_{1CH,2CH,4CH}.cpp, which agree byte for byte. Note the HMS 1-channel record is laid out
-// exactly like the HM 1-channel one (so HMS_1CH_LAYOUT is HM_1CH_LAYOUT), while the HMS 2-/4-channel
-// records interleave the DC channels differently than their HM counterparts and, on 4 channels,
-// report a separate voltage per input instead of one per MPPT pair.
 constexpr HmModelLayout HMS_2CH_LAYOUT = {
     2, 42, 26, 34, 30, 32, 28, 36, 38, 40, {{2, 6, 10, 22, 14}, {4, 8, 12, 24, 18}, {}, {}}};
 constexpr HmModelLayout HMS_4CH_LAYOUT = {
@@ -279,59 +242,25 @@ constexpr HmModelLayout HMS_4CH_LAYOUT = {
     62,
     64,
     {{2, 6, 10, 22, 14}, {4, 8, 12, 24, 18}, {26, 30, 34, 46, 38}, {28, 32, 36, 48, 42}}};
-// HMS-450/500 "v2" (serial prefix 1125/1400): one DC input, but a record shaped like the 2-channel
-// one with the second channel's fields at zero. Ahoy decodes it with its 2-channel assignment, as here.
-// OpenDTU HMS_1CHv2.cpp reads reactive power at 20 and the event code at 18, but both are always zero in
-// the records its layout was derived from (OpenDTU issue 1148).
 constexpr HmModelLayout HMS_1CH_V2_LAYOUT = {1, 42, 26, 34, 30, 32, 28, 36, 38, 40, {{2, 6, 10, 22, 14}, {}, {}, {}}};
-
-// HERF record layouts (OpenDTU HERF_{1CH,2CH,4CH}.cpp; Ahoy has no HERF support). HERF-600/800 use
-// exactly the HMS 2-channel layout and HERF-1600/1800 the HM 4-channel one (OpenDTU's HERF_4CH is a
-// subclass of HM_4CH). HERF-300 has its own: the DC field offsets of the HMS-450/500 v2 record, with
-// the AC fields of a 2-channel record. OpenDTU marks its reactive power, temperature and event code
-// "to be verified", and reads both reactive power and the event code from offset 40.
 constexpr HmModelLayout HERF_1CH_LAYOUT = {1, 42, 26, 34, 30, 40, 28, 36, 38, 40, {{2, 6, 10, 22, 14}, {}, {}, {}}};
 
-struct HmModelInfo {
-  const char *name;
-  const HmModelLayout *layout;
-};
-
-// Indexed by HmModel, so the rows are in the enum's order.
-constexpr HmModelInfo HM_MODELS[] = {
-    {"HM-300", &HM_1CH_LAYOUT},         {"HM-350", &HM_1CH_LAYOUT},    {"HM-400", &HM_1CH_LAYOUT},
-    {"HM-600", &HM_2CH_LAYOUT},         {"HM-700", &HM_2CH_LAYOUT},    {"HM-800", &HM_2CH_LAYOUT},
-    {"HM-1000", &HM_4CH_LAYOUT},        {"HM-1200", &HM_4CH_LAYOUT},   {"HM-1500", &HM_4CH_LAYOUT},
-    {"HMS-300", &HM_1CH_LAYOUT},        {"HMS-350", &HM_1CH_LAYOUT},   {"HMS-400", &HM_1CH_LAYOUT},
-    {"HMS-450", &HM_1CH_LAYOUT},        {"HMS-500", &HM_1CH_LAYOUT},   {"HMS-450 v2", &HMS_1CH_V2_LAYOUT},
-    {"HMS-500 v2", &HMS_1CH_V2_LAYOUT}, {"HMS-600", &HMS_2CH_LAYOUT},  {"HMS-700", &HMS_2CH_LAYOUT},
-    {"HMS-800", &HMS_2CH_LAYOUT},       {"HMS-900", &HMS_2CH_LAYOUT},  {"HMS-1000", &HMS_2CH_LAYOUT},
-    {"HMS-1600", &HMS_4CH_LAYOUT},      {"HMS-1800", &HMS_4CH_LAYOUT}, {"HMS-2000", &HMS_4CH_LAYOUT},
-    {"HERF-300", &HERF_1CH_LAYOUT},     {"HERF-600", &HMS_2CH_LAYOUT}, {"HERF-800", &HMS_2CH_LAYOUT},
-    {"HERF-1600", &HM_4CH_LAYOUT},      {"HERF-1800", &HM_4CH_LAYOUT},
-};
-static_assert(std::size(HM_MODELS) == HERF_1800 + 1, "one row per HmModel");
-
-}  // namespace
-
-uint8_t hm_model_channel_count(HmModel model) { return HM_MODELS[model].layout->channel_count; }
-
-bool hm_parse_realtime_payload(HmModel model, const uint8_t *payload, uint8_t len, HmTelemetry *telemetry) {
+bool hm_parse_realtime_payload(const HmModelLayout &layout, const uint8_t *payload, uint8_t len,
+                               HmTelemetry *telemetry) {
   // The assembled record is field data starting at byte 0 (it does NOT begin with the 0x0B command
-  // byte, which only appears in the request). Per-model offsets come from the layout table above.
-  const HmModelLayout *layout = HM_MODELS[model].layout;
-  if (payload == nullptr || telemetry == nullptr || len < layout->record_len) {
+  // byte, which only appears in the request). The offsets come from the layouts above.
+  if (payload == nullptr || telemetry == nullptr || len < layout.record_len) {
     return false;
   }
   // A longer record belongs to another model and would decode to plausible nonsense. No HERF-300 record
   // has been seen yet, so its exact length is not enforced.
-  if (len != layout->record_len && layout != &HERF_1CH_LAYOUT) {
+  if (len != layout.record_len && &layout != &HERF_1CH_LAYOUT) {
     return false;
   }
   HmTelemetry out;
   float previous_dc_voltage = 0.0f;
-  for (uint8_t c = 0; c < layout->channel_count; c++) {
-    const HmChannelLayout &ch = layout->channels[c];
+  for (uint8_t c = 0; c < layout.channel_count; c++) {
+    const HmChannelLayout &ch = layout.channels[c];
     previous_dc_voltage = ch.dc_voltage == SHARED_DC_VOLTAGE ? previous_dc_voltage
                                                              : encode_value<uint16_t>(&payload[ch.dc_voltage]) / 10.0f;
     out.channels[c].dc_voltage = previous_dc_voltage;
@@ -342,19 +271,17 @@ bool hm_parse_realtime_payload(HmModel model, const uint8_t *payload, uint8_t le
     out.yield_today += out.channels[c].yield_today;
     out.yield_total += out.channels[c].yield_total;
   }
-  out.ac_voltage = encode_value<uint16_t>(&payload[layout->ac_voltage]) / 10.0f;
-  out.ac_frequency = encode_value<uint16_t>(&payload[layout->ac_frequency]) / 100.0f;
-  out.ac_power = encode_value<uint16_t>(&payload[layout->ac_power]) / 10.0f;
-  out.reactive_power = encode_value<int16_t>(&payload[layout->reactive_power]) / 10.0f;
-  out.ac_current = encode_value<uint16_t>(&payload[layout->ac_current]) / 100.0f;
-  out.power_factor = encode_value<uint16_t>(&payload[layout->power_factor]) / 1000.0f;
-  out.temperature = encode_value<int16_t>(&payload[layout->temperature]) / 10.0f;
-  out.event_code = encode_value<uint16_t>(&payload[layout->event_code]);
+  out.ac_voltage = encode_value<uint16_t>(&payload[layout.ac_voltage]) / 10.0f;
+  out.ac_frequency = encode_value<uint16_t>(&payload[layout.ac_frequency]) / 100.0f;
+  out.ac_power = encode_value<uint16_t>(&payload[layout.ac_power]) / 10.0f;
+  out.reactive_power = encode_value<int16_t>(&payload[layout.reactive_power]) / 10.0f;
+  out.ac_current = encode_value<uint16_t>(&payload[layout.ac_current]) / 100.0f;
+  out.power_factor = encode_value<uint16_t>(&payload[layout.power_factor]) / 1000.0f;
+  out.temperature = encode_value<int16_t>(&payload[layout.temperature]) / 10.0f;
+  out.event_code = encode_value<uint16_t>(&payload[layout.event_code]);
   *telemetry = out;
   return true;
 }
-
-const char *hm_model_to_string(HmModel model) { return HM_MODELS[model].name; }
 
 const char *hm_status_to_string(HmStatus status) {
   switch (status) {

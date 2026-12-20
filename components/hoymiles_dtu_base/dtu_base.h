@@ -22,7 +22,10 @@ struct HmChannelSensors {
 class HoymilesDtuInverter {
  public:
   void set_serial(uint64_t serial);
-  void set_model(HmModel model) { model_ = model; }
+  void set_model(const char *name, const HmModelLayout &layout) {
+    model_name_ = name;
+    layout_ = &layout;
+  }
   SUB_SENSOR(ac_power)
   SUB_SENSOR(ac_voltage)
   SUB_SENSOR(ac_current)
@@ -51,7 +54,8 @@ class HoymilesDtuInverter {
 
   uint64_t get_serial() const { return serial_; }
   uint64_t get_radio_id() const { return radio_id_; }
-  HmModel get_model() const { return model_; }
+  const char *get_model_name() const { return model_name_; }
+  const HmModelLayout &get_layout() const { return *layout_; }
   HmStatus get_status() const { return status_; }
   uint32_t get_last_seen() const { return last_seen_ms_; }
   const char *get_last_error() const { return last_error_; }
@@ -73,7 +77,8 @@ class HoymilesDtuInverter {
 
   uint64_t serial_{0};
   uint64_t radio_id_{0};
-  HmModel model_{HM_1500};
+  const char *model_name_{nullptr};
+  const HmModelLayout *layout_{nullptr};
   HmStatus status_{OFFLINE};
   bool status_published_{false};
   bool poll_pending_{false};
@@ -148,6 +153,8 @@ class HoymilesDtuBase : public PollingComponent {
   // WARN. Not called for a failure that repeats the inverter's previous one.
   virtual void log_exchange_summary(bool success, const char *error, uint32_t now) = 0;
   virtual void stop_radio() = 0;
+  // Whether this radio talks to HMS inverters, which encode a power limit differently.
+  virtual bool is_hms() const = 0;
   // Account for one received packet: publish the raw-payload diagnostic, then either check it as a
   // DevControl confirmation or parse/deduplicate it as a realtime fragment.
   void ingest_packet_(const uint8_t *packet, uint8_t len);
