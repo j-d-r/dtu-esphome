@@ -13,7 +13,7 @@ Target hardware:
   hardware SPI host itself)
 - A CMT2300A module: the one on a Hoymiles DTU-W/DTU-Pro-S, or the
   Ahoy/OpenDTU HMS boards, or a bare CMT2300A breakout
-- An HMS inverter (`hms_*` model), producing, within a few metres for the
+- An HMS inverter, producing, within a few metres for the
   first attempt
 
 Before flashing:
@@ -23,9 +23,8 @@ Before flashing:
   bidirectional — one wire, not two.
 - Put a capacitor across the module's VCC/GND at the module, same as for an
   nRF24.
-- Set `serial:` and `model:` to your inverter. The first four printed digits
-  must match the model family (see the table in the top-level README); the build
-  warns if they do not.
+- Set `serial:` to your inverter's, and `model:` to its name (only shown in the
+  logs). The first four printed digits select the record layout.
 - Set `region:` for where you are. It selects the band, the working frequency
   and the frequency an unbound inverter listens on.
 

@@ -12,7 +12,7 @@ import pytest
 
 pytest.importorskip("esphome")
 sys.path.insert(0, str(Path(__file__).parents[2] / "components"))
-from hoymiles_dtu_base import MODELS  # noqa: E402
+from hoymiles_dtu_base import FAMILIES  # noqa: E402
 
 REPO = Path(__file__).parents[2]
 COMPONENT = REPO / "components" / "hoymiles_dtu_base"
@@ -55,9 +55,8 @@ def test_native_protocol(tmp_path, compiler):
 
 def test_layout_inputs_match_cpp(tmp_path, compiler):
     """A family's DC inputs (config warnings) must be those of its layout in protocol.cpp."""
-    families = list(MODELS.values())
     lines = "\n".join(
-        f'  std::printf("%u\\n", {family.layout}.channel_count);' for family in families
+        f'  std::printf("%u\\n", {family.layout}.channel_count);' for family in FAMILIES
     )
     program = tmp_path / "inputs.cpp"
     program.write_text(
@@ -91,7 +90,7 @@ def test_layout_inputs_match_cpp(tmp_path, compiler):
     output = subprocess.run(
         [str(binary)], text=True, stdout=subprocess.PIPE, check=True
     ).stdout
-    assert [int(n) for n in output.split()] == [f.channels for f in families]
+    assert [int(n) for n in output.split()] == [f.channels for f in FAMILIES]
 
 
 def test_rp2_dtu_serial(tmp_path, compiler):

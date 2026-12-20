@@ -257,9 +257,8 @@ static void test_decode_hms_1ch() {
   put16(p, 26, 310);     // temp 31.0
   put16(p, 28, 1);       // evt
   HmTelemetry t;
-  // An HMS 1-channel record is byte-for-byte an HM 1-channel record.
-  CHECK(HM_1CH_LAYOUT.channel_count == 1);
-  CHECK(hm_parse_realtime_payload(HM_1CH_LAYOUT, p, 30, &t));
+  CHECK(HMS_1CH_LAYOUT.channel_count == 1);
+  CHECK(hm_parse_realtime_payload(HMS_1CH_LAYOUT, p, 30, &t));
   CHECK_CHANNEL(t, 0, 350.0f, 4.0f, 140.0f, 900.0f, 250.0f);
   // Q and PF as an HMS-450-1T sent them (OpenDTU issue 2091): only Q carries the sign.
   CHECK_AC(t, 229.5f, 49.98f, 138.0f, -15.2f, 0.6f, 0.997f, 31.0f, 1);
@@ -284,18 +283,18 @@ static void test_decode_hms_1ch_v2() {
   put16(p, 38, 322);     // temp 32.2
   put16(p, 40, 7);       // evt
   HmTelemetry t;
-  CHECK(HMS_1CH_V2_LAYOUT.channel_count == 1);
-  CHECK(hm_parse_realtime_payload(HMS_1CH_V2_LAYOUT, p, 42, &t));
+  CHECK(HMS_V2_1CH_LAYOUT.channel_count == 1);
+  CHECK(hm_parse_realtime_payload(HMS_V2_1CH_LAYOUT, p, 42, &t));
   CHECK_CHANNEL(t, 0, 360.0f, 4.1f, 147.0f, 950.0f, 260.0f);
   CHECK_AC(t, 230.1f, 50.02f, 145.0f, 4.0f, 0.63f, 0.995f, 32.2f, 7);
-  CHECK(!hm_parse_realtime_payload(HMS_1CH_V2_LAYOUT, p, 41, &t));
+  CHECK(!hm_parse_realtime_payload(HMS_V2_1CH_LAYOUT, p, 41, &t));
 
   // A real HMS-500 v2 record with its CRC16 (OpenDTU issue 1148).
   const uint8_t real[44] = {0x00, 0x01, 0x01, 0x7D, 0x00, 0x00, 0x00, 0xDD, 0x00, 0x00, 0x03, 0x4D, 0x00, 0x00, 0x00,
                             0x00, 0x33, 0xB1, 0x00, 0x00, 0x00, 0x00, 0x03, 0x79, 0x00, 0x00, 0x09, 0x19, 0x13, 0x83,
                             0x03, 0x20, 0x00, 0x00, 0x00, 0x22, 0x03, 0xE7, 0x01, 0x9D, 0x00, 0x59, 0x00, 0x37};
   CHECK(hm_payload_crc_valid(real, sizeof(real)));
-  CHECK(hm_parse_realtime_payload(HMS_1CH_V2_LAYOUT, real, sizeof(real) - 2, &t));
+  CHECK(hm_parse_realtime_payload(HMS_V2_1CH_LAYOUT, real, sizeof(real) - 2, &t));
   CHECK_NEAR(t.channels[0].dc_voltage, 38.1f);
   CHECK_NEAR(t.channels[0].dc_current, 2.21f);
   CHECK_NEAR(t.channels[0].dc_power, 84.5f);
@@ -320,7 +319,7 @@ static void test_record_length() {
     const HmModelLayout &layout;
     uint8_t len;
   } cases[] = {{HM_1CH_LAYOUT, 30},     {HM_2CH_LAYOUT, 42},  {HM_4CH_LAYOUT, 62},
-               {HMS_1CH_V2_LAYOUT, 42}, {HMS_2CH_LAYOUT, 42}, {HMS_4CH_LAYOUT, 66}};
+               {HMS_V2_1CH_LAYOUT, 42}, {HMS_2CH_LAYOUT, 42}, {HMS_4CH_LAYOUT, 66}};
   for (const auto &c : cases) {
     CHECK(hm_parse_realtime_payload(c.layout, p, c.len, &t));
     CHECK(!hm_parse_realtime_payload(c.layout, p, c.len - 1, &t));
@@ -363,6 +362,12 @@ static void test_decode_hms_2ch() {
   HmTelemetry hm;
   CHECK(hm_parse_realtime_payload(HM_2CH_LAYOUT, p, 42, &hm));
   CHECK(!near(hm.channels[0].dc_current, t.channels[0].dc_current));
+}
+
+// OpenDTU HERF_2CH.cpp has the offsets of HMS_2CH.cpp, and its HERF_4CH is a subclass of HM_4CH.
+static void test_herf_2ch_4ch_layouts() {
+  CHECK(memcmp(&HERF_2CH_LAYOUT, &HMS_2CH_LAYOUT, sizeof(HmModelLayout)) == 0);
+  CHECK(memcmp(&HERF_4CH_LAYOUT, &HM_4CH_LAYOUT, sizeof(HmModelLayout)) == 0);
 }
 
 // HERF-300 per OpenDTU HERF_1CH.cpp: HMS-450/500 v2 DC offsets, 2-channel AC offsets, and both
@@ -763,6 +768,7 @@ int main() {
   test_decode_4ch();
   test_decode_4ch_golden_capture();
   test_decode_hms_1ch();
+  test_herf_2ch_4ch_layouts();
   test_decode_hms_1ch_v2();
   test_record_length();
   test_decode_hms_2ch();

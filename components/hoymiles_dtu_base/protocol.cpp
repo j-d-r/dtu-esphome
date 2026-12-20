@@ -228,6 +228,7 @@ constexpr HmModelLayout HM_4CH_LAYOUT = {
     58,
     60,
     {{2, 4, 8, 20, 12}, {SHARED_DC_VOLTAGE, 6, 10, 22, 16}, {24, 26, 30, 42, 34}, {SHARED_DC_VOLTAGE, 28, 32, 44, 38}}};
+constexpr HmModelLayout HMS_1CH_LAYOUT = HM_1CH_LAYOUT;
 constexpr HmModelLayout HMS_2CH_LAYOUT = {
     2, 42, 26, 34, 30, 32, 28, 36, 38, 40, {{2, 6, 10, 22, 14}, {4, 8, 12, 24, 18}, {}, {}}};
 constexpr HmModelLayout HMS_4CH_LAYOUT = {
@@ -242,8 +243,10 @@ constexpr HmModelLayout HMS_4CH_LAYOUT = {
     62,
     64,
     {{2, 6, 10, 22, 14}, {4, 8, 12, 24, 18}, {26, 30, 34, 46, 38}, {28, 32, 36, 48, 42}}};
-constexpr HmModelLayout HMS_1CH_V2_LAYOUT = {1, 42, 26, 34, 30, 32, 28, 36, 38, 40, {{2, 6, 10, 22, 14}, {}, {}, {}}};
+constexpr HmModelLayout HMS_V2_1CH_LAYOUT = {1, 42, 26, 34, 30, 32, 28, 36, 38, 40, {{2, 6, 10, 22, 14}, {}, {}, {}}};
 constexpr HmModelLayout HERF_1CH_LAYOUT = {1, 42, 26, 34, 30, 40, 28, 36, 38, 40, {{2, 6, 10, 22, 14}, {}, {}, {}}};
+constexpr HmModelLayout HERF_2CH_LAYOUT = HMS_2CH_LAYOUT;
+constexpr HmModelLayout HERF_4CH_LAYOUT = HM_4CH_LAYOUT;
 
 bool hm_parse_realtime_payload(const HmModelLayout &layout, const uint8_t *payload, uint8_t len,
                                HmTelemetry *telemetry) {

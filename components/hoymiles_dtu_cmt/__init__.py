@@ -8,7 +8,7 @@ from esphome.components.hoymiles_dtu_base import (
     final_validate_time_source,
     hoymiles_dtu_ns,
     register_hub,
-    validate_inverter_models,
+    validate_inverter_radio,
 )
 import esphome.config_validation as cv
 from esphome.const import CONF_FREQUENCY, CONF_ID, CONF_INVERTED, CONF_TX_POWER
@@ -109,7 +109,7 @@ def _validate_frequency(config):
 CONFIG_SCHEMA = cv.All(
     _HUB_SCHEMA,
     _validate_frequency,
-    validate_inverter_models(CMT),
+    validate_inverter_radio(CMT),
 )
 
 

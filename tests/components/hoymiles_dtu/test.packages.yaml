@@ -47,10 +47,10 @@ packages:
     vars: {type: cmt, dtu_id: dtu_cmt, name: DTUCMT}
   hm_1ch: !include
     file: ../../../configs/inverter.yaml
-    vars: {type: rf24, dtu_id: dtu_rf24, id: hm400, name: HM400, serial: "112100000000", model: hm_400, channels: 1}
+    vars: {type: rf24, dtu_id: dtu_rf24, id: hm400, name: HM400, serial: "112100000000", channels: 1}
   hm_4ch: !include
     file: ../../../configs/inverter.yaml
-    vars: {type: rf24, dtu_id: dtu_rf24, id: hm1200, name: HM1200, serial: "116100000000", model: hm_1200, channels: 4}
+    vars: {type: rf24, dtu_id: dtu_rf24, id: hm1200, name: HM1200, serial: "116100000000", model: HM-1200, channels: 4}
   hms_2ch: !include
     file: ../../../configs/inverter.yaml
-    vars: {type: cmt, dtu_id: dtu_cmt, id: hms800, name: HMS800, serial: "114400000000", model: hms_800, channels: 2}
+    vars: {type: cmt, dtu_id: dtu_cmt, id: hms800, name: HMS800, serial: "114400000000", model: HMS-800, channels: 2}

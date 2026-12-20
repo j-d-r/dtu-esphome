@@ -62,14 +62,17 @@ struct HmModelLayout {
   HmChannelLayout channels[HM_MAX_CHANNELS];
 };
 
-// MODELS in __init__.py says which model uses which layout.
+// One per family; FAMILIES in __init__.py says which inverters belong to each.
 extern const HmModelLayout HM_1CH_LAYOUT;
 extern const HmModelLayout HM_2CH_LAYOUT;
 extern const HmModelLayout HM_4CH_LAYOUT;
-extern const HmModelLayout HMS_1CH_V2_LAYOUT;
+extern const HmModelLayout HMS_1CH_LAYOUT;
+extern const HmModelLayout HMS_V2_1CH_LAYOUT;
 extern const HmModelLayout HMS_2CH_LAYOUT;
 extern const HmModelLayout HMS_4CH_LAYOUT;
 extern const HmModelLayout HERF_1CH_LAYOUT;
+extern const HmModelLayout HERF_2CH_LAYOUT;
+extern const HmModelLayout HERF_4CH_LAYOUT;
 
 enum HmStatus : uint8_t {
   OFFLINE,

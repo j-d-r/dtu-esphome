@@ -58,7 +58,7 @@ hoymiles_dtu_cmt:
     - id: hms
       # Printed inverter serial (hexadecimal digits, quoted). 1144... = HMS-600/700/800/900/1000.
       serial: "114400000000"
-      model: hms_800
+      model: HMS-800
 
 sensor:
   - platform: hoymiles_dtu_base

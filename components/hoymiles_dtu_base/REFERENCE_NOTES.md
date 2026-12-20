@@ -234,15 +234,15 @@ Source: OpenDTU `lib/Hoymiles/src/inverters/{HM_*,HMS_*}.cpp` `isValidSerial()`,
 from a local OpenDTU checkout (fork `j-d-r/OpenDTU-private`, commit `8da432d5`);
 the older OpenDTU copy has the same serial rules.
 
-Prefixes accepted by the build-time model/serial check:
+Prefixes accepted, which select the record layout:
 
 - HMS 2-channel 1146 and HMS 4-channel 1421: OpenDTU only.
 - HM 1022 / 1042 / 1062 (1/2/4 channels): MI 3rd-generation inverters, which
   OpenDTU (`HM_*::isValidSerial`) and Ahoy (`hmSystem.h`, serial byte 5 == 0x10
   with `b4 & 0x03 == 0x02`) both treat as HM.
 - OpenDTU's HM rule is wider still (any `x12x` / `x14x` / `x16x` prefix not
-  claimed by an HMS family first); this component keeps an explicit list,
-  since the check only warns.
+  claimed by an HMS family first); this component keeps an explicit list
+  and rejects any other prefix.
 
 ## HERF models, 2026-10-25
 

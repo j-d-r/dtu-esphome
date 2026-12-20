@@ -53,7 +53,7 @@ hoymiles_dtu_rf24:
       # Printed inverter serial (hexadecimal digits, quoted). Move to !secret hoymiles_hm_serial if
       # you prefer to keep it out of the config.
       serial: "116182806989"
-      model: hm_1200
+      model: HM-1200
 
 sensor:
   - platform: hoymiles_dtu_base

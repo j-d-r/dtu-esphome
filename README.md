@@ -26,22 +26,23 @@ implemented yet.
 
 ### Supported models
 
-`model:` also selects which radio the inverter needs, so it decides which hub
-component it goes under: HM and HERF models talk to an nRF24
-(`hoymiles_dtu_rf24:`), HMS models to a CMT2300A (`hoymiles_dtu_cmt:`).
+The first four digits of the serial printed on the label tell the inverter's
+family, and with it the radio and the record layout: HM and HERF inverters go
+under an nRF24 hub (`hoymiles_dtu_rf24:`), HMS inverters under a CMT2300A hub
+(`hoymiles_dtu_cmt:`). A serial that starts with any other prefix is rejected.
 
 **HM and HERF (nRF24, `hoymiles_dtu_rf24:`)** — the HM families Ahoy handles,
 grouped by DC-input (channel) count, which is what the realtime payload layout
 depends on, plus the HERF models OpenDTU supports:
 
-| Channels | Serial prefix | Models (`model:` value) |
+| Channels | Serial prefix | Family |
 | --- | --- | --- |
-| 1 | 1121, 1122, 1022 | HM-300 (`hm_300`), HM-350 (`hm_350`), HM-400 (`hm_400`) |
-| 2 | 1141, 1142, 1042 | HM-600 (`hm_600`), HM-700 (`hm_700`), HM-800 (`hm_800`) |
-| 4 | 1161, 1162, 1062 | HM-1000 (`hm_1000`), HM-1200 (`hm_1200`), HM-1500 (`hm_1500`) |
-| 1 | 2841 | HERF-300 (`herf_300`) |
-| 2 | 2821 | HERF-600 (`herf_600`), HERF-800 (`herf_800`) |
-| 4 | 2801 | HERF-1600 (`herf_1600`), HERF-1800 (`herf_1800`) |
+| 1 | 1121, 1122, 1022 | HM 300/350/400 |
+| 2 | 1141, 1142, 1042 | HM 600/700/800 |
+| 4 | 1161, 1162, 1062 | HM 1000/1200/1500 |
+| 1 | 2841 | HERF 300 |
+| 2 | 2821 | HERF 600/800 |
+| 4 | 2801 | HERF 1600/1800 |
 
 The 10xx HM prefixes are MI 3rd-generation inverters, which both Ahoy and
 OpenDTU treat as HM. HERF support follows OpenDTU only (Ahoy has none) and is
@@ -52,18 +53,14 @@ be verified" and reads reactive power and the event code from the same field,
 so treat those three values as unconfirmed on that model.
 
 **HMS (CMT2300A, `hoymiles_dtu_cmt:`)** — the HMS record layouts differ from the
-HM ones even at the same channel count, so each family is its own decoder. The
-serial prefix column is the first four printed digits of the label; pick the
-model that matches your serial, since a mismatched family is either rejected
-or, when the record length is the same, decodes to plausible-looking nonsense
-(the component warns at build time if the pair looks wrong):
+HM ones even at the same channel count, except for a single channel:
 
-| Channels | Serial prefix | Models (`model:` value) |
+| Channels | Serial prefix | Family |
 | --- | --- | --- |
-| 1 | 1124 | HMS-300 (`hms_300`), HMS-350 (`hms_350`), HMS-400 (`hms_400`), HMS-450 (`hms_450`), HMS-500 (`hms_500`) |
-| 1 | 1125, 1400 | HMS-450 v2 (`hms_450_v2`), HMS-500 v2 (`hms_500_v2`) |
-| 2 | 1143, 1144, 1146, 114A, 1410 | HMS-600 (`hms_600`), HMS-700 (`hms_700`), HMS-800 (`hms_800`), HMS-900 (`hms_900`), HMS-1000 (`hms_1000`) |
-| 4 | 1164, 1166, 1420, 1421 | HMS-1600 (`hms_1600`), HMS-1800 (`hms_1800`), HMS-2000 (`hms_2000`) |
+| 1 | 1124 | HMS 300/350/400/450/500 |
+| 1 | 1125, 1400 | HMS 450/500 v2 |
+| 2 | 1143, 1144, 1146, 114A, 1410 | HMS 600/700/800/900/1000 |
+| 4 | 1164, 1166, 1420, 1421 | HMS 1600/1800/2000 |
 
 The `v2` models (serial prefix 1125/1400) report a single DC input in a
 2-channel-shaped record. The layout matches a record captured from a real
@@ -225,7 +222,7 @@ packages:
           id: hm1000
           name: HM1000
           serial: !secret hm1000_sn1
-          model: hm_1000
+          model: HM-1000
           channels: 4
 
       - path: configs/inverter.yaml
@@ -235,7 +232,7 @@ packages:
           id: hm1200
           name: HM1200
           serial: !secret hm1200_sn1
-          model: hm_1200
+          model: HM-1200
           channels: 4
 ```
 
@@ -273,7 +270,7 @@ packages:
           id: hms1000
           name: HMS1000
           serial: !secret hms1000_sn1
-          model: hms_1000
+          model: HMS-1000
           channels: 2
 
       - path: configs/inverter.yaml
@@ -283,7 +280,7 @@ packages:
           id: hms2000
           name: HMS2000
           serial: !secret hms2000_sn1
-          model: hms_2000
+          model: HMS-2000
           channels: 4
 ```
 

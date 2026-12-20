@@ -67,7 +67,7 @@ packages:
           id: hms1000
           name: HMS1000
           serial: !secret hms1000_sn1
-          model: hms_1000
+          model: HMS-1000
           channels: 2
 
       - path: configs/inverter.yaml
@@ -77,5 +77,5 @@ packages:
           id: hms2000
           name: HMS2000
           serial: !secret hms2000_sn1
-          model: hms_2000
+          model: HMS-2000
           channels: 4

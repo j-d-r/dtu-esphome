@@ -2,7 +2,7 @@
 
 The valid-config fixtures live in tests/components/hoymiles_dtu/ and are covered by
 test_esphome_config.py. These are the guards that stop a config which would compile
-and flash happily but never talk to the inverter: an inverter model paired with the
+and flash happily but never talk to the inverter: an inverter under the hub of a
 radio it cannot use, a CMT2300A frequency the chip cannot tune to, or a CMT2300A
 SPI host that a `spi:` bus already owns, or no source for the time the polls need.
 """
@@ -51,8 +51,7 @@ NRF24_HUB = textwrap.dedent(
       inverters:
         - id: inv
           serial: "{serial}"
-          model: {model}
-    """
+        """
 )
 
 CMT_HUB = textwrap.dedent(
@@ -68,8 +67,7 @@ CMT_HUB = textwrap.dedent(
       inverters:
         - id: inv
           serial: "{serial}"
-          model: {model}
-    """
+        """
 )
 
 
@@ -85,76 +83,73 @@ def spi_buses(*interfaces):
     return "spi:\n" + buses + "\n"
 
 
-VALID_HUB = NRF24_HUB.format(serial="116182806989", model="hm_1200")
+VALID_HUB = NRF24_HUB.format(serial="116182806989")
 
 CASES = [
     pytest.param(
         # Unquoted, YAML reads an all-digit serial as a decimal number.
-        NRF24_HUB.format(serial="116182806989", model="hm_1200").replace(
+        NRF24_HUB.format(serial="116182806989").replace(
             '"116182806989"', "116182806989"
         ),
         "serial must be a quoted string",
         id="serial-not-quoted",
     ),
     pytest.param(
-        NRF24_HUB.format(serial="1161828069890", model="hm_1200"),
+        NRF24_HUB.format(serial="1161828069890"),
         "12 hexadecimal digits",
         id="serial-too-long",
     ),
     pytest.param(
-        NRF24_HUB.format(serial="114400000000", model="hms_800"),
-        "CMT2300A",
-        id="hms-model-on-nrf24",
+        CMT_HUB.format(serial="114512345678", extra=""),
+        "no supported inverter has a serial starting with 1145",
+        id="serial-unknown-prefix",
     ),
     pytest.param(
-        CMT_HUB.format(serial="116182806989", model="hm_1200", extra=""),
-        "nRF24",
-        id="hm-model-on-cmt2300a",
+        NRF24_HUB.format(serial="114400000000"),
+        "HMS 600/700/800/900/1000 inverters go under hoymiles_dtu_cmt",
+        id="hms-serial-on-nrf24",
     ),
     pytest.param(
-        CMT_HUB.format(serial="284100000000", model="herf_300", extra=""),
-        "nRF24",
-        id="herf-model-on-cmt2300a",
+        CMT_HUB.format(serial="116182806989", extra=""),
+        "inverters go under hoymiles_dtu_rf24",
+        id="hm-serial-on-cmt2300a",
     ),
     pytest.param(
-        CMT_HUB.format(
-            serial="114400000000", model="hms_800", extra="  frequency: 865.1MHz"
-        ),
+        CMT_HUB.format(serial="284100000000", extra=""),
+        "inverters go under hoymiles_dtu_rf24",
+        id="herf-serial-on-cmt2300a",
+    ),
+    pytest.param(
+        CMT_HUB.format(serial="114400000000", extra="  frequency: 865.1MHz"),
         "multiple of 250 kHz",
         id="frequency-off-grid",
     ),
     pytest.param(
-        CMT_HUB.format(
-            serial="114400000000", model="hms_800", extra="  frequency: 900MHz"
-        ),
+        CMT_HUB.format(serial="114400000000", extra="  frequency: 900MHz"),
         "eu band",
         id="frequency-outside-region-band",
     ),
     pytest.param(
         spi_buses("any")
-        + CMT_HUB.format(
-            serial="114400000000", model="hms_800", extra="  interface: spi2"
-        ),
+        + CMT_HUB.format(serial="114400000000", extra="  interface: spi2"),
         "already used by a `spi:` bus",
         id="cmt-host-taken-by-spi-bus",
     ),
     pytest.param(
         spi_buses("hardware", "hardware")
-        + CMT_HUB.format(
-            serial="114400000000", model="hms_800", extra="  interface: hardware"
-        ),
+        + CMT_HUB.format(serial="114400000000", extra="  interface: hardware"),
         "no hardware SPI host left",
         id="cmt-no-hardware-host-left",
     ),
     pytest.param(
-        NRF24_HUB.format(serial="116182806989", model="hm_1200").replace(
+        NRF24_HUB.format(serial="116182806989").replace(
             "  poll_without_time: true\n", ""
         ),
         "nothing sets it: add a `time:` platform",
         id="hm-no-time-source",
     ),
     pytest.param(
-        CMT_HUB.format(serial="114400000000", model="hms_800", extra="").replace(
+        CMT_HUB.format(serial="114400000000", extra="").replace(
             "  poll_without_time: true\n", ""
         ),
         "nothing sets it: add a `time:` platform",
@@ -163,7 +158,6 @@ CASES = [
     pytest.param(
         CMT_HUB.format(
             serial="114400000000",
-            model="hms_800",
             extra="  region: us\n  frequency: 904MHz",
         ),
         "us band (905-925 MHz)",
@@ -172,16 +166,15 @@ CASES = [
     pytest.param(
         CMT_HUB.format(
             serial="114400000000",
-            model="hms_800",
             extra="  region: brazil\n  frequency: 914MHz",
         ),
         "brazil band (915-928 MHz)",
         id="frequency-outside-brazil-band",
     ),
     pytest.param(
-        CMT_HUB.format(
-            serial="114400000000", model="hms_800", extra="  interface: hardware"
-        ).replace("sclk_pin: GPIO12", "sclk_pin: {number: GPIO12, inverted: true}"),
+        CMT_HUB.format(serial="114400000000", extra="  interface: hardware").replace(
+            "sclk_pin: GPIO12", "sclk_pin: {number: GPIO12, inverted: true}"
+        ),
         "hardware SPI cannot drive inverted",
         id="inverted-pin-on-hardware-spi",
     ),
@@ -241,9 +234,7 @@ def test_hardware_spi_is_rejected_off_esp32(tmp_path, esphome):
     esp32 = "esp32:\n  board: esp32dev\n  framework:\n    type: arduino\n"
     assert esp32 in HEADER
     header = HEADER.replace(esp32, "esp8266:\n  board: d1_mini\n")
-    hub = CMT_HUB.format(
-        serial="114400000000", model="hms_800", extra="  interface: hardware"
-    )
+    hub = CMT_HUB.format(serial="114400000000", extra="  interface: hardware")
     # GPIO26/27 do not exist on an ESP8266.
     hub = hub.replace("GPIO27", "GPIO5").replace("GPIO26", "GPIO4")
     assert_rejected(

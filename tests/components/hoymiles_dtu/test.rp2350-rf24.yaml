@@ -41,7 +41,7 @@ hoymiles_dtu_rf24:
   inverters:
     - id: hm2
       serial: "114180000000"
-      model: hm_800
+      model: HM-800
 
 sensor:
   - platform: hoymiles_dtu_base

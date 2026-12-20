@@ -6,10 +6,12 @@
 #   id:       id of this inverter
 #   dtu_id:   id of the hoymiles_dtu_rf24 (type: rf24) or hoymiles_dtu_cmt (type: cmt) hub
 #   type:     rf24 for HM and HERF (nRF24 hub), cmt for HMS (CMT2300A hub)
-#   model:    model, e.g. hm_1200, herf_800 or hms_2000
-#   serial:   printed serial number (12 digits)
+#   model:    optional model name for the logs, e.g. HM-1200; default: from the serial
+#   serial:   printed serial number (12 digits), which tells the model family
 #   name:     entity name prefix, e.g. HM1200
 #   channels: number of DC inputs of the model: 1, 2 or 4
+defaults:
+  model: ""
 packages:
   inverter_base: !include
     file: include/inverter_base_${type}.inc.yaml
