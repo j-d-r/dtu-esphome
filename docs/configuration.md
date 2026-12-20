@@ -6,8 +6,8 @@ The hub owns the radio and polls each configured inverter in turn. It is a
 standard ESPHome `PollingComponent`, so it accepts the usual `update_interval:`
 alongside its own options. Choose the component that matches the radio you
 wired up: `hoymiles_dtu_rf24` for HM inverters, `hoymiles_dtu_cmt` for HMS
-inverters. The configured inverter models must belong to that radio's family,
-otherwise the config is rejected. Options common to both:
+inverters. An inverter whose serial belongs to the other radio is rejected.
+Options common to both:
 
 - `update_interval` (*Optional*, default `15s`): how often each inverter is
   polled for telemetry.
@@ -88,11 +88,13 @@ There is no `pa_level`, `ce_pin`, `irq_pin` or `spi_id` on this radio.
   inverter's label. (HMS serials work exactly the same way — the CMT2300A
   carries the address inside the packet instead of in a hardware address
   register, but the derivation is identical.)
-- **`model`** (**Required**, one of the `model:` values in the
-  [model tables](../README.md#supported-models)).
-  It must belong to the hub's radio family (HM for `hoymiles_dtu_rf24`, HMS
-  for `hoymiles_dtu_cmt`). The build warns if
-  the model and the serial prefix disagree.
+  The first four digits select the record layout and must be one of the
+  prefixes in the [family tables](../README.md#supported-models). They must
+  also belong to the hub's radio: HM and HERF for `hoymiles_dtu_rf24`, HMS for
+  `hoymiles_dtu_cmt`.
+- `model` (*Optional*, string): the model name to show in the logs, e.g.
+  `HM-1200`. Nothing else depends on it. Defaults to the family name, e.g.
+  `HM 1000/1200/1500`.
 
 ## `sensor:` platform
 

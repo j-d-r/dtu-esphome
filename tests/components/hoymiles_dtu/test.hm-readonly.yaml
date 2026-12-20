@@ -37,8 +37,8 @@ hoymiles_dtu_rf24:
   pa_level: low
   inverters:
     - id: hm
-      serial: "114180000000"
-      model: hm_1500
+      serial: "116180000000"
+      model: HM-1500
 
 sensor:
   - platform: hoymiles_dtu_base

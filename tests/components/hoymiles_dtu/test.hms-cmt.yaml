@@ -42,7 +42,7 @@ hoymiles_dtu_cmt:
   inverters:
     - id: hms2
       serial: "114400000000"
-      model: hms_800
+      model: HMS-800
 
 sensor:
   - platform: hoymiles_dtu_base

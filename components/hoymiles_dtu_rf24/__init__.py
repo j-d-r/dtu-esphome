@@ -8,7 +8,7 @@ from esphome.components.hoymiles_dtu_base import (
     final_validate_time_source,
     hoymiles_dtu_ns,
     register_hub,
-    validate_inverter_models,
+    validate_inverter_radio,
 )
 import esphome.config_validation as cv
 from esphome.const import CONF_ID
@@ -51,7 +51,7 @@ _HUB_SCHEMA = BASE_SCHEMA.extend(
 
 CONFIG_SCHEMA = cv.All(
     _HUB_SCHEMA,
-    validate_inverter_models(NRF24),
+    validate_inverter_radio(NRF24),
 )
 
 FINAL_VALIDATE_SCHEMA = cv.All(

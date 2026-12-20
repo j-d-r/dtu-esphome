@@ -1,4 +1,3 @@
-import logging
 import string
 from typing import NamedTuple
 
@@ -18,8 +17,6 @@ from .const import (
     CONF_SERIAL,
 )
 
-_LOGGER = logging.getLogger(__name__)
-
 # Radio-independent half of the Hoymiles DTU: inverter bookkeeping, request building,
 # fragment assembly, decoding, publishing and the power-limit queue. It has no YAML
 # block of its own - the radio components (hoymiles_dtu_rf24 for HM, hoymiles_dtu_cmt
@@ -32,91 +29,79 @@ hoymiles_dtu_ns = cg.esphome_ns.namespace("hoymiles_dtu")
 HoymilesDtuBase = hoymiles_dtu_ns.class_("HoymilesDtuBase", cg.PollingComponent)
 HoymilesDtuInverter = hoymiles_dtu_ns.class_("HoymilesDtuInverter")
 
-# Radios, with the hub component and display name of each.
+# Radios, with the hub component of each.
 NRF24 = "nrf24"
 CMT = "cmt2300a"
 RADIOS = {
-    NRF24: ("hoymiles_dtu_rf24", "nRF24"),
-    CMT: ("hoymiles_dtu_cmt", "CMT2300A"),
+    NRF24: "hoymiles_dtu_rf24",
+    CMT: "hoymiles_dtu_cmt",
 }
 # The radio hub components whose `inverters:` lists define the inverters.
-HUB_DOMAINS = tuple(domain for domain, _ in RADIOS.values())
+HUB_DOMAINS = tuple(RADIOS.values())
 
 
 class Family(NamedTuple):
-    """A hardware family: every model in it shares one record layout."""
+    """A hardware family: its models share one record layout."""
 
-    radio: str  # NRF24 or CMT
+    kind: str  # HM, HERF or HMS
+    models: str  # model numbers, e.g. 300/350/400
     channels: int  # DC inputs
-    layout: MockObj  # HmModelLayout in protocol.cpp, with the same number of inputs
     prefixes: tuple[str, ...]  # serial prefixes, as printed (first 4 hex digits)
+    version: str = ""  # hardware version, e.g. v2
+
+    @property
+    def name(self) -> str:
+        """e.g. HM 300/350/400, HMS 450/500 v2."""
+        return f"{self.kind} {self.models} {self.version}".rstrip()
+
+    @property
+    def radio(self) -> str:
+        return CMT if self.kind == "HMS" else NRF24
+
+    @property
+    def layout(self) -> MockObj:
+        """Its HmModelLayout in protocol.cpp, e.g. HMS_V2_1CH_LAYOUT."""
+        version = f"_{self.version.upper()}" if self.version else ""
+        return getattr(
+            hoymiles_dtu_ns, f"{self.kind}{version}_{self.channels}CH_LAYOUT"
+        )
 
 
-# Serial prefixes from OpenDTU (isValidSerial of each model class) and Ahoy (hmSystem.h).
-HM_1CH = Family(NRF24, 1, hoymiles_dtu_ns.HM_1CH_LAYOUT, ("1022", "1121", "1122"))
-HM_2CH = Family(NRF24, 2, hoymiles_dtu_ns.HM_2CH_LAYOUT, ("1042", "1141", "1142"))
-HM_4CH = Family(NRF24, 4, hoymiles_dtu_ns.HM_4CH_LAYOUT, ("1062", "1161", "1162"))
-HERF_1CH = Family(NRF24, 1, hoymiles_dtu_ns.HERF_1CH_LAYOUT, ("2841",))
-HERF_2CH = Family(NRF24, 2, hoymiles_dtu_ns.HMS_2CH_LAYOUT, ("2821",))
-HERF_4CH = Family(NRF24, 4, hoymiles_dtu_ns.HM_4CH_LAYOUT, ("2801",))
-HMS_1CH = Family(CMT, 1, hoymiles_dtu_ns.HM_1CH_LAYOUT, ("1124",))
-HMS_1CH_V2 = Family(CMT, 1, hoymiles_dtu_ns.HMS_1CH_V2_LAYOUT, ("1125", "1400"))
-HMS_2CH = Family(
-    CMT, 2, hoymiles_dtu_ns.HMS_2CH_LAYOUT, ("1143", "1144", "1146", "114A", "1410")
+# Every supported family. Serial prefixes from OpenDTU (isValidSerial of each model class)
+# and Ahoy (hmSystem.h).
+FAMILIES = (
+    Family("HM", "300/350/400", 1, ("1022", "1121", "1122")),
+    Family("HM", "600/700/800", 2, ("1042", "1141", "1142")),
+    Family("HM", "1000/1200/1500", 4, ("1062", "1161", "1162")),
+    Family("HERF", "300", 1, ("2841",)),
+    Family("HERF", "600/800", 2, ("2821",)),
+    Family("HERF", "1600/1800", 4, ("2801",)),
+    Family("HMS", "300/350/400/450/500", 1, ("1124",)),
+    Family("HMS", "450/500", 1, ("1125", "1400"), "v2"),
+    Family("HMS", "600/700/800/900/1000", 2, ("1143", "1144", "1146", "114A", "1410")),
+    Family("HMS", "1600/1800/2000", 4, ("1164", "1166", "1420", "1421")),
 )
-HMS_4CH = Family(
-    CMT, 4, hoymiles_dtu_ns.HMS_4CH_LAYOUT, ("1164", "1166", "1420", "1421")
-)
+FAMILY_BY_PREFIX = {prefix: family for family in FAMILIES for prefix in family.prefixes}
 
 
-# Every supported model: YAML name -> family.
-MODELS = {
-    "hm_300": HM_1CH,
-    "hm_350": HM_1CH,
-    "hm_400": HM_1CH,
-    "hm_600": HM_2CH,
-    "hm_700": HM_2CH,
-    "hm_800": HM_2CH,
-    "hm_1000": HM_4CH,
-    "hm_1200": HM_4CH,
-    "hm_1500": HM_4CH,
-    "herf_300": HERF_1CH,
-    "herf_600": HERF_2CH,
-    "herf_800": HERF_2CH,
-    "herf_1600": HERF_4CH,
-    "herf_1800": HERF_4CH,
-    "hms_300": HMS_1CH,
-    "hms_350": HMS_1CH,
-    "hms_400": HMS_1CH,
-    "hms_450": HMS_1CH,
-    "hms_500": HMS_1CH,
-    "hms_450_v2": HMS_1CH_V2,
-    "hms_500_v2": HMS_1CH_V2,
-    "hms_600": HMS_2CH,
-    "hms_700": HMS_2CH,
-    "hms_800": HMS_2CH,
-    "hms_900": HMS_2CH,
-    "hms_1000": HMS_2CH,
-    "hms_1600": HMS_4CH,
-    "hms_1800": HMS_4CH,
-    "hms_2000": HMS_4CH,
-}
+def serial_prefix(serial: int) -> str:
+    return f"{serial >> 32:04X}"
 
 
-def model_name(model):
-    """Name as printed on the inverter: hms_450_v2 -> HMS-450 v2."""
-    return model.upper().replace("_V2", " v2").replace("_", "-")
+def inverter_family(inverter) -> Family:
+    """Family of a validated inverter config, from its serial."""
+    return FAMILY_BY_PREFIX[serial_prefix(inverter[CONF_SERIAL])]
 
 
-def find_inverter_model(full_config, inverter_id):
-    """Model key (e.g. "hms_1000") of the inverter with this id, or None."""
+def find_inverter(full_config, inverter_id):
+    """Validated config of the inverter with this id, or None."""
     for domain in HUB_DOMAINS:
         hub = full_config.get(domain)
         if hub is None:
             continue
         for inverter in hub.get(CONF_INVERTERS, []):
             if inverter[CONF_ID].id == inverter_id.id:
-                return inverter[CONF_MODEL]
+                return inverter
     return None
 
 
@@ -145,30 +130,22 @@ def validate_serial(value):
             "YAML reads it as a decimal number"
         )
     try:
-        return parse_serial(value)
+        serial = parse_serial(value)
     except ValueError as err:
         raise cv.Invalid(str(err)) from err
-
-
-def _validate_inverter(config):
-    # The serial's first four printed digits identify the hardware family, which in
-    # turn fixes the record layout: pairing the wrong model with a serial decodes to
-    # plausible-looking nonsense rather than failing. Only warn, though - the prefix
-    # lists are what OpenDTU and Ahoy know about, and Hoymiles keeps adding
-    # hardware revisions.
-    prefixes = MODELS[config[CONF_MODEL]].prefixes
-    prefix = f"{config[CONF_SERIAL] >> 32:04X}"
-    if prefix not in prefixes:
-        expected = " or ".join(prefixes)
-        _LOGGER.warning(
-            "hoymiles_dtu_base: inverter serial %012X starts with %s, but model %s "
-            "is normally sold with serial prefix %s. Double-check the label - a "
-            "mismatched model decodes the telemetry with the wrong field offsets.",
-            config[CONF_SERIAL],
-            prefix,
-            config[CONF_MODEL],
-            expected,
+    # The prefix selects the record layout, and a wrong one decodes to plausible nonsense.
+    prefix = serial_prefix(serial)
+    if prefix not in FAMILY_BY_PREFIX:
+        raise cv.Invalid(
+            f"no supported inverter has a serial starting with {prefix}: check the label"
         )
+    return serial
+
+
+def _default_model(config):
+    # Empty counts as not set: configs/inverter.yaml passes that when it gets no model.
+    if not config.get(CONF_MODEL):
+        config[CONF_MODEL] = inverter_family(config).name
     return config
 
 
@@ -177,10 +154,10 @@ INVERTER_SCHEMA = cv.All(
         {
             cv.GenerateID(): cv.declare_id(HoymilesDtuInverter),
             cv.Required(CONF_SERIAL): validate_serial,
-            cv.Required(CONF_MODEL): cv.one_of(*MODELS, lower=True),
+            cv.Optional(CONF_MODEL): cv.string,  # only shown in the logs
         }
     ),
-    _validate_inverter,
+    _default_model,
 )
 
 BASE_SCHEMA = cv.Schema(
@@ -193,22 +170,20 @@ BASE_SCHEMA = cv.Schema(
 ).extend(cv.polling_component_schema("15s"))
 
 
-def validate_inverter_models(radio):
-    """Reject inverter models that need another radio than this hub's.
+def validate_inverter_radio(radio):
+    """Reject inverters that need another radio than this hub's.
 
     HM and HERF inverters only answer on 2.4 GHz (nRF24) and HMS inverters only on
-    sub-GHz (CMT2300A), so a hub can never poll a model that belongs to the other radio.
+    sub-GHz (CMT2300A), so a hub can never poll an inverter that belongs to the other radio.
     """
 
     def validator(config):
         for index, inverter in enumerate(config[CONF_INVERTERS]):
-            model = inverter[CONF_MODEL]
-            needed = MODELS[model].radio
-            if needed != radio:
-                component, name = RADIOS[needed]
+            family = inverter_family(inverter)
+            if family.radio != radio:
                 raise cv.Invalid(
-                    f"{model} needs the {name} radio: configure it under {component}",
-                    path=[CONF_INVERTERS, index, CONF_MODEL],
+                    f"{family.name} inverters go under {RADIOS[family.radio]}",
+                    path=[CONF_INVERTERS, index, CONF_SERIAL],
                 )
         return config
 
@@ -233,8 +208,8 @@ async def register_hub(var, config):
     for inverter_config in config[CONF_INVERTERS]:
         inverter = cg.new_Pvariable(inverter_config[CONF_ID])
         cg.add(inverter.set_serial(inverter_config[CONF_SERIAL]))
-        model = inverter_config[CONF_MODEL]
-        cg.add(inverter.set_model(model_name(model), MODELS[model].layout))
+        layout = inverter_family(inverter_config).layout
+        cg.add(inverter.set_model(inverter_config[CONF_MODEL], layout))
         cg.add(var.add_inverter(inverter))
 
 

@@ -37,20 +37,15 @@ hoymiles_dtu_rf24:
   inverters:
     - id: hm1
       serial: "112100000000"
-      model: hm_400
     - id: hm2
       serial: "114100000000"
-      model: hm_800
     - id: hm4
       serial: "116100000000"
-      model: hm_1500
     # HERF-300 has its own 1-channel layout; HERF-1800 decodes like the HM 4-channel models.
     - id: herf1
       serial: "284100000000"
-      model: herf_300
     - id: herf4
       serial: "280100000000"
-      model: herf_1800
 
 sensor:
   - platform: hoymiles_dtu_base

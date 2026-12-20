@@ -72,7 +72,7 @@ packages:
           id: hm1000
           name: HM1000
           serial: !secret hm1000_sn1
-          model: hm_1000
+          model: HM-1000
           channels: 4
 
       - path: configs/inverter.yaml
@@ -82,5 +82,5 @@ packages:
           id: hm1200
           name: HM1200
           serial: !secret hm1200_sn1
-          model: hm_1200
+          model: HM-1200
           channels: 4

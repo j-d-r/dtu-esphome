@@ -33,7 +33,7 @@ from esphome.const import (
 from esphome.core import CORE
 import esphome.final_validate as fv
 
-from . import MODELS, HoymilesDtuInverter, find_inverter_model
+from . import HoymilesDtuInverter, find_inverter, inverter_family
 from .const import (
     CONF_AC_CURRENT,
     CONF_AC_FREQUENCY,
@@ -44,6 +44,7 @@ from .const import (
     CONF_DC_POWER,
     CONF_DC_VOLTAGE,
     CONF_INVERTER_ID,
+    CONF_MODEL,
     CONF_POWER_FACTOR,
     CONF_REACTIVE_POWER,
     CONF_TEMPERATURE,
@@ -164,8 +165,8 @@ def _declared_channels(full_config, inverter_id):
 
 
 def _check_channels(config):
-    # Compare the declared channels with the model's DC inputs. Only warn, like the
-    # serial-prefix check: the model may be the wrong part, not the channels.
+    # Compare the declared channels with the inverter's DC inputs. Only warn: the
+    # telemetry is right either way.
     inverter_id = config[CONF_INVERTER_ID].id
     checked = CORE.data.setdefault(_CHECKED_KEY, set())
     if inverter_id in checked:
@@ -173,12 +174,13 @@ def _check_channels(config):
     checked.add(inverter_id)
 
     full_config = fv.full_config.get()
-    model = find_inverter_model(full_config, config[CONF_INVERTER_ID])
+    inverter = find_inverter(full_config, config[CONF_INVERTER_ID])
     declared = _declared_channels(full_config, inverter_id)
-    if model is None or not declared:
+    if inverter is None or not declared:
         # No channels at all reads as a deliberate choice (AC values only).
         return config
-    count = MODELS[model].channels
+    model = inverter[CONF_MODEL]
+    count = inverter_family(inverter).channels
     inputs = f"{count} DC input{'' if count == 1 else 's'}"
 
     def channel_list(numbers):
@@ -188,7 +190,7 @@ def _check_channels(config):
     if extra := sorted(n for n in declared if n > count):
         _LOGGER.warning(
             "hoymiles_dtu_base: inverter %s (model %s) has %s, so its %s sensors "
-            "will only ever report NaN (unknown). Check the model or remove them.",
+            "will only ever report NaN (unknown). Check the serial or remove them.",
             inverter_id,
             model,
             inputs,
@@ -197,7 +199,7 @@ def _check_channels(config):
     if missing := [n for n in range(1, count + 1) if n not in declared]:
         _LOGGER.warning(
             "hoymiles_dtu_base: inverter %s (model %s) has %s, but no sensors are "
-            "declared for %s. Check the model, or add them (with the packages: set "
+            "declared for %s. Check the serial, or add them (with the packages: set "
             "channels: %d on the inverter.yaml package).",
             inverter_id,
             model,

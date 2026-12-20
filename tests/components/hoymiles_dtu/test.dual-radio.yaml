@@ -46,10 +46,10 @@ hoymiles_dtu_rf24:
   inverters:
     - id: hm2
       serial: "114100000000"
-      model: hm_800
+      model: HM-800
     - id: hm4
       serial: "116100000000"
-      model: hm_1200
+      model: HM-1200
 
 hoymiles_dtu_cmt:
   id: dtu_cmt
@@ -64,10 +64,10 @@ hoymiles_dtu_cmt:
   inverters:
     - id: hms2
       serial: "114400000000"
-      model: hms_800
+      model: HMS-800
     - id: hms4
       serial: "116400000000"
-      model: hms_2000
+      model: HMS-2000
 
 sensor:
   - platform: hoymiles_dtu_base
