@@ -318,7 +318,7 @@ struct Entities {
 
 // One hub with its inverters, driven like ESPHome does: update() every interval, loop() while enabled.
 template<typename Hub> struct Bench {
-  explicit Bench(HmModel model, std::vector<FakeInverter *> fakes, uint32_t interval_ms = 15000)
+  explicit Bench(const HmModelLayout &layout, std::vector<FakeInverter *> fakes, uint32_t interval_ms = 15000)
       : inverters(fakes.size()), entities(fakes.size()) {
     g_now_ms = 0;
     g_clock_set = true;
@@ -329,7 +329,7 @@ template<typename Hub> struct Bench {
     hub.set_last_radio_error_text_sensor(&radio_error);
     for (size_t i = 0; i < fakes.size(); i++) {
       inverters[i].set_serial(fakes[i]->serial);
-      inverters[i].set_model(model);
+      inverters[i].set_model("test model", layout);
       inverters[i].set_ac_power_sensor(&entities[i].ac_power);
       inverters[i].set_status_text_sensor(&entities[i].status);
       inverters[i].set_last_seen_text_sensor(&entities[i].last_seen);
@@ -371,7 +371,7 @@ using States = std::vector<std::string>;
 
 static void test_hms_poll_moves_offline_inverter() {
   FakeInverter fake(HMS_SERIAL);
-  HmsBench bench(HMS_800, {&fake});
+  HmsBench bench(HMS_2CH_LAYOUT, {&fake});
   bench.run_poll();
 
   // The channel change goes out on the boot frequency, then the request on ours.
@@ -393,7 +393,7 @@ static void test_hms_poll_moves_offline_inverter() {
 
 static void test_hms_lost_channel_change_is_repeated() {
   FakeInverter fake(HMS_SERIAL);
-  HmsBench bench(HMS_800, {&fake});
+  HmsBench bench(HMS_2CH_LAYOUT, {&fake});
   g_air.lose = [](const Transmission &) { return g_air.sent.size() == 1; };
   bench.run_poll();
   CHECK_EQ(g_air.count(OP_CHANNEL_CHANGE), 2);
@@ -402,7 +402,7 @@ static void test_hms_lost_channel_change_is_repeated() {
 
 static void test_hms_restarted_inverter_recovers_in_one_poll() {
   FakeInverter fake(HMS_SERIAL);
-  HmsBench bench(HMS_800, {&fake});
+  HmsBench bench(HMS_2CH_LAYOUT, {&fake});
   bench.run_poll();
   fake.channel = BOOT_CHANNEL;  // a power cut we did not notice: its status is still online
   bench.run_poll();
@@ -411,19 +411,20 @@ static void test_hms_restarted_inverter_recovers_in_one_poll() {
 
 static void test_hms_power_limit_moves_offline_inverter() {
   FakeInverter fake(HMS_SERIAL);
-  HmsBench bench(HMS_800, {&fake});
-  bench.hub.radio_set_power_limit(50, false);
+  HmsBench bench(HMS_2CH_LAYOUT, {&fake});
+  bench.hub.radio_set_power_limit(50, true);
   bench.run(5000);  // before the first poll
   CHECK_EQ(g_air.sent.size(), 2);
   CHECK_EQ(g_air.sent[0].data[0], OP_CHANNEL_CHANGE);
   CHECK_EQ(g_air.sent[0].channel, BOOT_CHANNEL);
+  CHECK(g_air.sent[1].data[14] == 0x00 && g_air.sent[1].data[15] == 0x03);  // persistent, HMS encoding
   CHECK_EQ(fake.limit_requests, 1);
   CHECK(bench.radio_error.states == States{""});
 }
 
 static void test_hms_power_limit_repeats_lost_channel_change() {
   FakeInverter fake(HMS_SERIAL);
-  HmsBench bench(HMS_800, {&fake});
+  HmsBench bench(HMS_2CH_LAYOUT, {&fake});
   g_air.lose = [](const Transmission &) { return g_air.sent.size() == 1; };
   bench.hub.radio_set_power_limit(50, false);
   bench.run(5000);
@@ -435,7 +436,7 @@ static void test_hms_power_limit_repeats_lost_channel_change() {
 static void test_hms_silent_inverter_gets_three_tries() {
   FakeInverter fake(HMS_SERIAL);
   fake.powered = false;
-  HmsBench bench(HMS_800, {&fake});
+  HmsBench bench(HMS_2CH_LAYOUT, {&fake});
   bench.run_poll();
   CHECK_EQ(g_air.count(OP_CHANNEL_CHANGE), 3);
   CHECK_EQ(g_air.count(OP_TELEMETRY), 3);
@@ -448,7 +449,7 @@ static void test_hms_silent_inverter_gets_three_tries() {
 static void test_radio_error_clears_on_accepted_limit() {
   FakeInverter fake(HMS_SERIAL);
   fake.powered = false;
-  HmsBench bench(HMS_800, {&fake}, 60000);
+  HmsBench bench(HMS_2CH_LAYOUT, {&fake}, 60000);
   bench.hub.radio_set_power_limit(50, false);
   bench.run(5000);
   CHECK(bench.radio_error.states == States{"no confirmation"});
@@ -461,7 +462,7 @@ static void test_radio_error_clears_on_accepted_limit() {
 static void test_rejected_limit_is_not_retried() {
   FakeInverter fake(HMS_SERIAL);
   fake.limit_status = 1;
-  HmsBench bench(HMS_800, {&fake}, 60000);
+  HmsBench bench(HMS_2CH_LAYOUT, {&fake}, 60000);
   bench.hub.radio_set_power_limit(50, false);
   bench.run(5000);
   CHECK_EQ(fake.limit_requests, 1);
@@ -478,7 +479,7 @@ static int count_log(const char *text) {
 
 static void test_limit_above_100_is_refused() {
   FakeInverter fake(HMS_SERIAL);
-  HmsBench bench(HMS_800, {&fake});
+  HmsBench bench(HMS_2CH_LAYOUT, {&fake});
   bench.hub.radio_set_power_limit(101, false);
   bench.run(5000);
   CHECK(g_air.sent.empty());
@@ -489,7 +490,7 @@ static void test_limit_above_100_is_refused() {
 static void test_repeated_failure_is_logged_once() {
   FakeInverter fake(HMS_SERIAL);
   fake.powered = false;
-  HmsBench bench(HMS_800, {&fake});
+  HmsBench bench(HMS_2CH_LAYOUT, {&fake});
   bench.run(50000);
   CHECK_EQ(count_log("failed: reason=no response"), 1);
   CHECK_EQ(count_log("failed again: no response"), 2);
@@ -498,7 +499,7 @@ static void test_repeated_failure_is_logged_once() {
 static void test_limit_confirmation_from_another_inverter_is_ignored() {
   FakeInverter fake(HMS_SERIAL);
   fake.powered = false;
-  HmsBench bench(HMS_800, {&fake}, 60000);
+  HmsBench bench(HMS_2CH_LAYOUT, {&fake}, 60000);
   bench.hub.radio_set_power_limit(50, false);
   g_air.replies.push_back({500, WORK_CHANNEL, make_packet(0xD1, HMS_SERIAL_2, 0x81, {0, 0, 0x0B, 0})});
   bench.run(5000);
@@ -513,7 +514,7 @@ static void test_slow_inverters_do_not_starve_the_last_one() {
   FakeInverter silent(HMS_SERIAL);
   FakeInverter fake(HMS_SERIAL_2);
   silent.powered = false;
-  HmsBench bench(HMS_800, {&silent, &fake}, 2000);
+  HmsBench bench(HMS_2CH_LAYOUT, {&silent, &fake}, 2000);
   bench.run(60000);
   CHECK(fake.telemetry_requests >= 15);
 }
@@ -521,7 +522,7 @@ static void test_slow_inverters_do_not_starve_the_last_one() {
 static void test_every_inverter_is_polled_once_per_interval() {
   FakeInverter first(HMS_SERIAL);
   FakeInverter second(HMS_SERIAL_2);
-  HmsBench bench(HMS_800, {&first, &second});
+  HmsBench bench(HMS_2CH_LAYOUT, {&first, &second});
   bench.run(10 * 15000 + 5000);
   CHECK_EQ(first.telemetry_requests, 10);
   CHECK_EQ(second.telemetry_requests, 10);
@@ -531,7 +532,7 @@ static void test_constant_power_limits_do_not_block_polls() {
   FakeInverter silent(HMS_SERIAL);
   FakeInverter fake(HMS_SERIAL_2);
   silent.powered = false;
-  HmsBench bench(HMS_800, {&silent, &fake});
+  HmsBench bench(HMS_2CH_LAYOUT, {&silent, &fake});
   for (int second = 0; second < 155; second++) {
     bench.hub.radio_set_power_limit(50, false);
     bench.run(1000);
@@ -542,7 +543,7 @@ static void test_constant_power_limits_do_not_block_polls() {
 
 static void test_power_limit_goes_before_waiting_polls() {
   FakeInverter fake(HMS_SERIAL);
-  HmsBench bench(HMS_800, {&fake});
+  HmsBench bench(HMS_2CH_LAYOUT, {&fake});
   bench.run(14999);
   bench.hub.radio_set_power_limit(50, false);
   bench.run(5000);
@@ -554,7 +555,7 @@ static void test_power_limit_goes_before_waiting_polls() {
 
 static void test_polls_wait_for_the_clock() {
   FakeInverter fake(HMS_SERIAL);
-  HmsBench bench(HMS_800, {&fake});
+  HmsBench bench(HMS_2CH_LAYOUT, {&fake});
   g_clock_set = false;
   bench.run(50000);
   CHECK_EQ(g_air.sent.size(), 0);
@@ -578,7 +579,7 @@ static void test_polls_wait_for_the_clock() {
 
 static void test_poll_without_time_sends_the_uptime() {
   FakeInverter fake(HMS_SERIAL);
-  HmsBench bench(HMS_800, {&fake});
+  HmsBench bench(HMS_2CH_LAYOUT, {&fake});
   g_clock_set = false;
   bench.hub.set_poll_without_time(true);
   bench.run_poll();
@@ -592,7 +593,7 @@ static void test_poll_without_time_sends_the_uptime() {
 static void test_inverter_that_never_answers_goes_offline_once() {
   FakeInverter fake(HMS_SERIAL);
   fake.powered = false;
-  HmsBench bench(HMS_800, {&fake});
+  HmsBench bench(HMS_2CH_LAYOUT, {&fake});
   bench.run(59000);
   CHECK(bench.entities[0].status.states.empty());
   bench.run(120000);
@@ -603,7 +604,7 @@ static void test_inverter_that_never_answers_goes_offline_once() {
 static void test_status_follows_the_inverter() {
   FakeInverter fake(HMS_SERIAL);
   fake.telemetry = [](int n) { return make_fragments(HMS_SERIAL, hms_record(n == 1 ? 3300 : 0)); };
-  HmsBench bench(HMS_800, {&fake});
+  HmsBench bench(HMS_2CH_LAYOUT, {&fake});
   bench.run(35000);  // answers at 15 s (producing) and 30 s (no output)
   fake.powered = false;
   bench.run(50000);
@@ -615,7 +616,7 @@ static void test_status_follows_the_inverter() {
 
 static void test_offline_timeout_survives_the_clock_rollover() {
   FakeInverter fake(HMS_SERIAL);
-  HmsBench bench(HMS_800, {&fake});
+  HmsBench bench(HMS_2CH_LAYOUT, {&fake});
   const auto offline_count = [&bench] {
     int n = 0;
     for (const std::string &state : bench.entities[0].status.states) {
@@ -638,7 +639,7 @@ static void test_offline_timeout_survives_the_clock_rollover() {
 // A sensor for an input the model does not have reports unknown, not the 0 it decodes to.
 static void test_missing_inputs_report_unknown() {
   FakeInverter fake(HMS_SERIAL);
-  HmsBench bench(HMS_800, {&fake});
+  HmsBench bench(HMS_2CH_LAYOUT, {&fake});
   sensor::Sensor inputs[HM_MAX_CHANNELS][4];
   for (uint8_t i = 0; i < HM_MAX_CHANNELS; i++) {
     bench.inverters[0].set_channel_dc_voltage_sensor(i + 1, &inputs[i][0]);
@@ -661,7 +662,7 @@ static void test_fragments_in_any_order_and_twice() {
   FakeInverter fake(HMS_SERIAL);
   const auto f = fake.fragments;
   fake.fragments = {f[2], f[0], f[0], f[1]};
-  HmsBench bench(HMS_800, {&fake});
+  HmsBench bench(HMS_2CH_LAYOUT, {&fake});
   bench.run_poll();
   CHECK_EQ(fake.telemetry_requests, 1);
   CHECK_EQ(bench.entities[0].ac_power.states.size(), 1);
@@ -672,7 +673,7 @@ static void test_missing_fragment_is_requested_again() {
   const auto f = fake.fragments;
   // The second reply only brings what the first lacked: kept fragments must be reused.
   fake.telemetry = [f](int n) { return n == 1 ? std::vector<Bytes>{f[0], f[2]} : std::vector<Bytes>{f[1]}; };
-  HmsBench bench(HMS_800, {&fake});
+  HmsBench bench(HMS_2CH_LAYOUT, {&fake});
   bench.run_poll();
   CHECK_EQ(fake.telemetry_requests, 2);
   CHECK_EQ(bench.entities[0].ac_power.states.size(), 1);
@@ -683,7 +684,7 @@ static void test_missing_fragment_is_requested_again() {
 static void test_incomplete_record_gives_up() {
   FakeInverter fake(HMS_SERIAL);
   fake.fragments.pop_back();
-  HmsBench bench(HMS_800, {&fake});
+  HmsBench bench(HMS_2CH_LAYOUT, {&fake});
   bench.run_poll();
   CHECK_EQ(fake.telemetry_requests, 3);
   CHECK(bench.entities[0].ac_power.states.empty());
@@ -695,7 +696,7 @@ static void test_last_fragment_drops_higher_ids() {
   const auto f = fake.fragments;
   const Bytes stray = make_packet(0x95, HMS_SERIAL, 5, Bytes(16));
   fake.fragments = {stray, f[0], f[1], f[2]};
-  HmsBench bench(HMS_800, {&fake});
+  HmsBench bench(HMS_2CH_LAYOUT, {&fake});
   bench.run_poll();
   CHECK_EQ(bench.entities[0].ac_power.states.size(), 1);
 }
@@ -705,7 +706,7 @@ static void test_id_after_the_last_fragment_is_ignored() {
   const auto f = fake.fragments;
   const Bytes stray = make_packet(0x95, HMS_SERIAL, 5, Bytes(16));
   fake.fragments = {f[2], stray, f[0], f[1]};
-  HmsBench bench(HMS_800, {&fake});
+  HmsBench bench(HMS_2CH_LAYOUT, {&fake});
   bench.run_poll();
   CHECK_EQ(bench.entities[0].ac_power.states.size(), 1);
 }
@@ -716,7 +717,7 @@ static void test_record_with_bad_crc16_is_collected_afresh() {
   auto mixed = good;
   mixed[1] = make_packet(0x95, HMS_SERIAL, 2, Bytes(16, 0xAA));  // valid CRC8, wrong record
   fake.telemetry = [good, mixed](int n) { return n == 1 ? mixed : good; };
-  HmsBench bench(HMS_800, {&fake});
+  HmsBench bench(HMS_2CH_LAYOUT, {&fake});
   bench.run_poll();
   CHECK_EQ(fake.telemetry_requests, 2);
   CHECK(bench.entities[0].ac_power.states == std::vector<float>{330.0f});
@@ -725,7 +726,7 @@ static void test_record_with_bad_crc16_is_collected_afresh() {
 static void test_record_of_another_model_ends_the_poll() {
   FakeInverter fake(HMS_SERIAL);
   fake.fragments = make_fragments(HMS_SERIAL, Bytes(30));
-  HmsBench bench(HMS_800, {&fake});
+  HmsBench bench(HMS_2CH_LAYOUT, {&fake});
   bench.run_poll();
   CHECK_EQ(fake.telemetry_requests, 1);
   CHECK(bench.entities[0].ac_power.states.empty());
@@ -738,7 +739,7 @@ static void test_hms_replies_to_another_dtu_are_ignored() {
   // Same inverter, other DTU: accepted, it would replace our second fragment and spoil the record.
   const Bytes foreign = make_packet(0x95, HMS_SERIAL, 2, Bytes(16, 0xAA), 0x80000000);
   fake.fragments = {f[0], f[1], foreign, f[2]};
-  HmsBench bench(HMS_800, {&fake});
+  HmsBench bench(HMS_2CH_LAYOUT, {&fake});
   bench.run_poll();
   CHECK_EQ(fake.telemetry_requests, 1);
   CHECK_EQ(bench.entities[0].ac_power.states.size(), 1);
@@ -763,7 +764,7 @@ static std::vector<Bytes> hm1200_fragments() {
 static void test_hm_poll() {
   FakeInverter fake(HM_SERIAL);
   fake.fragments = hm1200_fragments();
-  HmBench bench(HM_1200, {&fake});
+  HmBench bench(HM_4CH_LAYOUT, {&fake});
   bench.run_poll();
   CHECK_EQ(g_air.sent.size(), 1);  // no channel change on nRF24
   CHECK_EQ(g_air.sent[0].data[0], OP_TELEMETRY);
@@ -776,7 +777,7 @@ static void test_hm_poll() {
 static void test_hm_acquisition_sweeps_the_channels() {
   FakeInverter fake(HM_SERIAL);
   fake.powered = false;
-  HmBench bench(HM_1200, {&fake});
+  HmBench bench(HM_4CH_LAYOUT, {&fake});
   bench.run_poll();
   CHECK_EQ(g_air.sent.size(), 30);
   for (size_t i = 5; i < g_air.sent.size(); i++) {
@@ -790,7 +791,7 @@ static void test_hm_missing_fragment_is_requested_again() {
   FakeInverter fake(HM_SERIAL);
   const auto f = hm1200_fragments();
   fake.telemetry = [f](int n) { return n == 1 ? std::vector<Bytes>{f[0], f[1], f[3]} : std::vector<Bytes>{f[2]}; };
-  HmBench bench(HM_1200, {&fake});
+  HmBench bench(HM_4CH_LAYOUT, {&fake});
   bench.run_poll();
   CHECK_EQ(fake.telemetry_requests, 2);
   CHECK_EQ(bench.entities[0].ac_power.states.size(), 1);
@@ -798,10 +799,11 @@ static void test_hm_missing_fragment_is_requested_again() {
 
 static void test_hm_power_limit() {
   FakeInverter fake(HM_SERIAL);
-  HmBench bench(HM_1200, {&fake}, 60000);
+  HmBench bench(HM_4CH_LAYOUT, {&fake}, 60000);
   bench.hub.radio_set_power_limit(70, true);
   bench.run(5000);
   CHECK_EQ(g_air.sent.size(), 1);
+  CHECK(g_air.sent[0].data[14] == 0x01 && g_air.sent[0].data[15] == 0x01);  // persistent, HM encoding
   CHECK_EQ(fake.limit_requests, 1);
   CHECK(bench.radio_error.states == States{""});
 }

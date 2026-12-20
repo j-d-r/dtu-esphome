@@ -6,6 +6,7 @@ from esphome import automation
 import esphome.codegen as cg
 import esphome.config_validation as cv
 from esphome.const import CONF_ID, CONF_TIME
+from esphome.cpp_generator import MockObj
 import esphome.final_validate as fv
 
 from .const import (
@@ -30,7 +31,6 @@ AUTO_LOAD = ["sensor", "text_sensor"]
 hoymiles_dtu_ns = cg.esphome_ns.namespace("hoymiles_dtu")
 HoymilesDtuBase = hoymiles_dtu_ns.class_("HoymilesDtuBase", cg.PollingComponent)
 HoymilesDtuInverter = hoymiles_dtu_ns.class_("HoymilesDtuInverter")
-HmModel = hoymiles_dtu_ns.enum("HmModel")
 
 # Radios, with the hub component and display name of each.
 NRF24 = "nrf24"
@@ -47,23 +47,29 @@ class Family(NamedTuple):
     """A hardware family: every model in it shares one record layout."""
 
     radio: str  # NRF24 or CMT
-    channels: int  # channel count
+    channels: int  # DC inputs
+    layout: MockObj  # HmModelLayout in protocol.cpp, with the same number of inputs
     prefixes: tuple[str, ...]  # serial prefixes, as printed (first 4 hex digits)
 
 
-HM_1CH = Family(NRF24, 1, ("1022", "1121", "1122"))
-HM_2CH = Family(NRF24, 2, ("1042", "1141", "1142"))
-HM_4CH = Family(NRF24, 4, ("1062", "1161", "1162"))
-HERF_1CH = Family(NRF24, 1, ("2841",))
-HERF_2CH = Family(NRF24, 2, ("2821",))
-HERF_4CH = Family(NRF24, 4, ("2801",))
-HMS_1CH = Family(CMT, 1, ("1124",))
-HMS_1CH_V2 = Family(CMT, 1, ("1125", "1400"))
-HMS_2CH = Family(CMT, 2, ("1143", "1144", "1146", "114A", "1410"))
-HMS_4CH = Family(CMT, 4, ("1164", "1166", "1420", "1421"))
+# Serial prefixes from OpenDTU (isValidSerial of each model class) and Ahoy (hmSystem.h).
+HM_1CH = Family(NRF24, 1, hoymiles_dtu_ns.HM_1CH_LAYOUT, ("1022", "1121", "1122"))
+HM_2CH = Family(NRF24, 2, hoymiles_dtu_ns.HM_2CH_LAYOUT, ("1042", "1141", "1142"))
+HM_4CH = Family(NRF24, 4, hoymiles_dtu_ns.HM_4CH_LAYOUT, ("1062", "1161", "1162"))
+HERF_1CH = Family(NRF24, 1, hoymiles_dtu_ns.HERF_1CH_LAYOUT, ("2841",))
+HERF_2CH = Family(NRF24, 2, hoymiles_dtu_ns.HMS_2CH_LAYOUT, ("2821",))
+HERF_4CH = Family(NRF24, 4, hoymiles_dtu_ns.HM_4CH_LAYOUT, ("2801",))
+HMS_1CH = Family(CMT, 1, hoymiles_dtu_ns.HM_1CH_LAYOUT, ("1124",))
+HMS_1CH_V2 = Family(CMT, 1, hoymiles_dtu_ns.HMS_1CH_V2_LAYOUT, ("1125", "1400"))
+HMS_2CH = Family(
+    CMT, 2, hoymiles_dtu_ns.HMS_2CH_LAYOUT, ("1143", "1144", "1146", "114A", "1410")
+)
+HMS_4CH = Family(
+    CMT, 4, hoymiles_dtu_ns.HMS_4CH_LAYOUT, ("1164", "1166", "1420", "1421")
+)
 
 
-# YAML model name -> family. The HmModel value has the same name in upper case.
+# Every supported model: YAML name -> family.
 MODELS = {
     "hm_300": HM_1CH,
     "hm_350": HM_1CH,
@@ -97,6 +103,11 @@ MODELS = {
 }
 
 
+def model_name(model):
+    """Name as printed on the inverter: hms_450_v2 -> HMS-450 v2."""
+    return model.upper().replace("_V2", " v2").replace("_", "-")
+
+
 def find_inverter_model(full_config, inverter_id):
     """Model key (e.g. "hms_1000") of the inverter with this id, or None."""
     for domain in HUB_DOMAINS:
@@ -105,7 +116,7 @@ def find_inverter_model(full_config, inverter_id):
             continue
         for inverter in hub.get(CONF_INVERTERS, []):
             if inverter[CONF_ID].id == inverter_id.id:
-                return str(inverter[CONF_MODEL])
+                return inverter[CONF_MODEL]
     return None
 
 
@@ -166,9 +177,7 @@ INVERTER_SCHEMA = cv.All(
         {
             cv.GenerateID(): cv.declare_id(HoymilesDtuInverter),
             cv.Required(CONF_SERIAL): validate_serial,
-            cv.Required(CONF_MODEL): cv.enum(
-                {key: getattr(HmModel, key.upper()) for key in MODELS}, lower=True
-            ),
+            cv.Required(CONF_MODEL): cv.one_of(*MODELS, lower=True),
         }
     ),
     _validate_inverter,
@@ -224,7 +233,8 @@ async def register_hub(var, config):
     for inverter_config in config[CONF_INVERTERS]:
         inverter = cg.new_Pvariable(inverter_config[CONF_ID])
         cg.add(inverter.set_serial(inverter_config[CONF_SERIAL]))
-        cg.add(inverter.set_model(inverter_config[CONF_MODEL]))
+        model = inverter_config[CONF_MODEL]
+        cg.add(inverter.set_model(model_name(model), MODELS[model].layout))
         cg.add(var.add_inverter(inverter))
 
 

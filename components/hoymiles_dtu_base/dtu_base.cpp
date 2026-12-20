@@ -33,7 +33,7 @@ void HoymilesDtuInverter::publish_telemetry(const HmTelemetry &telemetry, uint32
   PUBLISH_STATE(temperature_sensor_, telemetry.temperature);
   PUBLISH_STATE(yield_today_sensor_, telemetry.yield_today);
   PUBLISH_STATE(yield_total_sensor_, telemetry.yield_total);
-  const uint8_t channel_count = hm_model_channel_count(model_);
+  const uint8_t channel_count = layout_->channel_count;
   for (uint8_t i = 0; i < HM_MAX_CHANNELS; i++) {
     const bool in_range = i < channel_count;
     const auto &data = telemetry.channels[i];
@@ -181,9 +181,8 @@ void HoymilesDtuBase::start_request_(HoymilesDtuInverter *inverter, uint32_t now
 void HoymilesDtuBase::start_power_limit_request_(uint32_t now) {
   HoymilesDtuInverter *inverter = inverters_.front();
   begin_exchange(ExchangeKind::DEV_CONTROL, inverter);
-  request_len_ =
-      hm_build_power_limit_request(inverter->get_radio_id(), dtu_serial_, power_limit_percent_, power_limit_persistent_,
-                                   hm_model_is_hms(inverter->get_model()), request_, sizeof(request_));
+  request_len_ = hm_build_power_limit_request(inverter->get_radio_id(), dtu_serial_, power_limit_percent_,
+                                              power_limit_persistent_, is_hms(), request_, sizeof(request_));
   if (request_len_ == 0) {
     finish_request_(false, "power limit above 100%", now);
     return;
@@ -285,14 +284,13 @@ bool HoymilesDtuBase::process_response_(uint32_t now) {
   }
   HmTelemetry telemetry;
   const uint8_t record_len = payload_len - 2;  // without the CRC16 checked above
-  if (!hm_parse_realtime_payload(active_inverter_->get_model(), payload, record_len, &telemetry)) {
-    ESP_LOGD(TAG, "Record of %u bytes is not a %s record", record_len,
-             hm_model_to_string(active_inverter_->get_model()));
+  if (!hm_parse_realtime_payload(active_inverter_->get_layout(), payload, record_len, &telemetry)) {
+    ESP_LOGD(TAG, "Record of %u bytes is not a %s record", record_len, active_inverter_->get_model_name());
     record_error_ = "record does not match model";
     return false;
   }
   float dc_power = 0.0f;
-  for (uint8_t c = 0; c < hm_model_channel_count(active_inverter_->get_model()); c++) {
+  for (uint8_t c = 0; c < active_inverter_->get_layout().channel_count; c++) {
     dc_power += telemetry.channels[c].dc_power;
   }
   ESP_LOGI(TAG,
@@ -350,7 +348,7 @@ void HoymilesDtuBase::log_dtu_config_(const char *radio) {
   ESP_LOGCONFIG(TAG, "  DTU serial: 0x%08X", static_cast<unsigned>(dtu_serial_));
   for (auto *inverter : inverters_) {
     ESP_LOGCONFIG(TAG, "  Inverter serial=%012llX model=%s status=%s last_seen=%us error=%s", inverter->get_serial(),
-                  hm_model_to_string(inverter->get_model()), hm_status_to_string(inverter->get_status()),
+                  inverter->get_model_name(), hm_status_to_string(inverter->get_status()),
                   static_cast<unsigned>(inverter->get_last_seen() / 1000), inverter->get_last_error());
   }
 }

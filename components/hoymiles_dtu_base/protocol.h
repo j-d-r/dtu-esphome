@@ -36,54 +36,40 @@ enum HmCmtRegion : uint8_t {
 
 static constexpr uint32_t HM_CMT_CHANNEL_STEP_HZ = 250000;
 
-// Supported microinverters, grouped by the realtime-record layout family they use. The HM families
-// mirror Ahoy's nRF24 grouping by DC-input count (1-channel HM-300/350/400, 2-channel
-// HM-600/700/800, 4-channel HM-1000/1200/1500). The HMS families are the CMT2300A (sub-GHz) models;
-// their records use different field offsets than the same-channel-count HM records, so each HMS
-// family is its own layout (see HM_MODELS in protocol.cpp). The HERF families are nRF24 models like HM, but
-// the 1- and 2-channel ones use their own record layouts (OpenDTU HERF_{1CH,2CH,4CH}.cpp).
-// HMT (3-phase) is not supported.
-//
-// HMS model <-> printed serial prefix (OpenDTU HMS_*::isValidSerial, cross-checked against Ahoy
-// hmSystem.h): 1124 -> HMS_300..HMS_500, 1125/1400 -> HMS_450_V2/HMS_500_V2,
-// 1143/1144/1146/114A/1410 -> HMS_600..HMS_1000, 1164/1166/1420/1421 -> HMS_1600..HMS_2000.
-// HERF (OpenDTU HERF_*::isValidSerial): 2841 -> HERF_300, 2821 -> HERF_600/800,
-// 2801 -> HERF_1600/1800.
-enum HmModel : uint8_t {
-  HM_300,
-  HM_350,
-  HM_400,
-  HM_600,
-  HM_700,
-  HM_800,
-  HM_1000,
-  HM_1200,
-  HM_1500,
-  HMS_300,
-  HMS_350,
-  HMS_400,
-  HMS_450,
-  HMS_500,
-  HMS_450_V2,
-  HMS_500_V2,
-  HMS_600,
-  HMS_700,
-  HMS_800,
-  HMS_900,
-  HMS_1000,
-  HMS_1600,
-  HMS_1800,
-  HMS_2000,
-  HERF_300,
-  HERF_600,
-  HERF_800,
-  HERF_1600,
-  HERF_1800,
+// As dc_voltage: the input shares the previous input's voltage.
+static constexpr uint8_t SHARED_DC_VOLTAGE = 0xFF;
+
+struct HmChannelLayout {
+  uint8_t dc_voltage;
+  uint8_t dc_current;
+  uint8_t dc_power;
+  uint8_t yield_today;
+  uint8_t yield_total;
 };
 
-// True for the HMS families, i.e. the models that talk over a CMT2300A sub-GHz radio instead of an
-// nRF24. Also selects the HMS variant of the DevControl power-limit control word.
-inline bool hm_model_is_hms(HmModel model) { return model >= HMS_300 && model <= HMS_2000; }
+// Offsets of the fields in a realtime record.
+struct HmModelLayout {
+  uint8_t channel_count;
+  uint8_t record_len;  // without the CRC16
+  uint8_t ac_voltage;
+  uint8_t ac_current;
+  uint8_t ac_power;
+  uint8_t reactive_power;
+  uint8_t ac_frequency;
+  uint8_t power_factor;
+  uint8_t temperature;
+  uint8_t event_code;
+  HmChannelLayout channels[HM_MAX_CHANNELS];
+};
+
+// MODELS in __init__.py says which model uses which layout.
+extern const HmModelLayout HM_1CH_LAYOUT;
+extern const HmModelLayout HM_2CH_LAYOUT;
+extern const HmModelLayout HM_4CH_LAYOUT;
+extern const HmModelLayout HMS_1CH_V2_LAYOUT;
+extern const HmModelLayout HMS_2CH_LAYOUT;
+extern const HmModelLayout HMS_4CH_LAYOUT;
+extern const HmModelLayout HERF_1CH_LAYOUT;
 
 enum HmStatus : uint8_t {
   OFFLINE,
@@ -156,13 +142,10 @@ bool hm_assemble_payload(const HmFrame *frames, uint8_t frame_count, uint8_t *pa
 // The per-fragment CRC8 cannot catch a record stitched together from the wrong fragments; this can
 // (Ahoy compilePayload checks the same).
 bool hm_payload_crc_valid(const uint8_t *payload, uint8_t len);
-// Number of DC channels this model reports (1, 2, or 4).
-uint8_t hm_model_channel_count(HmModel model);
-// Decode an assembled realtime record into telemetry. `len` excludes the record's trailing CRC16. Field
-// byte offsets follow the model's channel count (Ahoy hm{1,2,4}chAssignment). Returns false on a null
-// payload or a record length that is not the model's.
-bool hm_parse_realtime_payload(HmModel model, const uint8_t *payload, uint8_t len, HmTelemetry *telemetry);
-const char *hm_model_to_string(HmModel model);
+// Decode an assembled realtime record into telemetry. `len` excludes the record's trailing CRC16. Returns
+// false on a null payload or a record length that is not the layout's.
+bool hm_parse_realtime_payload(const HmModelLayout &layout, const uint8_t *payload, uint8_t len,
+                               HmTelemetry *telemetry);
 const char *hm_status_to_string(HmStatus status);
 
 }  // namespace esphome::hoymiles_dtu
