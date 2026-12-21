@@ -1,0 +1,11 @@
+---
+# Signal strength of a CMT2300A (HMS) inverter. Included by configs/inverter.yaml for
+# type: cmt; not meant to be included directly.
+#
+# vars:
+#   id:       id of the inverter
+#   name:     entity name prefix
+sensor:
+  - platform: hoymiles_dtu_base
+    inverter_id: ${id}
+    signal_strength: {name: '${name} Signal Strength'}

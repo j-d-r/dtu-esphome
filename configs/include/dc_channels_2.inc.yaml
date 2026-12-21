@@ -1,8 +1,8 @@
 ---
 # DC channel entities of an inverter with 2 DC inputs (HM-600/700/800, HERF-600/800,
 # HMS-600/700/800/900/1000).
-# Included by inverter_base_rf24.inc.yaml / inverter_base_cmt.inc.yaml with channels: 2; not
-# meant to be included directly.
+# Included by configs/inverter.yaml with channels: 2; not meant to be
+# included directly.
 #
 # vars:
 #   id:       id of the inverter
