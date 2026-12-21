@@ -1,20 +1,47 @@
 ---
-# One inverter of any supported family: includes include/inverter_base_rf24.inc.yaml or
-# include/inverter_base_cmt.inc.yaml depending on type.
+# One inverter of any supported family: its entry on its hub plus the entities every model
+# has. The DC channel entities come from include/dc_channels_<channels>.inc.yaml.
 #
 # vars:
 #   id:       id of this inverter
-#   dtu_id:   id of the hoymiles_dtu_rf24 (type: rf24) or hoymiles_dtu_cmt (type: cmt) hub
+#   dtu_id:   id of the hoymiles_dtu_<type> hub
 #   type:     rf24 for HM and HERF (nRF24 hub), cmt for HMS (CMT2300A hub)
 #   serial:   printed serial number (12 digits), which tells the model family
 #   name:     entity name prefix and model name in the logs, e.g. HM1200
 #   channels: number of DC inputs of the model: 1, 2 or 4
+hoymiles_dtu_${type}:
+  id: !extend ${dtu_id}
+  inverters:
+    - id: ${id}
+      serial: ${serial}
+      model: "${name}"
 packages:
-  inverter_base: !include
-    file: include/inverter_base_${type}.inc.yaml
+  dc_channels: !include
+    file: include/dc_channels_${channels}.inc.yaml
     vars:
       id: ${id}
-      dtu_id: ${dtu_id}
-      serial: ${serial}
       name: ${name}
-      channels: ${channels}
+  # Only the CMT2300A reports RSSI.
+  signal_strength: !include
+    file: include/signal_strength.inc.yaml
+    condition: ${type == 'cmt'}
+    vars:
+      id: ${id}
+      name: ${name}
+sensor:
+  - platform: hoymiles_dtu_base
+    inverter_id: ${id}
+    ac_power: {name: '${name} AC Power'}
+    ac_voltage: {name: '${name} AC Voltage'}
+    ac_current: {name: '${name} AC Current'}
+    ac_frequency: {name: '${name} AC Frequency'}
+    reactive_power: {name: '${name} Reactive Power'}
+    power_factor: {name: '${name} Power Factor'}
+    temperature: {name: '${name} Temperature'}
+    yield_today: {name: '${name} Yield Today'}
+    yield_total: {name: '${name} Yield Total'}
+text_sensor:
+  - platform: hoymiles_dtu_base
+    inverter_id: ${id}
+    status: {name: '${name} Status'}
+    last_seen: {name: '${name} Last Seen'}
