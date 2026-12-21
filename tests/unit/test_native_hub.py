@@ -12,6 +12,7 @@ COMPONENTS = REPO / "components"
 NATIVE = REPO / "tests" / "native"
 SOURCES = (
     "hoymiles_dtu_base/protocol.cpp",
+    "hoymiles_dtu_base/inverter.cpp",
     "hoymiles_dtu_base/dtu_base.cpp",
     "hoymiles_dtu_cmt/dtu_cmt.cpp",
     "hoymiles_dtu_rf24/dtu_rf24.cpp",

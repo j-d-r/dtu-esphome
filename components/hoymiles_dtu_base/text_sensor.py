@@ -3,7 +3,7 @@ from esphome.components import text_sensor
 import esphome.config_validation as cv
 from esphome.const import CONF_STATUS, ENTITY_CATEGORY_DIAGNOSTIC
 
-from . import HoymilesDtuBase, HoymilesDtuInverter
+from . import HoymilesDtuBase, HoymilesInverter
 from .const import (
     CONF_DTU_ID,
     CONF_INVERTER_ID,
@@ -34,7 +34,7 @@ def validate_text_sensor_config(config):
 CONFIG_SCHEMA = cv.All(
     cv.Schema(
         {
-            cv.Optional(CONF_INVERTER_ID): cv.use_id(HoymilesDtuInverter),
+            cv.Optional(CONF_INVERTER_ID): cv.use_id(HoymilesInverter),
             cv.Optional(CONF_DTU_ID): cv.use_id(HoymilesDtuBase),
             **{
                 cv.Optional(key): TEXT_SENSOR_SCHEMA

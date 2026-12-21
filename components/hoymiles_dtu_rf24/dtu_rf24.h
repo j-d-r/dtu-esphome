@@ -19,7 +19,7 @@ class HoymilesDtuRf24 : public HoymilesDtuBase {
  protected:
   // The reply comes back 3 channel indices from the TX channel (Ahoy rxOffset).
   uint8_t rx_start_channel_index_() const { return (tx_channel_index_ + 3) % 5; }
-  void begin_exchange(ExchangeKind kind, HoymilesDtuInverter *inverter) override;
+  void begin_exchange(ExchangeKind kind, HoymilesInverter *inverter) override;
   void transmit_request(uint32_t now) override;
   void poll_tx(uint32_t now) override;
   void begin_rx_window_(uint32_t now);

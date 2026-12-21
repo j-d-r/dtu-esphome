@@ -1,0 +1,84 @@
+#pragma once
+
+#include "protocol.h"
+#include "esphome/components/sensor/sensor.h"
+#include "esphome/components/text_sensor/text_sensor.h"
+#include "esphome/core/helpers.h"
+
+#include <array>
+
+namespace esphome::hoymiles_dtu {
+
+struct HmChannelSensors {
+  sensor::Sensor *dc_voltage{nullptr};
+  sensor::Sensor *dc_current{nullptr};
+  sensor::Sensor *dc_power{nullptr};
+  sensor::Sensor *yield_today{nullptr};
+};
+
+class HoymilesInverter {
+ public:
+  void set_serial(uint64_t serial);
+  void set_model(const char *name, const HmModelLayout &layout) {
+    model_name_ = name;
+    layout_ = &layout;
+  }
+  SUB_SENSOR(ac_power)
+  SUB_SENSOR(ac_voltage)
+  SUB_SENSOR(ac_current)
+  SUB_SENSOR(ac_frequency)
+  SUB_SENSOR(reactive_power)
+  SUB_SENSOR(power_factor)
+  SUB_SENSOR(temperature)
+  SUB_SENSOR(yield_today)
+  SUB_SENSOR(yield_total)
+  SUB_SENSOR(signal_strength)
+  SUB_TEXT_SENSOR(status)
+  SUB_TEXT_SENSOR(last_seen)
+  // `channel` counts from 1.
+  void set_channel_dc_voltage_sensor(uint8_t channel, sensor::Sensor *sensor) {
+    channels_[channel - 1].dc_voltage = sensor;
+  }
+  void set_channel_dc_current_sensor(uint8_t channel, sensor::Sensor *sensor) {
+    channels_[channel - 1].dc_current = sensor;
+  }
+  void set_channel_dc_power_sensor(uint8_t channel, sensor::Sensor *sensor) {
+    channels_[channel - 1].dc_power = sensor;
+  }
+  void set_channel_yield_today_sensor(uint8_t channel, sensor::Sensor *sensor) {
+    channels_[channel - 1].yield_today = sensor;
+  }
+
+  uint64_t get_serial() const { return serial_; }
+  uint64_t get_radio_id() const { return radio_id_; }
+  const char *get_model_name() const { return model_name_; }
+  const HmModelLayout &get_layout() const { return *layout_; }
+  HmStatus get_status() const { return status_; }
+  uint32_t get_last_seen() const { return last_seen_ms_; }
+  const char *get_last_error() const { return last_error_; }
+
+  bool poll_pending() const { return poll_pending_; }
+  void queue_poll() { poll_pending_ = true; }
+  void mark_poll_started() { poll_pending_ = false; }
+  void publish_telemetry(const HmTelemetry &telemetry, uint32_t now);
+  void mark_offline_if_expired(uint32_t now, uint32_t timeout_ms);
+  void set_last_error(const char *error) { last_error_ = error; }
+  // Only the CMT2300A reports RSSI.
+  void publish_signal_strength(int8_t rssi_dbm);
+
+ protected:
+  void publish_status_();
+
+  uint64_t serial_{0};
+  uint64_t radio_id_{0};
+  const char *model_name_{nullptr};
+  const HmModelLayout *layout_{nullptr};
+  HmStatus status_{OFFLINE};
+  bool status_published_{false};
+  bool poll_pending_{false};
+  uint32_t last_seen_ms_{0};
+  const char *last_error_{"never polled"};
+  std::array<HmChannelSensors, HM_MAX_CHANNELS> channels_{};
+};
+
+}  // namespace esphome::hoymiles_dtu

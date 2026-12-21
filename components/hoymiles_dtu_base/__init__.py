@@ -22,7 +22,7 @@ AUTO_LOAD = ["sensor", "text_sensor"]
 
 hoymiles_dtu_ns = cg.esphome_ns.namespace("hoymiles_dtu")
 HoymilesDtuBase = hoymiles_dtu_ns.class_("HoymilesDtuBase", cg.PollingComponent)
-HoymilesDtuInverter = hoymiles_dtu_ns.class_("HoymilesDtuInverter")
+HoymilesInverter = hoymiles_dtu_ns.class_("HoymilesInverter")
 
 NRF24 = "nrf24"
 CMT = "cmt2300a"
@@ -143,7 +143,7 @@ def _default_model(config):
 INVERTER_SCHEMA = cv.All(
     cv.Schema(
         {
-            cv.GenerateID(): cv.declare_id(HoymilesDtuInverter),
+            cv.GenerateID(): cv.declare_id(HoymilesInverter),
             cv.Required(CONF_SERIAL): validate_serial,
             cv.Optional(CONF_MODEL): cv.string,  # only shown in the logs
         }

@@ -353,7 +353,7 @@ template<typename Hub> struct Bench {
   void run_poll() { run(hub.get_update_interval() - g_now_ms % hub.get_update_interval() + 6000); }
 
   Hub hub;
-  std::vector<HoymilesDtuInverter> inverters;
+  std::vector<HoymilesInverter> inverters;
   std::vector<Entities> entities;
   text_sensor::TextSensor radio_error;
 };
