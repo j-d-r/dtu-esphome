@@ -16,11 +16,7 @@ from .const import (
     CONF_SERIAL,
 )
 
-# Radio-independent half of the Hoymiles DTU: inverter bookkeeping, request building,
-# fragment assembly, decoding, publishing and the power-limit queue. It has no YAML
-# block of its own - the radio components (hoymiles_dtu_rf24 for HM, hoymiles_dtu_cmt
-# for HMS) auto-load it and build their hub on top of HoymilesDtuBase. The `sensor`
-# and `text_sensor` platforms live here, so they work with either radio.
+# No YAML block of its own: auto-loaded by hoymiles_dtu_rf24 and hoymiles_dtu_cmt.
 CODEOWNERS = ["@j-d-r"]  # Based on @swifty99 work
 AUTO_LOAD = ["sensor", "text_sensor"]
 
@@ -28,14 +24,12 @@ hoymiles_dtu_ns = cg.esphome_ns.namespace("hoymiles_dtu")
 HoymilesDtuBase = hoymiles_dtu_ns.class_("HoymilesDtuBase", cg.PollingComponent)
 HoymilesDtuInverter = hoymiles_dtu_ns.class_("HoymilesDtuInverter")
 
-# Radios, with the hub component of each.
 NRF24 = "nrf24"
 CMT = "cmt2300a"
 RADIOS = {
     NRF24: "hoymiles_dtu_rf24",
     CMT: "hoymiles_dtu_cmt",
 }
-# The radio hub components whose `inverters:` lists define the inverters.
 HUB_DOMAINS = tuple(RADIOS.values())
 
 
@@ -120,9 +114,7 @@ def parse_serial(text: str) -> int:
 
 
 def validate_serial(value):
-    # Hoymiles serials are hexadecimal: the printed digits map directly to the
-    # radio-address bytes (exactly like Ahoy, which parses them as base-16). Only
-    # accept a string: unquoted, YAML reads an all-digit serial as a decimal number.
+    # Serials are hexadecimal. Unquoted, YAML reads an all-digit one as decimal.
     if not isinstance(value, str):
         raise cv.Invalid(
             f'serial must be a quoted string, e.g. serial: "{value}" - unquoted, '
@@ -223,8 +215,6 @@ RADIO_SET_POWER_LIMIT_ACTION_SCHEMA = cv.Schema(
 )
 
 
-# Only forwards its values to the hub, which queues the command for the radio's state
-# machine, so it needs no C++ action class.
 automation.register_apply_action(
     "hoymiles_dtu_base.radio_set_power_limit",
     RADIO_SET_POWER_LIMIT_ACTION_SCHEMA,

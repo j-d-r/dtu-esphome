@@ -107,8 +107,7 @@ SENSOR_TYPES = {
         device_class=DEVICE_CLASS_ENERGY,
         state_class=STATE_CLASS_TOTAL_INCREASING,
     ),
-    # Only the CMT2300A reports per-packet RSSI, so this stays empty on an
-    # nRF24 (HM) hub.
+    # Only the CMT2300A reports RSSI.
     CONF_SIGNAL_STRENGTH: sensor.sensor_schema(
         unit_of_measurement=UNIT_DECIBEL_MILLIWATT,
         accuracy_decimals=0,
@@ -146,9 +145,7 @@ CONFIG_SCHEMA = cv.Schema(
 _LOGGER = logging.getLogger(__name__)
 
 
-# Inverter ids whose channels were already checked during this config run. The check
-# looks at every sensor entry of an inverter at once (packages split them across
-# entries), so it only needs to run - and warn - once per inverter.
+# The check covers all sensor entries of an inverter, so it runs once per inverter.
 _CHECKED_KEY = "hoymiles_dtu_base_channels_checked"
 
 
@@ -165,8 +162,7 @@ def _declared_channels(full_config, inverter_id):
 
 
 def _check_channels(config):
-    # Compare the declared channels with the inverter's DC inputs. Only warn: the
-    # telemetry is right either way.
+    # Only warn: the telemetry is right either way.
     inverter_id = config[CONF_INVERTER_ID].id
     checked = CORE.data.setdefault(_CHECKED_KEY, set())
     if inverter_id in checked:

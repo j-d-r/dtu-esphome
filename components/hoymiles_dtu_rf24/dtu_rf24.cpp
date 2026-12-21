@@ -9,15 +9,10 @@ static const char *const TAG = "hoymiles_dtu";
 
 static constexpr uint32_t TX_TIMEOUT_MS = 100;
 static constexpr uint32_t RX_TIMEOUT_MS = 520;
-// Acquisition burst: on no-ACK we retransmit immediately on the next channel (non-blocking, one
-// attempt per loop iteration) up to this many times before giving up for this poll. ~MAX/5 full
-// channel sweeps; with a tight update_interval this approximates Ahoy's steady retransmit cadence.
+// Retransmits on successive channels after no ACK, ~6 sweeps of the five channels.
 static constexpr uint8_t MAX_TX_ATTEMPTS = 30;
-// On a partial record (link is up, some fragments missing), re-request the whole record this many
-// times before failing the exchange. Each re-request keeps already-received fragments.
 static constexpr uint8_t MAX_RECORD_ATTEMPTS = 4;
-// RX channel pendulum: alternate between the expected reply channel and its neighbour for this long,
-// then walk the channels, staying at least RX_CHANNEL_DWELL_MS on each.
+// Alternate between the reply channel and its neighbour for this long, then walk all channels.
 static constexpr uint32_t RX_INITIAL_PENDULUM_MS = 85;
 static constexpr uint32_t RX_CHANNEL_DWELL_MS = 5;
 
@@ -34,7 +29,6 @@ void HoymilesDtuRf24::setup() {
     this->mark_failed(LOG_STR("nRF24 radio probe failed"));
     return;
   }
-  // The DTU's own address never changes, so pipe 1 is programmed once.
   uint8_t dtu_address[5];
   hm_radio_id_to_address(hm_radio_id_from_serial(dtu_serial_), dtu_address);
   radio_.set_rx_address(dtu_address);
@@ -55,18 +49,12 @@ void HoymilesDtuRf24::dump_config() {
 void HoymilesDtuRf24::begin_exchange(ExchangeKind kind, HoymilesDtuInverter *inverter) {
   HoymilesDtuBase::begin_exchange(kind, inverter);
   tx_status_ = 0;
-  // The inverter TX/ACK address is stable for the whole exchange; program it once.
   hm_radio_id_to_address(inverter->get_radio_id(), inverter_address_);
   radio_.set_tx_address(inverter_address_);
 }
 
-// Build and transmit one acquisition request. Called for the first attempt and for each
-// burst retransmit. Mirrors Ahoy's acquisition: advance the TX channel each attempt (cold-start
-// equivalent of its per-channel quality heuristic), transmit with auto-ack, and wait for the IRQ.
-// The request payload is built once per exchange (start_request_/start_power_limit_request_ in the base) and
-// reused for every retransmit in the burst, same as Ahoy keeps one payload for a whole burst.
+// Each attempt moves to the next channel, the cold-start equivalent of Ahoy's channel-quality pick.
 void HoymilesDtuRf24::transmit_request(uint32_t now) {
-  // Round-robin {3,23,40,61,75}. The RX reply lands rxOffset=3 indices away (rx_start_channel_index_).
   tx_channel_index_ = (tx_channel_index_ + 1) % 5;
 
   request_started_ms_ = now;
@@ -93,7 +81,6 @@ void HoymilesDtuRf24::poll_tx(uint32_t now) {
   uint8_t status = 0;
   const Nrf24l01::TxResult result = radio_.poll_transmit(&status);
   if (result == Nrf24l01::TxResult::ACKED) {
-    // ACK from the inverter: it received the request and will stream data frames. Listen now.
     tx_status_ = status;
     tx_result_ = "TX_DS";
     ESP_LOGD(TAG, "TX_DS ch=%u attempt=%u", HM_RF_CHANNELS[tx_channel_index_], tx_attempt_);
@@ -104,8 +91,6 @@ void HoymilesDtuRf24::poll_tx(uint32_t now) {
   const bool max_rt = result == Nrf24l01::TxResult::MAX_RT;
   const bool timed_out = now - request_started_ms_ > TX_TIMEOUT_MS;
   if (max_rt || timed_out) {
-    // No ACK on this channel. Ahoy-style acquisition: immediately retransmit on the next channel
-    // rather than waiting a whole poll interval, so we sweep the inverter's listen window fast.
     radio_.abort_transmit();
     tx_status_ = status;
     tx_result_ = max_rt ? "MAX_RT" : "timeout";
@@ -130,8 +115,7 @@ void HoymilesDtuRf24::poll_rx(uint32_t now) {
   read_available_packets_();
 
   if (exchange_kind_ == ExchangeKind::DEV_CONTROL) {
-    // Single confirmation frame (0xD1): no re-request, no channel hopping — just wait out the
-    // window on the parked channel (begin_rx_window_ already put us on tx_channel+3).
+    // A single confirmation frame: no hopping, no re-request.
     if (dev_ctrl_confirmed_) {
       finish_request_(true, "", now);
       return;
@@ -151,12 +135,8 @@ void HoymilesDtuRf24::poll_rx(uint32_t now) {
     return;
   }
   if (now - rx_started_ms_ >= RX_TIMEOUT_MS) {
-    // Partial record: the inverter is answering but we missed fragment(s), or the record failed its
-    // CRC16. Re-request the whole record (keeping fragments we already have — read_available_packets_
-    // dedups by id) up to a small budget, instead of giving up. Mirrors Ahoy's missing-fragment
-    // retransmit.
     if (record_retry_due_(MAX_RECORD_ATTEMPTS)) {
-      tx_attempt_ = 0;  // give the re-request a fresh acquisition burst
+      tx_attempt_ = 0;
       transmit_request(now);
       return;
     }
@@ -178,7 +158,6 @@ void HoymilesDtuRf24::poll_rx(uint32_t now) {
   last_channel_switch_ms_ = now;
 }
 
-// Drain the RX FIFO into ingest_packet_. Costs one STATUS read when nothing arrived.
 void HoymilesDtuRf24::read_available_packets_() {
   while (radio_.packet_available()) {
     uint8_t packet[HM_MAX_PACKET_SIZE];

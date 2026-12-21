@@ -5,15 +5,8 @@
 
 namespace esphome::hoymiles_dtu {
 
-// DTU hub for HMS-series inverters, which use a CMT2300A sub-GHz transceiver instead of the nRF24
-// the HM series uses. The application protocol is the same (same request framing, same fragment
-// assembly, same CRCs), so everything above the radio lives in HoymilesDtuBase. What differs:
-//
-//   * one fixed frequency instead of hopping across five 2.4 GHz channels,
-//   * no hardware auto-ACK or address filter: a transmission is simply sent, and every received
-//     packet has to be matched against our DTU serial in software,
-//   * an inverter that has lost its DTU listens on a band-specific boot frequency until it is told
-//     to move, so an unreachable inverter is first sent a channel-change command (opcode 0x56).
+// HMS hub (CMT2300A). Unlike the nRF24: one fixed frequency, no auto-ACK or address filter, and an
+// inverter that lost its DTU must be moved off its boot frequency with a channel change.
 class HoymilesDtuCmt : public HoymilesDtuBase {
  public:
   void set_radio_pins(GPIOPin *sclk, GPIOPin *sdio, GPIOPin *csb, GPIOPin *fcsb) {
@@ -26,8 +19,7 @@ class HoymilesDtuCmt : public HoymilesDtuBase {
     region_ = region;
     radio_.set_region(region);
   }
-  // Working frequency in Hz (a multiple of 250 kHz inside the region's band). 0 keeps the region
-  // default, which is the frequency Hoymiles' own DTUs use.
+  // 0 keeps the region default.
   void set_frequency(uint32_t frequency_hz) { frequency_hz_ = frequency_hz; }
   void set_tx_power(int8_t dbm) { radio_.set_tx_power_dbm(dbm); }
 
@@ -35,8 +27,6 @@ class HoymilesDtuCmt : public HoymilesDtuBase {
   void dump_config() override;
 
  protected:
-  // What the in-flight transmission is. An exchange with an offline inverter, and every retry after silence, starts
-  // with CHANNEL_CHANGE (sent on the boot frequency) and continues with REQUEST once that is on air.
   enum class TxStep : uint8_t {
     CHANNEL_CHANGE,
     REQUEST,

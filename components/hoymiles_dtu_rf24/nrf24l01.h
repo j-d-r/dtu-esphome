@@ -14,19 +14,15 @@ enum HmPaLevel : uint8_t {
   PA_MAX = 3,
 };
 
-// nRF24L01+ driver, configured the way Hoymiles HM inverters (and Ahoy) use the chip: 250 kbps,
-// CRC16, 5-byte addresses, auto-ACK with 15 retries, dynamic payloads. It knows the chip, not the
-// Hoymiles protocol: which channel to hop to and when, what to send and how long to wait are the
-// hub's business (HoymilesDtuRf24). The chip sits on an ESPHome SPI bus, so this class is the
-// SPIDevice; the hub owns it as a member and the codegen registers the SPI settings on it.
+// nRF24L01+ set up as HM inverters use it: 250 kbps, CRC16, 5-byte addresses, auto-ACK with 15
+// retries, dynamic payloads. Protocol timing belongs to HoymilesDtuRf24.
 class Nrf24l01 : public spi::SPIDevice<spi::BIT_ORDER_MSB_FIRST, spi::CLOCK_POLARITY_LOW, spi::CLOCK_PHASE_LEADING,
                                        spi::DATA_RATE_1MHZ> {
  public:
-  // How a transmission is going, from one STATUS read.
   enum class TxResult : uint8_t {
-    PENDING,  // still retrying (or never started)
-    ACKED,    // TX_DS: the receiver acknowledged it
-    MAX_RT,   // all auto-retransmits went unacknowledged
+    PENDING,
+    ACKED,
+    MAX_RT,
   };
 
   void set_ce_pin(GPIOPin *pin) { ce_pin_ = pin; }
@@ -34,10 +30,8 @@ class Nrf24l01 : public spi::SPIDevice<spi::BIT_ORDER_MSB_FIRST, spi::CLOCK_POLA
   GPIOPin *get_cs_pin() const { return cs_; }
   void set_pa_level(HmPaLevel pa_level) { pa_level_ = pa_level; }
 
-  // Set up CE and the SPI device, probe the chip and configure it, leaving it powered up in TX
-  // mode with CE low. Returns false when the chip does not answer plausibly.
+  // Leaves the chip powered up in TX mode with CE low.
   bool setup();
-  // Registers read while probing/after configuring, for the config dump and probe-failure log.
   uint8_t get_detected_status() const { return detected_status_; }
   uint8_t get_detected_config() const { return detected_config_; }
   uint8_t get_detected_setup_aw() const { return detected_setup_aw_; }
@@ -45,33 +39,21 @@ class Nrf24l01 : public spi::SPIDevice<spi::BIT_ORDER_MSB_FIRST, spi::CLOCK_POLA
 
   void set_channel(uint8_t channel);
   uint8_t get_channel() const { return channel_; }
-  // The peer's address: TX_ADDR, and RX pipe 0 so its auto-ACKs are received.
+  // Also set on pipe 0 to receive the auto-ACKs.
   void set_tx_address(const uint8_t *address);
-
-  // Our own address, received on pipe 1.
   void set_rx_address(const uint8_t *address);
 
-  // Enter RX on `channel` (flushes the RX FIFO and clears every interrupt flag first). Blocks for
-  // the 130 us RX settling time.
+  // Both block for the 130 us settling time.
   void start_listening(uint8_t channel);
-  // CE low and back to TX mode. Blocks for the 130 us settling time; a no-op when not listening.
   void stop_listening();
 
-  // Load `payload` into the (flushed) TX FIFO and start transmitting with auto-ACK. Completion is
-  // polled with poll_transmit(), so a transmission never blocks the loop.
   void begin_transmit(const uint8_t *payload, uint8_t len);
-  // One STATUS read; `status` receives the raw register for diagnostics. On ACKED the transmission
-  // is ended (CE low, TX_DS cleared); on MAX_RT the caller ends it with abort_transmit().
+  // On MAX_RT, or on a timeout, the caller must call abort_transmit().
   TxResult poll_transmit(uint8_t *status);
-  // End a transmission that was not acknowledged (MAX_RT or a caller-side timeout): CE low, clear
-  // MAX_RT and flush the TX FIFO.
   void abort_transmit();
 
-  // One STATUS read: true while the RX FIFO holds a packet. Once the FIFO is empty it also clears
-  // RX_DR (which can be raised with the FIFO already empty), releasing the IRQ line.
   bool packet_available();
-  // Read the next packet from the RX FIFO into `payload` (room for 32 bytes). Returns its length,
-  // or 0 when the reported width was invalid (the RX FIFO is then flushed).
+  // `payload` holds 32 bytes. Returns 0 on an invalid width.
   uint8_t read_packet(uint8_t *payload);
 
  protected:

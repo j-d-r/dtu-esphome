@@ -42,8 +42,7 @@ static constexpr uint8_t NRF_STATUS_MAX_RT = 0x10;
 // STATUS bits 3:1 (RX_P_NO) read 0b111 exactly when the RX FIFO is empty.
 static constexpr uint8_t NRF_STATUS_RX_P_NO = 0x0E;
 
-// Pipe 0 holds the inverter's address, only to receive its ACKs while transmitting. Left on while
-// listening, it would also ACK what another DTU sends to that inverter.
+// Pipe 0 (the inverter's address) is off while listening, or it would ACK another DTU's requests.
 static constexpr uint8_t NRF_RX_PIPES_TRANSMIT = 0x03;
 static constexpr uint8_t NRF_RX_PIPES_LISTEN = 0x02;
 
@@ -136,7 +135,6 @@ void Nrf24l01::begin_transmit(const uint8_t *payload, uint8_t len) {
   clear_status_(NRF_STATUS_RX_DR | NRF_STATUS_TX_DS | NRF_STATUS_MAX_RT);
   set_rx_mode_(false);
   command_(NRF_W_TX_PAYLOAD, payload, nullptr, len);
-  // Verbose only: the extra register reads cost three SPI transactions per attempt.
   ESP_LOGV(TAG, "TX loaded fifo=0x%02X status=0x%02X config=0x%02X", read_register_(NRF_REG_FIFO_STATUS),
            read_register_(NRF_REG_STATUS), read_register_(NRF_REG_CONFIG));
   set_ce_(true);
@@ -163,6 +161,7 @@ bool Nrf24l01::packet_available() {
   if ((status & NRF_STATUS_RX_P_NO) != NRF_STATUS_RX_P_NO) {
     return true;
   }
+  // RX_DR can stay raised with the FIFO empty, holding the IRQ line low.
   if ((status & NRF_STATUS_RX_DR) != 0) {
     clear_status_(NRF_STATUS_RX_DR);
   }
@@ -209,7 +208,6 @@ uint8_t Nrf24l01::command_(uint8_t command) { return command_(command, nullptr, 
 uint8_t Nrf24l01::command_(uint8_t command, const uint8_t *tx, uint8_t *rx, uint8_t len) {
   enable();
   const uint8_t status = transfer_byte(command);
-  // No caller passes both: a command either writes its payload or reads one back.
   if (tx != nullptr) {
     write_array(tx, len);
   } else if (rx != nullptr) {

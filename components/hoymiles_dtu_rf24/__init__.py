@@ -13,8 +13,6 @@ from esphome.components.hoymiles_dtu_base import (
 import esphome.config_validation as cv
 from esphome.const import CONF_ID, CONF_IRQ_PIN
 
-# DTU hub for HM-series inverters on an nRF24L01+ (2.4 GHz): an ESPHome SPI device plus
-# CE and an optional IRQ line. Everything radio-independent is in hoymiles_dtu_base.
 CODEOWNERS = ["@j-d-r"]  # Based on @swifty99 work
 DEPENDENCIES = ["spi"]
 AUTO_LOAD = ["hoymiles_dtu_base"]
@@ -32,7 +30,6 @@ PA_LEVEL_OPTIONS = {
     "max": HmPaLevel.PA_MAX,
 }
 
-# nRF24L01+ radio (HM models): ESPHome SPI bus plus CE and an optional IRQ line.
 _HUB_SCHEMA = BASE_SCHEMA.extend(
     {
         cv.GenerateID(): cv.declare_id(HoymilesDtuRf24),
@@ -64,7 +61,6 @@ FINAL_VALIDATE_SCHEMA = cv.All(
 async def to_code(config):
     var = cg.new_Pvariable(config[CONF_ID])
     await register_hub(var, config)
-    # The hub owns the radio driver (Nrf24l01), which is the actual SPI device.
     await spi.register_spi_device(var.get_radio(), config)
 
     ce_pin = await cg.gpio_pin_expression(config[CONF_CE_PIN])
