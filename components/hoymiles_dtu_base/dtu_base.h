@@ -1,7 +1,7 @@
 #pragma once
 
+#include "inverter.h"
 #include "protocol.h"
-#include "esphome/components/sensor/sensor.h"
 #include "esphome/components/text_sensor/text_sensor.h"
 #include "esphome/core/component.h"
 #include "esphome/core/gpio.h"
@@ -12,83 +12,11 @@
 
 namespace esphome::hoymiles_dtu {
 
-struct HmChannelSensors {
-  sensor::Sensor *dc_voltage{nullptr};
-  sensor::Sensor *dc_current{nullptr};
-  sensor::Sensor *dc_power{nullptr};
-  sensor::Sensor *yield_today{nullptr};
-};
-
-class HoymilesDtuInverter {
- public:
-  void set_serial(uint64_t serial);
-  void set_model(const char *name, const HmModelLayout &layout) {
-    model_name_ = name;
-    layout_ = &layout;
-  }
-  SUB_SENSOR(ac_power)
-  SUB_SENSOR(ac_voltage)
-  SUB_SENSOR(ac_current)
-  SUB_SENSOR(ac_frequency)
-  SUB_SENSOR(reactive_power)
-  SUB_SENSOR(power_factor)
-  SUB_SENSOR(temperature)
-  SUB_SENSOR(yield_today)
-  SUB_SENSOR(yield_total)
-  SUB_SENSOR(signal_strength)
-  SUB_TEXT_SENSOR(status)
-  SUB_TEXT_SENSOR(last_seen)
-  // `channel` counts from 1.
-  void set_channel_dc_voltage_sensor(uint8_t channel, sensor::Sensor *sensor) {
-    channels_[channel - 1].dc_voltage = sensor;
-  }
-  void set_channel_dc_current_sensor(uint8_t channel, sensor::Sensor *sensor) {
-    channels_[channel - 1].dc_current = sensor;
-  }
-  void set_channel_dc_power_sensor(uint8_t channel, sensor::Sensor *sensor) {
-    channels_[channel - 1].dc_power = sensor;
-  }
-  void set_channel_yield_today_sensor(uint8_t channel, sensor::Sensor *sensor) {
-    channels_[channel - 1].yield_today = sensor;
-  }
-
-  uint64_t get_serial() const { return serial_; }
-  uint64_t get_radio_id() const { return radio_id_; }
-  const char *get_model_name() const { return model_name_; }
-  const HmModelLayout &get_layout() const { return *layout_; }
-  HmStatus get_status() const { return status_; }
-  uint32_t get_last_seen() const { return last_seen_ms_; }
-  const char *get_last_error() const { return last_error_; }
-
-  bool poll_pending() const { return poll_pending_; }
-  void queue_poll() { poll_pending_ = true; }
-  void mark_poll_started() { poll_pending_ = false; }
-  void publish_telemetry(const HmTelemetry &telemetry, uint32_t now);
-  void mark_offline_if_expired(uint32_t now, uint32_t timeout_ms);
-  void set_last_error(const char *error) { last_error_ = error; }
-  // Only the CMT2300A reports RSSI.
-  void publish_signal_strength(int8_t rssi_dbm);
-
- protected:
-  void publish_status_();
-
-  uint64_t serial_{0};
-  uint64_t radio_id_{0};
-  const char *model_name_{nullptr};
-  const HmModelLayout *layout_{nullptr};
-  HmStatus status_{OFFLINE};
-  bool status_published_{false};
-  bool poll_pending_{false};
-  uint32_t last_seen_ms_{0};
-  const char *last_error_{"never polled"};
-  std::array<HmChannelSensors, HM_MAX_CHANNELS> channels_{};
-};
-
 // Radio-independent part of the DTU hub: polling, exchange state machine and decoding. Subclasses
 // supply the TX/RX steps: HoymilesDtuRf24 (nRF24, HM) and HoymilesDtuCmt (CMT2300A, HMS).
 class HoymilesDtuBase : public PollingComponent {
  public:
-  void add_inverter(HoymilesDtuInverter *inverter) { inverters_.push_back(inverter); }
+  void add_inverter(HoymilesInverter *inverter) { inverters_.push_back(inverter); }
   SUB_TEXT_SENSOR(last_rx_payload)
   SUB_TEXT_SENSOR(last_radio_error)
   // Optional: only wakes the loop sooner, the radios poll the chip's flags anyway.
@@ -115,11 +43,11 @@ class HoymilesDtuBase : public PollingComponent {
   };
 
   void run_idle_(uint32_t now);
-  void start_request_(HoymilesDtuInverter *inverter, uint32_t now);
+  void start_request_(HoymilesInverter *inverter, uint32_t now);
   void start_power_limit_request_(uint32_t now);
   void finish_request_(bool success, const char *error, uint32_t now);
   // Radio hooks. Overrides of begin_exchange must call the base.
-  virtual void begin_exchange(ExchangeKind kind, HoymilesDtuInverter *inverter);
+  virtual void begin_exchange(ExchangeKind kind, HoymilesInverter *inverter);
   // Sends request_ and sets request_state_ to TX_WAIT. transmit_first_request lets a radio send a
   // preamble first (the CMT2300A's channel change).
   virtual void transmit_request(uint32_t now) = 0;
@@ -153,17 +81,17 @@ class HoymilesDtuBase : public PollingComponent {
   bool record_retry_due_(uint8_t max_attempts);
   void publish_radio_error_(const char *error);
   // Round-robin, so a slow inverter cannot starve the others.
-  HoymilesDtuInverter *next_due_inverter_();
+  HoymilesInverter *next_due_inverter_();
   void log_dtu_config_(const char *radio);
 
-  std::vector<HoymilesDtuInverter *> inverters_;
+  std::vector<HoymilesInverter *> inverters_;
   size_t next_inverter_{0};
   bool poll_without_time_{false};
   GPIOPin *irq_pin_{nullptr};
   uint32_t dtu_serial_{hm_generate_dtu_serial()};
   RequestState request_state_{RequestState::IDLE};
   ExchangeKind exchange_kind_{ExchangeKind::TELEMETRY};
-  HoymilesDtuInverter *active_inverter_{nullptr};
+  HoymilesInverter *active_inverter_{nullptr};
   uint32_t request_started_ms_{0};
   uint32_t rx_started_ms_{0};
   uint8_t expected_frames_{HM_MAX_FRAME_COUNT};

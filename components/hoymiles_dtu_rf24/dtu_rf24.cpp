@@ -46,7 +46,7 @@ void HoymilesDtuRf24::dump_config() {
   log_dtu_config_("nRF24");
 }
 
-void HoymilesDtuRf24::begin_exchange(ExchangeKind kind, HoymilesDtuInverter *inverter) {
+void HoymilesDtuRf24::begin_exchange(ExchangeKind kind, HoymilesInverter *inverter) {
   HoymilesDtuBase::begin_exchange(kind, inverter);
   tx_status_ = 0;
   hm_radio_id_to_address(inverter->get_radio_id(), inverter_address_);

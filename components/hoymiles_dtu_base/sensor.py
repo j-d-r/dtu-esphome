@@ -38,7 +38,7 @@ from esphome.const import (
 from esphome.core import CORE
 import esphome.final_validate as fv
 
-from . import HoymilesDtuInverter, find_inverter, inverter_family
+from . import HoymilesInverter, find_inverter, inverter_family
 from .const import (
     CONF_AC_CURRENT,
     CONF_AC_FREQUENCY,
@@ -135,7 +135,7 @@ CHANNEL_SCHEMA = cv.Schema(
 
 CONFIG_SCHEMA = cv.Schema(
     {
-        cv.Required(CONF_INVERTER_ID): cv.use_id(HoymilesDtuInverter),
+        cv.Required(CONF_INVERTER_ID): cv.use_id(HoymilesInverter),
         **{cv.Optional(key): schema for key, schema in SENSOR_TYPES.items()},
         cv.Optional(CONF_CHANNELS): cv.ensure_list(CHANNEL_SCHEMA),
     }
