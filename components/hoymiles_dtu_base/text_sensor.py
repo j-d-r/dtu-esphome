@@ -1,7 +1,11 @@
 import esphome.codegen as cg
 from esphome.components import text_sensor
 import esphome.config_validation as cv
-from esphome.const import CONF_STATUS, ENTITY_CATEGORY_DIAGNOSTIC
+from esphome.const import (
+    CONF_STATUS,
+    DEVICE_CLASS_TIMESTAMP,
+    ENTITY_CATEGORY_DIAGNOSTIC,
+)
 
 from . import HoymilesDtuBase, HoymilesInverter
 from .const import (
@@ -21,6 +25,11 @@ TEXT_SENSOR_TYPES = {
 TEXT_SENSOR_SCHEMA = text_sensor.text_sensor_schema(
     entity_category=ENTITY_CATEGORY_DIAGNOSTIC
 )
+TEXT_SENSOR_SCHEMAS = {
+    CONF_LAST_SEEN: text_sensor.text_sensor_schema(
+        device_class=DEVICE_CLASS_TIMESTAMP, entity_category=ENTITY_CATEGORY_DIAGNOSTIC
+    ),
+}
 
 
 def validate_text_sensor_config(config):
@@ -37,7 +46,7 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_INVERTER_ID): cv.use_id(HoymilesInverter),
             cv.Optional(CONF_DTU_ID): cv.use_id(HoymilesDtuBase),
             **{
-                cv.Optional(key): TEXT_SENSOR_SCHEMA
+                cv.Optional(key): TEXT_SENSOR_SCHEMAS.get(key, TEXT_SENSOR_SCHEMA)
                 for keys in TEXT_SENSOR_TYPES.values()
                 for key in keys
             },

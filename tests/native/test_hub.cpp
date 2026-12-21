@@ -668,6 +668,9 @@ static void test_poll_without_time_sends_the_uptime() {
   CHECK_EQ(fake.telemetry_requests, 1);
   CHECK_EQ(get32(&g_air.sent.back().data[12]), 15);
   CHECK(!bench.hub.test_warning());
+  // Polled and answered, but with no wall-clock time to report.
+  CHECK(!bench.entities[0].status.states.empty());
+  CHECK(bench.entities[0].last_seen.states.empty());
 }
 
 // --- Status -------------------------------------------------------------------------------------
@@ -693,7 +696,8 @@ static void test_status_follows_the_inverter() {
   CHECK((bench.entities[0].status.states == States{"producing", "online"}));
   bench.run(60000);
   CHECK((bench.entities[0].status.states == States{"producing", "online", "offline"}));
-  CHECK(bench.entities[0].last_seen.states.back() == "30s");
+  // EPOCH is 2027-01-15 08:00:00 UTC. Going offline does not move it.
+  CHECK((bench.entities[0].last_seen.states == States{"2027-01-15T08:00:15Z", "2027-01-15T08:00:30Z"}));
 
   // Back: moved to our frequency again, and online.
   const int channel_changes = g_air.count(OP_CHANNEL_CHANGE);

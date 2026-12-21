@@ -10,9 +10,6 @@ namespace esphome::hoymiles_dtu {
 
 static const char *const TAG = "hoymiles_dtu";
 
-// An unset clock counts up from 1970.
-static bool clock_is_set(std::time_t epoch) { return epoch > 1600000000; }
-
 void HoymilesDtuBase::radio_set_power_limit(uint16_t percent, bool persistent) {
   if (this->is_failed()) {
     publish_radio_error_("radio not ready");
@@ -29,7 +26,7 @@ void HoymilesDtuBase::update() {
   const uint32_t offline_timeout_ms = this->get_update_interval() * 4;
   // The inverter sets its clock from the request and resets "yield today" on a date change, so
   // a wrong time corrupts it. OpenDTU and Ahoy wait for the clock too.
-  const bool can_poll = poll_without_time_ || clock_is_set(std::time(nullptr));
+  const bool can_poll = poll_without_time_ || hm_clock_is_set(std::time(nullptr));
   if (can_poll) {
     this->status_clear_warning();
   } else {
@@ -109,7 +106,7 @@ void HoymilesDtuBase::start_request_(HoymilesInverter *inverter, uint32_t now) {
   begin_exchange(ExchangeKind::TELEMETRY, inverter);
   inverter->mark_poll_started();
   const std::time_t epoch = std::time(nullptr);
-  const uint32_t timestamp = clock_is_set(epoch) ? static_cast<uint32_t>(epoch) : now / 1000;
+  const uint32_t timestamp = hm_clock_is_set(epoch) ? static_cast<uint32_t>(epoch) : now / 1000;
   request_ = hm_build_realtime_request(inverter->get_radio_id(), dtu_serial_, timestamp);
   transmit_first_request(now);
 }
