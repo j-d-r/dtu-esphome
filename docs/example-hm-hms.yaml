@@ -84,7 +84,6 @@ packages:
           id: hms1000
           name: HMS1000
           serial: !secret hms1000_sn1
-          model: HMS-1000
           channels: 2
 
       - path: configs/inverter.yaml
@@ -94,7 +93,6 @@ packages:
           id: hms2000
           name: HMS2000
           serial: !secret hms2000_sn1
-          model: HMS-2000
           channels: 4
 
   dtu_rf24:
@@ -112,7 +110,6 @@ packages:
           id: hm1000
           name: HM1000
           serial: !secret hm1000_sn1
-          model: HM-1000
           channels: 4
 
       - path: configs/inverter.yaml
@@ -122,5 +119,4 @@ packages:
           id: hm1200
           name: HM1200
           serial: !secret hm1200_sn1
-          model: HM-1200
           channels: 4
