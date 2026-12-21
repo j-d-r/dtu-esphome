@@ -268,6 +268,7 @@ bool HoymilesDtuBase::record_retry_due_(uint8_t max_attempts) {
   }
   ESP_LOGD(TAG, "Incomplete record %u/%u - re-requesting (attempt %u)", frame_count_, expected_frames_,
            record_attempt_);
+  record_crc_error_ = false;  // judge the next window on its own packets
   return true;
 }
 
