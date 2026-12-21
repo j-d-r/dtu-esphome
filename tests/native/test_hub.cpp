@@ -723,6 +723,20 @@ static void test_record_with_bad_crc16_is_collected_afresh() {
   CHECK(bench.entities[0].ac_power.states == std::vector<float>{330.0f});
 }
 
+// After a CRC16 failure, silence is judged as silence: a channel change before each retry, and
+// "no response" at the end.
+static void test_silence_after_bad_crc16_is_no_response() {
+  FakeInverter fake(HMS_SERIAL);
+  auto mixed = fake.fragments;
+  mixed[1] = make_packet(0x95, HMS_SERIAL, 2, Bytes(16, 0xAA));
+  fake.telemetry = [mixed](int n) { return n == 1 ? mixed : std::vector<Bytes>{}; };
+  HmsBench bench(HMS_2CH_LAYOUT, {&fake});
+  bench.run_poll();
+  CHECK_EQ(fake.telemetry_requests, 4);
+  CHECK_EQ(g_air.count(OP_CHANNEL_CHANGE), 3);
+  CHECK(std::string(bench.inverters[0].get_last_error()) == "no response");
+}
+
 static void test_record_of_another_model_ends_the_poll() {
   FakeInverter fake(HMS_SERIAL);
   fake.fragments = make_fragments(HMS_SERIAL, Bytes(30));
@@ -847,6 +861,7 @@ int main(int argc, char **argv) {
   RUN(test_last_fragment_drops_higher_ids);
   RUN(test_id_after_the_last_fragment_is_ignored);
   RUN(test_record_with_bad_crc16_is_collected_afresh);
+  RUN(test_silence_after_bad_crc16_is_no_response);
   RUN(test_record_of_another_model_ends_the_poll);
   RUN(test_hms_replies_to_another_dtu_are_ignored);
   RUN(test_hm_poll);
