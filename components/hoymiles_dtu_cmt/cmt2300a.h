@@ -125,6 +125,7 @@ class Cmt2300a {
 #endif
   bool using_hardware_spi() const { return hardware_spi_active_; }
   void set_region(HmCmtRegion region) { region_ = region; }
+  HmCmtRegion get_region() const { return region_; }
   void set_tx_power_dbm(int8_t dbm) { tx_power_dbm_ = dbm; }
 
   // Leaves the chip in SLEEP.

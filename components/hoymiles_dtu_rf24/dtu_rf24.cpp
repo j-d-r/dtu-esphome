@@ -23,16 +23,14 @@ void HoymilesDtuRf24::setup() {
              irq_pin_ == nullptr ? "not configured" : "not an internal GPIO");
   }
 
-  if (!radio_.setup()) {
-    ESP_LOGE(TAG, "nRF24 probe registers: STATUS=0x%02X CONFIG=0x%02X SETUP_AW=0x%02X", radio_.get_detected_status(),
-             radio_.get_detected_config(), radio_.get_detected_setup_aw());
-    this->mark_failed(LOG_STR("nRF24 radio probe failed"));
+  // dump_config() shows the probe registers.
+  if (!this->setup_check(radio_.setup(), LOG_STR("nRF24 radio probe failed"))) {
     return;
   }
   uint8_t dtu_address[5];
   hm_radio_id_to_address(hm_radio_id_from_serial(dtu_serial_), dtu_address);
   radio_.set_rx_address(dtu_address);
-  ESP_LOGCONFIG(TAG, "nRF24 radio ready, DTU serial 0x%08X", static_cast<unsigned>(dtu_serial_));
+  ESP_LOGCONFIG(TAG, "nRF24 radio ready");
 }
 
 void HoymilesDtuRf24::dump_config() {
@@ -113,27 +111,18 @@ void HoymilesDtuRf24::begin_rx_window_(uint32_t now) {
 
 void HoymilesDtuRf24::poll_rx(uint32_t now) {
   read_available_packets_();
+  if (finish_if_settled_(now)) {
+    return;
+  }
 
   if (exchange_kind_ == ExchangeKind::DEV_CONTROL) {
     // A single confirmation frame: no hopping, no re-request.
-    if (dev_ctrl_confirmed_) {
-      finish_request_(true, "", now);
-      return;
-    }
     if (now - rx_started_ms_ >= RX_TIMEOUT_MS) {
       finish_request_(false, dev_ctrl_failure_reason_(), now);
     }
     return;
   }
 
-  if (process_response_(now)) {
-    finish_request_(true, "", now);
-    return;
-  }
-  if (record_error_ != nullptr) {
-    finish_request_(false, record_error_, now);
-    return;
-  }
   if (now - rx_started_ms_ >= RX_TIMEOUT_MS) {
     if (record_retry_due_(MAX_RECORD_ATTEMPTS)) {
       tx_attempt_ = 0;

@@ -15,14 +15,11 @@ static constexpr uint8_t MAX_TX_ATTEMPTS = 3;
 static constexpr uint8_t MAX_RECORD_ATTEMPTS = 2;
 
 void HoymilesDtuCmt::setup() {
-  const uint32_t work_frequency = frequency_hz_ != 0 ? frequency_hz_ : Cmt2300a::work_frequency_hz(region_);
-  work_channel_ = Cmt2300a::channel_from_frequency(region_, work_frequency);
-  boot_channel_ = Cmt2300a::channel_from_frequency(region_, Cmt2300a::boot_frequency_hz(region_));
-  if (work_channel_ == 0xFF || boot_channel_ == 0xFF) {
-    ESP_LOGE(TAG, "%.2f MHz is not a valid channel for this region", work_frequency / 1e6f);
-    this->mark_failed(LOG_STR("Frequency outside the region's band"));
-    return;
-  }
+  // The codegen has checked the frequency against the region's band.
+  const HmCmtRegion region = radio_.get_region();
+  work_channel_ = Cmt2300a::channel_from_frequency(
+      region, frequency_hz_ != 0 ? frequency_hz_ : Cmt2300a::work_frequency_hz(region));
+  boot_channel_ = Cmt2300a::channel_from_frequency(region, Cmt2300a::boot_frequency_hz(region));
 
   // CMT2300A GPIO3 (INT2 = packet received).
   setup_irq_pin_(gpio::INTERRUPT_RISING_EDGE);
@@ -34,8 +31,7 @@ void HoymilesDtuCmt::setup() {
     return;
   }
   radio_.set_channel(work_channel_);
-  ESP_LOGCONFIG(TAG, "CMT2300A radio ready on %.2f MHz, DTU serial 0x%08X", radio_.frequency_hz(work_channel_) / 1e6f,
-                static_cast<unsigned>(dtu_serial_));
+  ESP_LOGCONFIG(TAG, "CMT2300A radio ready on %.2f MHz", radio_.frequency_hz(work_channel_) / 1e6f);
 }
 
 void HoymilesDtuCmt::dump_config() {
@@ -49,9 +45,10 @@ void HoymilesDtuCmt::dump_config() {
                 radio_.using_hardware_spi() ? "hardware (3-wire half-duplex)" : "bit-banged");
   ESP_LOGCONFIG(TAG, "  IRQ mode: %s",
                 irq_attached_() ? "rising-edge interrupt (GPIO3/INT2)" : "interrupt-flag polling");
-  const char *region = region_ == HM_REGION_EU
+  const HmCmtRegion region_id = radio_.get_region();
+  const char *region = region_id == HM_REGION_EU
                            ? "EU (860 MHz band)"
-                           : (region_ == HM_REGION_US ? "US (900 MHz band)" : "Brazil (900 MHz band)");
+                           : (region_id == HM_REGION_US ? "US (900 MHz band)" : "Brazil (900 MHz band)");
   ESP_LOGCONFIG(TAG, "  Region: %s", region);
   ESP_LOGCONFIG(TAG, "  Frequency: %.2f MHz (channel %u), inverter boot frequency %.2f MHz (channel %u)",
                 radio_.frequency_hz(work_channel_) / 1e6f, work_channel_, radio_.frequency_hz(boot_channel_) / 1e6f,
@@ -70,8 +67,8 @@ void HoymilesDtuCmt::transmit_first_request(uint32_t now) {
 
 void HoymilesDtuCmt::transmit_channel_change_(uint32_t now) {
   uint8_t packet[32];
-  const uint8_t len = hm_build_channel_change_request(active_inverter_->get_radio_id(), dtu_serial_, region_,
-                                                      work_channel_, packet, sizeof(packet));
+  const uint8_t len = hm_build_channel_change_request(active_inverter_->get_radio_id(), dtu_serial_,
+                                                      radio_.get_region(), work_channel_, packet, sizeof(packet));
   if (len == 0) {
     transmit_request(now);
     return;
@@ -138,36 +135,19 @@ void HoymilesDtuCmt::begin_rx_window_(uint32_t now) {
 
 void HoymilesDtuCmt::poll_rx(uint32_t now) {
   read_available_packets_();
+  if (finish_if_settled_(now) || now - rx_started_ms_ < RX_TIMEOUT_MS) {
+    return;
+  }
 
   if (exchange_kind_ == ExchangeKind::DEV_CONTROL) {
-    if (dev_ctrl_confirmed_) {
-      finish_request_(true, "", now);
+    // Without a link-layer ACK, silence may mean a lost request. A rejection is final.
+    if (!dev_ctrl_got_response_ && ++tx_attempt_ < MAX_TX_ATTEMPTS) {
+      transmit_channel_change_(now);
       return;
     }
-    if (now - rx_started_ms_ >= RX_TIMEOUT_MS) {
-      // Without a link-layer ACK, silence may mean a lost request. A rejection is final.
-      if (!dev_ctrl_got_response_ && ++tx_attempt_ < MAX_TX_ATTEMPTS) {
-        transmit_channel_change_(now);
-        return;
-      }
-      finish_request_(false, dev_ctrl_failure_reason_(), now);
-    }
+    finish_request_(false, dev_ctrl_failure_reason_(), now);
     return;
   }
-
-  if (process_response_(now)) {
-    active_inverter_->publish_signal_strength(last_rssi_dbm_);
-    finish_request_(true, "", now);
-    return;
-  }
-  if (record_error_ != nullptr) {
-    finish_request_(false, record_error_, now);
-    return;
-  }
-  if (now - rx_started_ms_ < RX_TIMEOUT_MS) {
-    return;
-  }
-
   if (record_retry_due_(MAX_RECORD_ATTEMPTS)) {
     transmit_request(now);
     return;

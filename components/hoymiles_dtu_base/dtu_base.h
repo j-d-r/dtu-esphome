@@ -59,10 +59,14 @@ class HoymilesDtuBase : public PollingComponent {
   virtual void stop_radio() = 0;
   // HMS inverters encode a power limit differently.
   virtual bool is_hms() const = 0;
+  // Called once a record was published, e.g. to publish what the radio measured with it.
+  virtual void record_published() {}
   void ingest_packet_(const uint8_t *packet, uint8_t len);
   // True once a record was published. A CRC16 failure sets record_crc_error_ (re-request); an
   // unusable record sets record_error_ (end the exchange, asking again would not help).
   bool process_response_(uint32_t now);
+  // Finishes the exchange if it succeeded or cannot succeed; true when it did.
+  bool finish_if_settled_(uint32_t now);
   bool record_needs_retry_() const {
     return record_crc_error_ || (frame_count_ > 0 && frame_count_ < expected_frames_);
   }
