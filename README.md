@@ -183,7 +183,8 @@ it and fill in your Wi-Fi credentials, an API encryption key
 hub. `configs/inverter.yaml` adds one inverter to the hub and creates its
 entities. Its `channels:` must be the model's DC-input count (1, 2 or 4, the
 "Channels" column of the [model tables](#supported-models)), because it selects
-how many DC channel entities are created.
+how many DC channel entities are created. Its `name:` prefixes the entity names
+and is the model name in the logs.
 
 ### HM (nRF24)
 
@@ -222,7 +223,6 @@ packages:
           id: hm1000
           name: HM1000
           serial: !secret hm1000_sn1
-          model: HM-1000
           channels: 4
 
       - path: configs/inverter.yaml
@@ -232,7 +232,6 @@ packages:
           id: hm1200
           name: HM1200
           serial: !secret hm1200_sn1
-          model: HM-1200
           channels: 4
 ```
 
@@ -270,7 +269,6 @@ packages:
           id: hms1000
           name: HMS1000
           serial: !secret hms1000_sn1
-          model: HMS-1000
           channels: 2
 
       - path: configs/inverter.yaml
@@ -280,7 +278,6 @@ packages:
           id: hms2000
           name: HMS2000
           serial: !secret hms2000_sn1
-          model: HMS-2000
           channels: 4
 ```
 

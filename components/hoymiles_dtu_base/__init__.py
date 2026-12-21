@@ -129,7 +129,6 @@ def validate_serial(value):
 
 
 def _default_model(config):
-    # Empty counts as not set: configs/inverter.yaml passes that when it gets no model.
     if not config.get(CONF_MODEL):
         config[CONF_MODEL] = inverter_family(config).name
     return config

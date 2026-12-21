@@ -6,16 +6,15 @@
 # vars:
 #   id:       id of this inverter
 #   dtu_id:   id of the hoymiles_dtu_cmt hub
-#   model:    optional model name for the logs, e.g. HMS-2000, or empty
 #   serial:   printed serial number (12 digits), which tells the model family
-#   name:     entity name prefix, e.g. HMS2000
+#   name:     entity name prefix and model name in the logs, e.g. HMS2000
 #   channels: number of DC inputs of the model: 1, 2 or 4
 hoymiles_dtu_cmt:
   id: !extend ${dtu_id}
   inverters:
     - id: ${id}
       serial: ${serial}
-      model: "${model}"
+      model: "${name}"
 packages:
   dc_channels: !include
     file: dc_channels_${channels}.inc.yaml
