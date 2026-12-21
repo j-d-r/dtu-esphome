@@ -15,10 +15,7 @@ class HoymilesDtuCmt : public HoymilesDtuBase {
 #ifdef USE_ESP32
   void set_spi_host(spi_host_device_t host, bool fallback) { radio_.set_spi_host(host, fallback); }
 #endif
-  void set_region(HmCmtRegion region) {
-    region_ = region;
-    radio_.set_region(region);
-  }
+  void set_region(HmCmtRegion region) { radio_.set_region(region); }
   // 0 keeps the region default.
   void set_frequency(uint32_t frequency_hz) { frequency_hz_ = frequency_hz; }
   void set_tx_power(int8_t dbm) { radio_.set_tx_power_dbm(dbm); }
@@ -42,9 +39,9 @@ class HoymilesDtuCmt : public HoymilesDtuBase {
   void log_exchange_summary(bool success, const char *error, uint32_t now) override;
   void stop_radio() override { radio_.sleep(); }
   bool is_hms() const override { return true; }
+  void record_published() override { active_inverter_->publish_signal_strength(last_rssi_dbm_); }
 
   Cmt2300a radio_;
-  HmCmtRegion region_{HM_REGION_EU};
   uint32_t frequency_hz_{0};
   uint8_t work_channel_{0};
   uint8_t boot_channel_{0};

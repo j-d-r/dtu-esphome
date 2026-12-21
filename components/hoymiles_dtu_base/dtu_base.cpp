@@ -231,7 +231,20 @@ bool HoymilesDtuBase::process_response_(uint32_t now) {
            telemetry.ac_current, telemetry.reactive_power, telemetry.power_factor, dc_power, telemetry.temperature,
            telemetry.yield_today, telemetry.yield_total, telemetry.event_code);
   active_inverter_->publish_telemetry(telemetry, now);
+  record_published();
   return true;
+}
+
+bool HoymilesDtuBase::finish_if_settled_(uint32_t now) {
+  if (exchange_kind_ == ExchangeKind::DEV_CONTROL ? dev_ctrl_confirmed_ : process_response_(now)) {
+    finish_request_(true, "", now);
+    return true;
+  }
+  if (record_error_ != nullptr) {
+    finish_request_(false, record_error_, now);
+    return true;
+  }
+  return false;
 }
 
 void HoymilesDtuBase::publish_radio_error_(const char *error) {
