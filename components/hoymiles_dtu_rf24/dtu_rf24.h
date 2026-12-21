@@ -5,12 +5,10 @@
 
 namespace esphome::hoymiles_dtu {
 
-// DTU hub for HM-series inverters on an nRF24L01+ radio. The chip itself is driven by Nrf24l01;
-// this class holds the HM link behaviour on top of it: the five-channel TX round-robin, the RX
-// channel pendulum, the acquisition burst and the record re-requests.
+// HM hub (nRF24L01+): channel hopping and retries on top of Nrf24l01.
 class HoymilesDtuRf24 : public HoymilesDtuBase {
  public:
-  // The radio is the SPI device; the codegen registers the SPI settings on it through this.
+  // The SPI device, for codegen.
   Nrf24l01 &get_radio() { return radio_; }
   void set_ce_pin(GPIOPin *pin) { radio_.set_ce_pin(pin); }
   void set_pa_level(HmPaLevel pa_level) { radio_.set_pa_level(pa_level); }
@@ -19,9 +17,8 @@ class HoymilesDtuRf24 : public HoymilesDtuBase {
   void dump_config() override;
 
  protected:
-  // The HM reply comes back rxOffset=3 channel indices from the TX channel; RX starts there.
+  // The reply comes back 3 channel indices from the TX channel (Ahoy rxOffset).
   uint8_t rx_start_channel_index_() const { return (tx_channel_index_ + 3) % 5; }
-  // Also program the inverter's address as the TX and auto-ACK address.
   void begin_exchange(ExchangeKind kind, HoymilesDtuInverter *inverter) override;
   void transmit_request(uint32_t now) override;
   void poll_tx(uint32_t now) override;
@@ -33,7 +30,6 @@ class HoymilesDtuRf24 : public HoymilesDtuBase {
   bool is_hms() const override { return false; }
 
   Nrf24l01 radio_;
-  // The inverter's TX/ACK address, set once per exchange by begin_exchange.
   uint8_t inverter_address_[5]{};
   uint32_t last_channel_switch_ms_{0};
   uint8_t tx_channel_index_{0};

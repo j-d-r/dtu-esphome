@@ -11,21 +11,16 @@
 
 namespace esphome::hoymiles_dtu {
 
-// The header every DTU request starts with: [0] opcode, [1..4] target inverter id, [5..8] DTU serial.
-// On-air byte order must match Ahoy exactly, or the inverter ACKs at the radio layer but rejects the
-// request at the app layer (it checks [1..4] against its own id) and routes its reply (to the
-// address derived from [5..8]) to somewhere we are not listening. The address bytes are
-// `0x01 + idbytes`, so [1..4] = inverter_address[1..4] = LSB-first of (radio_id>>8), and
-// [5..8] = dtu_address[1..4] = big-endian dtu_serial. (Ahoy's CP_U32_* macros are misnamed; this
-// reproduces their actual output, verified against a live capture: inverter id `82 80 69 89`.)
+// [0] opcode, [1..4] inverter id, [5..8] DTU serial. A wrong byte order still gets a radio ACK, but
+// the inverter ignores the request. Matches Ahoy's actual output (its CP_U32_* macros are
+// misnamed), checked against a live capture.
 static void write_request_header(uint8_t *buffer, uint8_t opcode, uint64_t inverter_radio_id, uint32_t dtu_serial) {
   buffer[0] = opcode;
   put_le32(&buffer[1], static_cast<uint32_t>(inverter_radio_id >> 8));
   put_be32(&buffer[5], dtu_serial);
 }
 
-// Append the CRC16 over the control data (from [10]) and the trailing CRC8 to a request of `len`
-// bytes. Returns the new length.
+// CRC16 over the control data from [10], then CRC8 over everything. Returns the new length.
 static uint8_t append_request_crcs(uint8_t *buffer, uint8_t len) {
   const uint16_t crc16 = hm_crc16(&buffer[10], len - 10);
   buffer[len++] = (crc16 >> 8) & 0xFF;
@@ -38,8 +33,7 @@ uint8_t hm_crc8(const uint8_t *data, size_t len) { return crc8(data, len, 0x00, 
 
 uint16_t hm_crc16(const uint8_t *data, size_t len) { return crc16(data, len); }
 
-// True when a reply ends in a valid CRC8 over all bytes before it and carries the inverter id of
-// `inverter_radio_id` in [1..4] (the request header layout above). `len` must be at least 5.
+// `len` must be at least 5.
 static bool reply_valid(const uint8_t *packet, uint8_t len, uint64_t inverter_radio_id) {
   return hm_crc8(packet, len - 1) == packet[len - 1] &&
          encode_value_le<uint32_t>(&packet[1]) == static_cast<uint32_t>(inverter_radio_id >> 8);
@@ -63,8 +57,7 @@ uint32_t hm_generate_dtu_serial() {
   uint32_t chip_id = (static_cast<uint32_t>(mac[2]) << 24) | (static_cast<uint32_t>(mac[3]) << 16) |
                      (static_cast<uint32_t>(mac[4]) << 8) | mac[5];
 #ifdef USE_RP2
-  // Without Wi-Fi an RP2 has no MAC yet when the hub is created, and every board would get the same
-  // serial. Use the board's unique ID, both halves because either may be equal on two boards.
+  // Without Wi-Fi an RP2 has no MAC yet; use the unique board ID (both halves, either may repeat).
   static constexpr uint8_t NO_MAC[sizeof(mac)] = {};
   if (memcmp(mac, NO_MAC, sizeof(mac)) == 0) {
     pico_unique_board_id_t board_id;
@@ -92,9 +85,7 @@ uint8_t hm_build_realtime_request(uint64_t inverter_radio_id, uint32_t dtu_seria
   write_request_header(buffer, HM_TX_REQ_INFO, inverter_radio_id, dtu_serial);
   buffer[9] = HM_ALL_FRAMES;
   buffer[10] = HM_REAL_TIME_RUN_DATA_DEBUG;
-  // Timestamp is transmitted big-endian (MSB first). Confirmed two ways: a live on-air
-  // capture of Ahoy (`6A 43 90 09` = a valid epoch) and Ahoy's source, where the
-  // misleadingly-named CP_U32_LittleEndian macro actually writes MSB-first (helper.h).
+  // Big-endian, despite Ahoy's CP_U32_LittleEndian macro name (confirmed on air).
   put_be32(&buffer[12], timestamp);
   return append_request_crcs(buffer, 24);
 }
@@ -108,11 +99,10 @@ uint8_t hm_build_power_limit_request(uint64_t inverter_radio_id, uint32_t dtu_se
   write_request_header(buffer, HM_TX_REQ_DEVCONTROL, inverter_radio_id, dtu_serial);
   buffer[9] = HM_SINGLE_FRAME;
   buffer[10] = HM_DEV_CTRL_ACTIVE_POWER;
-  const uint16_t limit = static_cast<uint16_t>(percent * 10);  // relative %, transmitted ×10
+  const uint16_t limit = static_cast<uint16_t>(percent * 10);
   buffer[12] = (limit >> 8) & 0xFF;
   buffer[13] = limit & 0xFF;
-  // RelativPersistent / RelativNonPersistent. The persistent word differs per family: HM uses
-  // 0x0101, HMS uses 0x0003 (OpenDTU ActivePowerControlCommand). Both use 0x0001 for non-persistent.
+  // Persistent word per OpenDTU; Ahoy sends the HM one to HMS too, which OpenDTU calls a bug.
   const uint16_t control = persistent ? (hms ? 0x0003 : 0x0101) : 0x0001;
   buffer[14] = (control >> 8) & 0xFF;
   buffer[15] = control & 0xFF;
@@ -126,8 +116,7 @@ uint8_t hm_build_channel_change_request(uint64_t inverter_radio_id, uint32_t dtu
   }
   memset(buffer, 0, 15);
   write_request_header(buffer, HM_TX_CHANNEL_CHANGE, inverter_radio_id, dtu_serial);
-  // [9..11] identify the band the channel index belongs to: 02 15 21 on the 860 MHz band,
-  // 03 17 3C on the 900 MHz band (OpenDTU ChannelChangeCommand::setCountryMode).
+  // Band of the channel index (OpenDTU ChannelChangeCommand::setCountryMode).
   if (region == HM_REGION_EU) {
     buffer[9] = 0x02;
     buffer[10] = 0x15;
@@ -139,7 +128,7 @@ uint8_t hm_build_channel_change_request(uint64_t inverter_radio_id, uint32_t dtu
   }
   buffer[12] = channel;
   buffer[13] = 0x14;
-  // Channel-change commands carry only the app-layer CRC8, no CRC16 over the control data.
+  // No CRC16 on this command.
   buffer[14] = hm_crc8(buffer, 14);
   return 15;
 }
@@ -212,7 +201,6 @@ bool hm_payload_crc_valid(const uint8_t *payload, uint8_t len) {
   return hm_crc16(payload, len - 2) == encode_value<uint16_t>(&payload[len - 2]);
 }
 
-// Offsets of the fields in the record assembled from the packets.
 constexpr HmModelLayout HM_1CH_LAYOUT = {1, 30, 14, 22, 18, 20, 16, 24, 26, 28, {{2, 4, 6, 12, 8}, {}, {}, {}}};
 constexpr HmModelLayout HM_2CH_LAYOUT = {
     2, 42, 26, 34, 30, 32, 28, 36, 38, 40, {{2, 4, 6, 22, 14}, {8, 10, 12, 24, 18}, {}, {}}};
@@ -250,13 +238,10 @@ constexpr HmModelLayout HERF_4CH_LAYOUT = HM_4CH_LAYOUT;
 
 bool hm_parse_realtime_payload(const HmModelLayout &layout, const uint8_t *payload, uint8_t len,
                                HmTelemetry *telemetry) {
-  // The assembled record is field data starting at byte 0 (it does NOT begin with the 0x0B command
-  // byte, which only appears in the request). The offsets come from the layouts above.
   if (payload == nullptr || telemetry == nullptr || len < layout.record_len) {
     return false;
   }
-  // A longer record belongs to another model and would decode to plausible nonsense. No HERF-300 record
-  // has been seen yet, so its exact length is not enforced.
+  // Another model's record would decode to plausible nonsense. HERF-300 length is unconfirmed.
   if (len != layout.record_len && &layout != &HERF_1CH_LAYOUT) {
     return false;
   }

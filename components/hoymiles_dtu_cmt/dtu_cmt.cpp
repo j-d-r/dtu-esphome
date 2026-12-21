@@ -7,17 +7,11 @@ namespace esphome::hoymiles_dtu {
 
 static const char *const TAG = "hoymiles_dtu";
 
-// A packet is ~65 bytes on air at 20 kbps (30 preamble + 4 sync + payload + CRC), so ~30 ms; allow
-// generous margin before declaring the transmission stuck.
+// A packet takes ~30 ms on air at 20 kbps.
 static constexpr uint32_t TX_TIMEOUT_MS = 150;
-// Ahoy budgets DURATION_TXFRAME (85 ms) + 50 ms per expected fragment + 115 ms reserve for CMT
-// inverters. The longest HMS record (4-channel, 66 bytes) arrives in five fragments, so ~450 ms;
-// round up for a slow or retransmitting inverter.
+// Ahoy's budget for the longest HMS record (five fragments) is ~450 ms.
 static constexpr uint32_t RX_TIMEOUT_MS = 700;
-// Retransmits of the whole request when nothing at all came back, within one poll.
 static constexpr uint8_t MAX_TX_ATTEMPTS = 3;
-// Re-requests when the inverter answered but some fragments are missing (already-received fragments
-// are kept).
 static constexpr uint8_t MAX_RECORD_ATTEMPTS = 2;
 
 void HoymilesDtuCmt::setup() {
@@ -30,7 +24,7 @@ void HoymilesDtuCmt::setup() {
     return;
   }
 
-  // The IRQ line is the CMT2300A's GPIO3 (INT2 = packet received).
+  // CMT2300A GPIO3 (INT2 = packet received).
   setup_irq_pin_(gpio::INTERRUPT_RISING_EDGE);
   if (irq_pin_ != nullptr && !irq_attached_()) {
     ESP_LOGW(TAG, "IRQ pin is not an internal GPIO; polling the chip's interrupt flags instead");
@@ -39,7 +33,6 @@ void HoymilesDtuCmt::setup() {
   if (!this->setup_check(radio_.setup(), LOG_STR("CMT2300A radio probe failed"))) {
     return;
   }
-  // Park on the working frequency so an inverter that is already switched over is heard immediately.
   radio_.set_channel(work_channel_);
   ESP_LOGCONFIG(TAG, "CMT2300A radio ready on %.2f MHz, DTU serial 0x%08X", radio_.frequency_hz(work_channel_) / 1e6f,
                 static_cast<unsigned>(dtu_serial_));
@@ -67,9 +60,7 @@ void HoymilesDtuCmt::dump_config() {
 }
 
 void HoymilesDtuCmt::transmit_first_request(uint32_t now) {
-  // An inverter we have not heard from may have fallen back to its boot frequency (it does so after
-  // ~15 minutes without a DTU). Tell it to come to ours first; that command is never answered, so it
-  // costs one transmission and the telemetry request follows immediately after.
+  // An offline inverter may have fallen back to its boot frequency.
   if (active_inverter_->get_status() == OFFLINE) {
     transmit_channel_change_(now);
   } else {
@@ -87,7 +78,6 @@ void HoymilesDtuCmt::transmit_channel_change_(uint32_t now) {
   }
   tx_step_ = TxStep::CHANNEL_CHANGE;
   request_started_ms_ = now;
-  // The inverter is listening on its boot frequency, so the command has to go out there.
   radio_.set_channel(boot_channel_);
   ESP_LOGD_HEX(TAG, packet, len, sizeof(packet),
                "TX channel-change inverter=%012llX -> channel %u (%.2f MHz) on %.2f MHz data=%s",
@@ -96,7 +86,6 @@ void HoymilesDtuCmt::transmit_channel_change_(uint32_t now) {
   if (radio_.begin_transmit(packet, len)) {
     request_state_ = RequestState::TX_WAIT;
   } else {
-    // Could not even start the transmission; skip straight to the request.
     transmit_request(now);
   }
 }
@@ -127,7 +116,7 @@ void HoymilesDtuCmt::poll_tx(uint32_t now) {
     ESP_LOGW(TAG, "CMT2300A did not report TX done within %ums", static_cast<unsigned>(TX_TIMEOUT_MS));
   }
   if (tx_step_ == TxStep::CHANNEL_CHANGE) {
-    // Nothing answers a channel change; carry on with the actual request on the working frequency.
+    // Nothing answers a channel change.
     transmit_request(now);
     return;
   }
@@ -156,9 +145,7 @@ void HoymilesDtuCmt::poll_rx(uint32_t now) {
       return;
     }
     if (now - rx_started_ms_ >= RX_TIMEOUT_MS) {
-      // Silence can mean the request itself was lost - there is no link-layer ACK to tell us - so
-      // retransmit before giving up. Re-sending the same limit is idempotent. A reply that was
-      // heard and rejected is final, though, and must not be retried.
+      // Without a link-layer ACK, silence may mean a lost request. A rejection is final.
       if (!dev_ctrl_got_response_ && ++tx_attempt_ < MAX_TX_ATTEMPTS) {
         transmit_channel_change_(now);
         return;
@@ -169,7 +156,6 @@ void HoymilesDtuCmt::poll_rx(uint32_t now) {
   }
 
   if (process_response_(now)) {
-    // A complete record means at least one packet passed the DTU-address check and set the RSSI.
     active_inverter_->publish_signal_strength(last_rssi_dbm_);
     finish_request_(true, "", now);
     return;
@@ -183,16 +169,12 @@ void HoymilesDtuCmt::poll_rx(uint32_t now) {
   }
 
   if (record_retry_due_(MAX_RECORD_ATTEMPTS)) {
-    // The link is up but fragments are missing, or the record failed its CRC16: ask for the record
-    // again, keeping what we have.
     transmit_request(now);
     return;
   }
   if (frame_count_ == 0 && ++tx_attempt_ < MAX_TX_ATTEMPTS) {
-    // Nothing came back at all. There is no link-layer ACK on a CMT2300A, so a retransmit is the
-    // only way to tell "inverter asleep/out of range" from "one lost packet". The inverter may also be on
-    // its boot frequency, whatever its status says: the last channel change can have been lost, or it
-    // restarted since. So move it again before each retransmit, as Ahoy does.
+    // The inverter may be back on its boot frequency whatever its status says (lost channel change,
+    // restart), so move it again first, as Ahoy does.
     transmit_channel_change_(now);
     return;
   }
@@ -209,8 +191,6 @@ void HoymilesDtuCmt::read_available_packets_() {
     }
     ESP_LOGD_HEX(TAG, packet, len, sizeof(packet), "RX %.2f MHz %d dBm len=%u data=%s",
                  radio_.frequency_hz(radio_.get_channel()) / 1e6f, rssi, len);
-    // No hardware address filter: drop anything that is not addressed to this DTU, which also keeps
-    // a neighbour's traffic out of the fragment buffer.
     if (!hm_packet_addressed_to_dtu(packet, len, dtu_serial_)) {
       continue;
     }

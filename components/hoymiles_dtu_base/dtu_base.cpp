@@ -49,12 +49,10 @@ void HoymilesDtuInverter::publish_telemetry(const HmTelemetry &telemetry, uint32
 void HoymilesDtuInverter::publish_signal_strength(int8_t rssi_dbm) { PUBLISH_STATE(signal_strength_sensor_, rssi_dbm); }
 
 void HoymilesDtuInverter::mark_offline_if_expired(uint32_t now, uint32_t timeout_ms) {
-  // An inverter that never answered (last_seen_ms_ 0) gets the same timeout, counted from startup, so a
-  // restart does not report it offline before it had time to reply.
+  // A never-seen inverter (last_seen_ms_ 0) times out counted from boot.
   if ((status_ == OFFLINE && status_published_) || now - last_seen_ms_ < timeout_ms) {
     return;
   }
-  // last_error_ keeps the reason the polls are failing; the status sensor says offline.
   status_ = OFFLINE;
   ESP_LOGI(TAG, "Inverter %012llX offline: no reply for %us (%s)", serial_, static_cast<unsigned>(timeout_ms / 1000),
            last_error_);
@@ -83,13 +81,10 @@ void HoymilesDtuBase::radio_set_power_limit(uint16_t percent, bool persistent) {
 }
 
 void HoymilesDtuBase::update() {
-  // A failed radio marks the component failed in setup(), and ESPHome then never calls update().
-  // The offline check runs once per interval, so an inverter goes offline at most one interval after
-  // its timeout.
   const uint32_t now = millis();
   const uint32_t offline_timeout_ms = this->get_update_interval() * 4;
-  // An inverter sets its clock from the request, and resets "yield today" when the date changes. So do
-  // not poll before we know the time; OpenDTU and Ahoy wait for it too. Power limits carry no time.
+  // The inverter sets its clock from the request and resets "yield today" on a date change, so
+  // a wrong time corrupts it. OpenDTU and Ahoy wait for the clock too.
   const bool can_poll = poll_without_time_ || clock_is_set(std::time(nullptr));
   if (can_poll) {
     this->status_clear_warning();
@@ -151,8 +146,7 @@ void HoymilesDtuBase::finish_request_(bool success, const char *error, uint32_t 
 }
 
 void HoymilesDtuBase::run_idle_(uint32_t now) {
-  // A power limit goes before the polls, but right after another one a waiting poll gets its turn first:
-  // limits sent faster than an unreachable inverter times out would otherwise block every poll.
+  // Power limits go first, but alternate with polls so a stream of limits cannot block them.
   if (!power_limit_pending_ || exchange_kind_ == ExchangeKind::DEV_CONTROL) {
     if (HoymilesDtuInverter *inverter = next_due_inverter_()) {
       start_request_(inverter, now);
@@ -170,7 +164,6 @@ void HoymilesDtuBase::run_idle_(uint32_t now) {
 void HoymilesDtuBase::start_request_(HoymilesDtuInverter *inverter, uint32_t now) {
   begin_exchange(ExchangeKind::TELEMETRY, inverter);
   inverter->mark_poll_started();
-  // Without a clock (poll_without_time) the uptime takes its place.
   const std::time_t epoch = std::time(nullptr);
   const uint32_t timestamp = clock_is_set(epoch) ? static_cast<uint32_t>(epoch) : now / 1000;
   request_len_ =
@@ -194,8 +187,7 @@ void HoymilesDtuBase::begin_exchange(ExchangeKind kind, HoymilesDtuInverter *inv
   exchange_kind_ = kind;
   active_inverter_ = inverter;
   frame_count_ = 0;
-  // Unknown until the inverter sends the fragment with the 0x80 "last" bit; until then never treat
-  // the record as complete. (ingest_packet_ lowers this to the real count.)
+  // Lowered by ingest_packet_ when the last fragment arrives.
   expected_frames_ = HM_MAX_FRAME_COUNT;
   rx_packet_count_ = 0;
   invalid_frame_count_ = 0;
@@ -218,8 +210,6 @@ void HoymilesDtuBase::ingest_packet_(const uint8_t *packet, uint8_t len) {
     last_rx_payload_text_sensor_->publish_state(format_hex_pretty_to(hex_buf, packet, len, '.'));
   }
   if (exchange_kind_ == ExchangeKind::DEV_CONTROL) {
-    // DevControl confirmation (0xD1) doesn't fit the 0x95 realtime-frame shape hm_parse_frame
-    // expects. A reply that fails its CRC8 or comes from another inverter is not an answer.
     bool accepted = false;
     if (hm_parse_dev_control_response(packet, len, active_inverter_->get_radio_id(), &accepted)) {
       dev_ctrl_got_response_ = true;
@@ -243,12 +233,10 @@ void HoymilesDtuBase::ingest_packet_(const uint8_t *packet, uint8_t len) {
       return;
     }
   }
-  // Ids are unique and at most expected_frames_ (<= HM_MAX_FRAME_COUNT), so there is always room.
+  // Ids are unique and <= expected_frames_, so there is always room.
   frames_[frame_count_++] = frame;
-  // The high bit of the fragment counter (packet[9] & 0x80) marks the final fragment; its id is
-  // the total fragment count for this inverter's record (varies, e.g. 4 here, not a fixed 7).
-  // Drop any fragment already kept with a higher id: with only ids 1..expected_frames_ stored,
-  // frame_count_ == expected_frames_ means the record is complete.
+  // The last fragment has bit 0x80 set and its id is the fragment count. Dropping higher ids makes
+  // frame_count_ == expected_frames_ mean complete.
   if ((packet[9] & 0x80) != 0) {
     expected_frames_ = frame.id;
     uint8_t kept = 0;
@@ -274,8 +262,7 @@ bool HoymilesDtuBase::process_response_(uint32_t now) {
     return false;
   }
   if (!hm_payload_crc_valid(payload, payload_len)) {
-    // Every fragment passed its CRC8, so the record was stitched from the wrong fragments (e.g. two
-    // replies mixed up). We cannot tell which one is bad: drop them all and collect afresh.
+    // Fragments from mixed-up replies; which one is bad is unknown, so drop them all.
     ESP_LOGW(TAG, "Record CRC16 mismatch (%u bytes) - discarding %u fragments", payload_len, frame_count_);
     record_crc_error_ = true;
     frame_count_ = 0;
@@ -283,7 +270,7 @@ bool HoymilesDtuBase::process_response_(uint32_t now) {
     return false;
   }
   HmTelemetry telemetry;
-  const uint8_t record_len = payload_len - 2;  // without the CRC16 checked above
+  const uint8_t record_len = payload_len - 2;  // without the CRC16
   if (!hm_parse_realtime_payload(active_inverter_->get_layout(), payload, record_len, &telemetry)) {
     ESP_LOGD(TAG, "Record of %u bytes is not a %s record", record_len, active_inverter_->get_model_name());
     record_error_ = "record does not match model";
@@ -329,8 +316,6 @@ void HoymilesDtuBase::setup_irq_pin_(gpio::InterruptType edge) {
   }
 }
 
-// The IRQ only wakes the loop promptly; poll_tx/poll_rx read the chip's flags directly, so there is
-// no per-IRQ state to keep.
 void IRAM_ATTR HoymilesDtuBase::irq_handler(HoymilesDtuBase *arg) { arg->enable_loop_soon_any_context(); }
 
 bool HoymilesDtuBase::record_retry_due_(uint8_t max_attempts) {

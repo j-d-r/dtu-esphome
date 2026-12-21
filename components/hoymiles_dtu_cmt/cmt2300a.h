@@ -12,14 +12,12 @@
 
 namespace esphome::hoymiles_dtu {
 
-// --- CMT2300A registers -------------------------------------------------------------------------
-// Register map and bit masks per the CMT2300A datasheet and CMOSTEK's reference driver
-// (cmt2300a_defs.h, as shipped with OpenDTU). Only the registers this driver touches are listed.
+// From the datasheet and CMOSTEK's cmt2300a_defs.h (shipped with OpenDTU).
 static constexpr uint8_t CMT_REG_CMT10 = 0x09;      // xosc_aac_code[2:0]
 static constexpr uint8_t CMT_REG_SYS2 = 0x0D;       // LFOSC calibration enables
 static constexpr uint8_t CMT_REG_CMT4 = 0x03;       // bit0 doubles the TX power setting
 static constexpr uint8_t CMT_REG_PKT15 = 0x46;      // payload length [7:0]
-static constexpr uint8_t CMT_REG_PKT17 = 0x48;      // node id [7:0] - used as the presence self-test
+static constexpr uint8_t CMT_REG_PKT17 = 0x48;      // node id [7:0], used as the presence self-test
 static constexpr uint8_t CMT_REG_TX8 = 0x5C;        // TX power word, high byte
 static constexpr uint8_t CMT_REG_TX9 = 0x5D;        // TX power word, low byte
 static constexpr uint8_t CMT_REG_MODE_CTL = 0x60;   // go_* state requests
@@ -99,26 +97,14 @@ static constexpr uint8_t CMT_MASK_FIFO_CLR_RX = 0x02;
 static constexpr uint8_t CMT_MASK_FIFO_CLR_TX = 0x01;
 static constexpr uint8_t CMT_MASK_TX_FIFO_NMTY_FLG = 0x02;
 
-// A complete HM/HMS packet fits in 32 bytes; the merged FIFO holds 64.
 static constexpr uint8_t CMT_MAX_PACKET_LEN = 32;
-// "Receive OK": preamble, sync word, CRC and packet all valid. Reading the FIFO on anything weaker
-// yields partial or corrupt frames (Ahoy Cmt2300a::getRx uses the same gate).
+// Reading the FIFO on anything less yields partial or corrupt frames (same gate as Ahoy).
 static constexpr uint8_t CMT_MASK_RX_OK =
     CMT_MASK_PREAM_OK_FLG | CMT_MASK_SYNC_OK_FLG | CMT_MASK_CRC_OK_FLG | CMT_MASK_PKT_OK_FLG;
 
-// CMT2300A transceiver used by HMS inverters, driven over the chip's 3-wire SPI (shared SDIO line,
-// one chip select for registers and a second one for the FIFO).
-//
-// On ESP32 the transport is normally a hardware SPI host in half-duplex 3-wire mode, as in Ahoy and
-// OpenDTU: two devices on one bus, one using CSB and one using FCSB as its hardware chip select, with
-// the peripheral turning SDIO around for the data phase of a read. The host is one ESPHome's own
-// `spi:` buses do not use (assigned at config validation). Where no host is free - or on non-ESP32
-// targets - the same frames are bit-banged on plain GPIOs. Either way frame timing on air is
-// unaffected, because the radio itself does the modulation.
-//
-// Register values, the configuration banks and the state-machine sequences follow CMOSTEK's
-// reference driver plus the RFPDK-generated 860/900 MHz parameter sets that ship with OpenDTU
-// (identical to the ones Ahoy carries), which is what Hoymiles' own DTUs use on air.
+// CMT2300A over its 3-wire SPI (shared SDIO, CSB for registers, FCSB for the FIFO). On ESP32 it uses a
+// half-duplex hardware SPI host that ESPHome's `spi:` buses leave free, else bit-banged GPIOs.
+// Configuration follows CMOSTEK's reference driver and the RFPDK parameter sets in OpenDTU/Ahoy.
 class Cmt2300a {
  public:
   void set_pins(GPIOPin *sclk, GPIOPin *sdio, GPIOPin *csb, GPIOPin *fcsb) {
@@ -132,32 +118,26 @@ class Cmt2300a {
   GPIOPin *get_csb_pin() const { return csb_; }
   GPIOPin *get_fcsb_pin() const { return fcsb_; }
 #ifdef USE_ESP32
-  // Use this hardware SPI host instead of bit-banging. With `fallback` a host that cannot be claimed at
-  // runtime (bus init fails) degrades to bit-banging instead of failing setup().
+  // With `fallback`, a host that fails to initialize falls back to bit-banging.
   void set_spi_host(spi_host_device_t host, bool fallback) {
     spi_host_ = host;
     use_hardware_spi_ = true;
     hardware_spi_fallback_ = fallback;
   }
 #endif
-  // True when setup() brought the transport up on a hardware SPI host.
   bool using_hardware_spi() const { return hardware_spi_active_; }
   void set_region(HmCmtRegion region) { region_ = region; }
   void set_tx_power_dbm(int8_t dbm) { tx_power_dbm_ = dbm; }
 
-  // Reset, probe and fully configure the chip, leaving it in SLEEP. Returns false when the chip does
-  // not answer or refuses a state transition.
+  // Leaves the chip in SLEEP.
   bool setup();
-  // Register write/read self-test (writes 0xAA to the unused node-id register and reads it back).
   bool chip_present();
 
   void set_channel(uint8_t channel);
   uint8_t get_channel() const { return channel_; }
-  bool set_tx_power();  // applies set_tx_power_dbm(); false when the value has no table entry
+  bool set_tx_power();  // false when the value has no table entry
 
-  // Frequency helpers. The channel index counts HM_CMT_CHANNEL_STEP_HZ steps up from the band's
-  // base frequency; `work`/`boot` are the frequencies a Hoymiles DTU and a freshly powered HMS
-  // inverter respectively use by default. The legal band edges are checked by the codegen.
+  // `work`: a Hoymiles DTU's default. `boot`: where a freshly powered HMS inverter listens.
   static uint32_t base_frequency_hz(HmCmtRegion region);
   static uint32_t work_frequency_hz(HmCmtRegion region);
   static uint32_t boot_frequency_hz(HmCmtRegion region);
@@ -167,20 +147,14 @@ class Cmt2300a {
   }
 
   bool start_listening();
-  // Leave RX or TX: clear the flags and park in SLEEP.
   void sleep();
-  // True once a complete, CRC-valid packet sits in the FIFO.
   bool packet_available();
-  // Read one packet (length-prefixed in the FIFO) into `buffer` (room for CMT_MAX_PACKET_LEN bytes) and
-  // clear the receive flags. Returns its length, or 0 when the FIFO held nothing usable.
+  // `buffer` holds CMT_MAX_PACKET_LEN bytes. Returns 0 when nothing usable was read.
   uint8_t read_packet(uint8_t *buffer);
-  // Flush a finished packet that packet_available() will never accept, e.g. one with a bad CRC. Left in
-  // the FIFO it would be read in place of the next good packet. Returns true when one was dropped.
+  // Flushes a bad-CRC packet that would otherwise be read in place of the next good one.
   bool drop_bad_packet();
   int8_t rssi_dbm() { return static_cast<int8_t>(static_cast<int>(read_register(CMT_REG_RSSI_DBM)) - 128); }
 
-  // Load the FIFO and start transmitting. Completion is polled with transmit_done(), so a TX never
-  // blocks the ESPHome loop for the ~30 ms a packet takes on air.
   bool begin_transmit(const uint8_t *payload, uint8_t len);
   bool transmit_done() { return (read_register(CMT_REG_INT_CLR1) & CMT_MASK_TX_DONE_FLG) != 0; }
 
@@ -199,7 +173,6 @@ class Cmt2300a {
   void enable_write_fifo_();
   void clear_tx_fifo_();
 
-  // 3-wire SPI transport: hardware SPI host when active, otherwise bit-banged.
   bool setup_transport_();
   void setup_bitbang_();
 #ifdef USE_ESP32
@@ -228,7 +201,7 @@ class Cmt2300a {
   bool hardware_spi_fallback_{false};
   bool hardware_spi_active_{false};
   bool sdio_is_output_{true};
-  bool int_active_low_{false};  // INT1_CTL polarity, read once in setup()
+  bool int_active_low_{false};
 };
 
 }  // namespace esphome::hoymiles_dtu
