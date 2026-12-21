@@ -61,12 +61,13 @@ void HoymilesDtuRf24::transmit_request(uint32_t now) {
   radio_.set_channel(HM_RF_CHANNELS[tx_channel_index_]);
 
   if (tx_attempt_ == 0) {
-    ESP_LOGD_HEX(TAG, request_, request_len_, sizeof(request_), "TX request inverter=%012llX ch=%u len=%u data=%s",
-                 active_inverter_->get_serial(), HM_RF_CHANNELS[tx_channel_index_], request_len_);
+    ESP_LOGD_HEX(TAG, request_.data.data(), request_.len, HM_MAX_PACKET_SIZE,
+                 "TX request inverter=%012llX ch=%u len=%u data=%s", active_inverter_->get_serial(),
+                 HM_RF_CHANNELS[tx_channel_index_], request_.len);
   }
 
   tx_result_ = "no ack";
-  radio_.begin_transmit(request_, request_len_);
+  radio_.begin_transmit(request_.data.data(), request_.len);
   request_state_ = RequestState::TX_WAIT;
 }
 
@@ -163,13 +164,13 @@ void HoymilesDtuRf24::log_exchange_summary(bool success, const char *error, uint
     ESP_LOGD(TAG,
              "Exchange %012llX complete: tx_ch=%u tx=%s rx_start=%u packets=%u accepted=%u invalid=%u "
              "duplicate=%u duration=%ums",
-             serial, tx_channel, tx_result_, rx_channel, rx_packet_count_, frame_count_, invalid_frame_count_,
+             serial, tx_channel, tx_result_, rx_channel, rx_packet_count_, frames_.received(), invalid_frame_count_,
              duplicate_frame_count_, static_cast<unsigned>(duration_ms));
   } else {
     ESP_LOGW(TAG,
              "Exchange %012llX failed: reason=%s tx_ch=%u tx=%s status=0x%02X rx_start=%u packets=%u accepted=%u "
              "invalid=%u duplicate=%u duration=%ums",
-             serial, error, tx_channel, tx_result_, tx_status_, rx_channel, rx_packet_count_, frame_count_,
+             serial, error, tx_channel, tx_result_, tx_status_, rx_channel, rx_packet_count_, frames_.received(),
              invalid_frame_count_, duplicate_frame_count_, static_cast<unsigned>(duration_ms));
   }
 }

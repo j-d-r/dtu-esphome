@@ -97,10 +97,41 @@ struct HmTelemetry {
   std::array<HmChannelData, HM_MAX_CHANNELS> channels{};
 };
 
+struct HmPacket {
+  std::array<uint8_t, HM_MAX_PACKET_SIZE> data{};
+  uint8_t len{0};  // 0: the request could not be built
+};
+
 struct HmFrame {
   uint8_t id{0};
   uint8_t len{0};
+  bool last{false};
   std::array<uint8_t, HM_MAX_FRAME_DATA> data{};
+};
+
+// Puts one reply back together from its frames, which may arrive in any order and more than once.
+class HmFrameAssembler final {
+ public:
+  enum class AddResult : uint8_t {
+    ADD_RESULT_ACCEPTED,
+    ADD_RESULT_DUPLICATE,  // replaces the frame with the same id
+    ADD_RESULT_REJECTED,   // id past the last frame
+  };
+
+  void reset();
+  AddResult add(const HmFrame &frame);
+  // Frames held, out of expected().
+  uint8_t received() const { return this->received_; }
+  // HM_MAX_FRAME_COUNT until the last frame arrives, then its id.
+  uint8_t expected() const { return this->expected_; }
+  bool complete() const { return this->received_ == this->expected_; }
+  // Concatenates the frames of a complete reply. False if it is incomplete or too long for `payload`.
+  bool assemble(uint8_t *payload, size_t payload_len, uint8_t *assembled_len) const;
+
+ protected:
+  std::array<HmFrame, HM_MAX_FRAME_COUNT> frames_{};  // by id - 1; len 0 is a missing frame
+  uint8_t received_{0};
+  uint8_t expected_{HM_MAX_FRAME_COUNT};
 };
 
 uint8_t hm_crc8(const uint8_t *data, size_t len);
@@ -108,22 +139,19 @@ uint16_t hm_crc16(const uint8_t *data, size_t len);
 uint64_t hm_radio_id_from_serial(uint64_t serial);
 void hm_radio_id_to_address(uint64_t radio_id, uint8_t *address);
 uint32_t hm_generate_dtu_serial();
-uint8_t hm_build_realtime_request(uint64_t inverter_radio_id, uint32_t dtu_serial, uint32_t timestamp, uint8_t *buffer,
-                                  size_t buffer_len);
-// `persistent` survives an inverter restart. Returns the packet length, 0 if percent > 100.
-uint8_t hm_build_power_limit_request(uint64_t inverter_radio_id, uint32_t dtu_serial, uint16_t percent, bool persistent,
-                                     bool hms, uint8_t *buffer, size_t buffer_len);
+HmPacket hm_build_realtime_request(uint64_t inverter_radio_id, uint32_t dtu_serial, uint32_t timestamp);
+// `persistent` survives an inverter restart. An empty packet if percent > 100.
+HmPacket hm_build_power_limit_request(uint64_t inverter_radio_id, uint32_t dtu_serial, uint16_t percent,
+                                      bool persistent, bool hms);
 
 // HMS/HMT: move to CMT2300A channel `channel`. Sent on the boot frequency, never answered.
-uint8_t hm_build_channel_change_request(uint64_t inverter_radio_id, uint32_t dtu_serial, HmCmtRegion region,
-                                        uint8_t channel, uint8_t *buffer, size_t buffer_len);
+HmPacket hm_build_channel_change_request(uint64_t inverter_radio_id, uint32_t dtu_serial, HmCmtRegion region,
+                                         uint8_t channel);
 
 // The CMT2300A has no hardware address filter, so foreign traffic is dropped with this.
 bool hm_packet_addressed_to_dtu(const uint8_t *packet, uint8_t len, uint32_t dtu_serial);
 bool hm_parse_frame(const uint8_t *packet, uint8_t len, uint64_t inverter_radio_id, HmFrame *frame);
 bool hm_parse_dev_control_response(const uint8_t *packet, uint8_t len, uint64_t inverter_radio_id, bool *accepted);
-bool hm_assemble_payload(const HmFrame *frames, uint8_t frame_count, uint8_t *payload, size_t payload_len,
-                         uint8_t *assembled_len);
 // Catches a record stitched from the wrong fragments, which the per-fragment CRC8 cannot.
 bool hm_payload_crc_valid(const uint8_t *payload, uint8_t len);
 // `len` excludes the trailing CRC16.

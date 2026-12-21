@@ -54,7 +54,7 @@ it correct.
    record is complete without needing a fixed fragment count (`hm_parse_frame`).
    These land on a channel offset **+3** from the request channel, so after
    sending, the DTU jumps there to listen.
-4. The DTU reassembles fragments by ID (`hm_assemble_payload`) and, once it
+4. The DTU reassembles fragments by ID (`HmFrameAssembler`) and, once it
    has every fragment up to the one with the "last" bit set, decodes the
    payload with a table keyed by the inverter's channel-count family
    (1/2/4-channel HM models each have a different byte layout for AC/DC

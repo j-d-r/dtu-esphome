@@ -72,41 +72,39 @@ uint32_t hm_generate_dtu_serial() {
   return dtu_serial;
 }
 
-uint8_t hm_build_realtime_request(uint64_t inverter_radio_id, uint32_t dtu_serial, uint32_t timestamp, uint8_t *buffer,
-                                  size_t buffer_len) {
-  if (buffer_len < 27) {
-    return 0;
-  }
-  memset(buffer, 0, 27);
+HmPacket hm_build_realtime_request(uint64_t inverter_radio_id, uint32_t dtu_serial, uint32_t timestamp) {
+  HmPacket packet;
+  uint8_t *buffer = packet.data.data();
   write_request_header(buffer, HM_TX_REQ_INFO, inverter_radio_id, dtu_serial);
   buffer[9] = HM_ALL_FRAMES;
   buffer[10] = HM_REAL_TIME_RUN_DATA_DEBUG;
   // Big-endian, despite Ahoy's CP_U32_LittleEndian macro name (confirmed on air).
   put_be32(&buffer[12], timestamp);
-  return append_request_crcs(buffer, 24);
+  packet.len = append_request_crcs(buffer, 24);
+  return packet;
 }
 
-uint8_t hm_build_power_limit_request(uint64_t inverter_radio_id, uint32_t dtu_serial, uint16_t percent, bool persistent,
-                                     bool hms, uint8_t *buffer, size_t buffer_len) {
-  if (buffer_len < 19 || percent > 100) {
-    return 0;
+HmPacket hm_build_power_limit_request(uint64_t inverter_radio_id, uint32_t dtu_serial, uint16_t percent,
+                                      bool persistent, bool hms) {
+  HmPacket packet;
+  if (percent > 100) {
+    return packet;
   }
-  memset(buffer, 0, 19);
+  uint8_t *buffer = packet.data.data();
   write_request_header(buffer, HM_TX_REQ_DEVCONTROL, inverter_radio_id, dtu_serial);
   buffer[9] = HM_SINGLE_FRAME;
   buffer[10] = HM_DEV_CTRL_ACTIVE_POWER;
   put_be16(&buffer[12], percent * 10);
   // Persistent word per OpenDTU; Ahoy sends the HM one to HMS too, which OpenDTU calls a bug.
   put_be16(&buffer[14], persistent ? (hms ? 0x0003 : 0x0101) : 0x0001);
-  return append_request_crcs(buffer, 16);
+  packet.len = append_request_crcs(buffer, 16);
+  return packet;
 }
 
-uint8_t hm_build_channel_change_request(uint64_t inverter_radio_id, uint32_t dtu_serial, HmCmtRegion region,
-                                        uint8_t channel, uint8_t *buffer, size_t buffer_len) {
-  if (buffer_len < 15) {
-    return 0;
-  }
-  memset(buffer, 0, 15);
+HmPacket hm_build_channel_change_request(uint64_t inverter_radio_id, uint32_t dtu_serial, HmCmtRegion region,
+                                         uint8_t channel) {
+  HmPacket packet;
+  uint8_t *buffer = packet.data.data();
   write_request_header(buffer, HM_TX_CHANNEL_CHANGE, inverter_radio_id, dtu_serial);
   // Band of the channel index (OpenDTU ChannelChangeCommand::setCountryMode).
   if (region == HM_REGION_EU) {
@@ -122,7 +120,8 @@ uint8_t hm_build_channel_change_request(uint64_t inverter_radio_id, uint32_t dtu
   buffer[13] = 0x14;
   // No CRC16 on this command.
   buffer[14] = hm_crc8(buffer, 14);
-  return 15;
+  packet.len = 15;
+  return packet;
 }
 
 bool hm_packet_addressed_to_dtu(const uint8_t *packet, uint8_t len, uint32_t dtu_serial) {
@@ -142,6 +141,7 @@ bool hm_parse_frame(const uint8_t *packet, uint8_t len, uint64_t inverter_radio_
   }
   frame->id = frame_id;
   frame->len = len - 11;
+  frame->last = (packet[9] & 0x80) != 0;
   memcpy(frame->data.data(), &packet[10], frame->len);
   return true;
 }
@@ -158,28 +158,50 @@ bool hm_parse_dev_control_response(const uint8_t *packet, uint8_t len, uint64_t 
   return true;
 }
 
-bool hm_assemble_payload(const HmFrame *frames, uint8_t frame_count, uint8_t *payload, size_t payload_len,
-                         uint8_t *assembled_len) {
-  if (frames == nullptr || payload == nullptr || assembled_len == nullptr || frame_count == 0) {
-    return false;
+void HmFrameAssembler::reset() {
+  for (HmFrame &frame : this->frames_) {
+    frame.len = 0;
   }
-  uint8_t offset = 0;
-  for (uint8_t id = 1; id <= frame_count; id++) {
-    const HmFrame *found = nullptr;
-    for (uint8_t i = 0; i < frame_count; i++) {
-      if (frames[i].id == id) {
-        found = &frames[i];
-        break;
+  this->received_ = 0;
+  this->expected_ = HM_MAX_FRAME_COUNT;
+}
+
+HmFrameAssembler::AddResult HmFrameAssembler::add(const HmFrame &frame) {
+  if (frame.id == 0 || frame.id > this->expected_ || frame.len == 0) {
+    return AddResult::ADD_RESULT_REJECTED;
+  }
+  HmFrame &slot = this->frames_[frame.id - 1];
+  const bool duplicate = slot.len != 0;
+  slot = frame;
+  if (duplicate) {
+    return AddResult::ADD_RESULT_DUPLICATE;
+  }
+  this->received_++;
+  if (frame.last) {
+    // Frames past the last one belong to another reply.
+    for (uint8_t i = frame.id; i < this->expected_; i++) {
+      if (this->frames_[i].len != 0) {
+        this->frames_[i].len = 0;
+        this->received_--;
       }
     }
-    if (found == nullptr || found->len == 0) {
+    this->expected_ = frame.id;
+  }
+  return AddResult::ADD_RESULT_ACCEPTED;
+}
+
+bool HmFrameAssembler::assemble(uint8_t *payload, size_t payload_len, uint8_t *assembled_len) const {
+  if (!this->complete()) {
+    return false;
+  }
+  size_t offset = 0;
+  for (uint8_t i = 0; i < this->expected_; i++) {
+    const HmFrame &frame = this->frames_[i];
+    if (offset + frame.len > payload_len) {
       return false;
     }
-    if (offset + found->len > payload_len) {
-      return false;
-    }
-    memcpy(&payload[offset], found->data.data(), found->len);
-    offset += found->len;
+    memcpy(&payload[offset], frame.data.data(), frame.len);
+    offset += frame.len;
   }
   *assembled_len = offset;
   return true;

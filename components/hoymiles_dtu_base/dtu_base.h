@@ -67,14 +67,12 @@ class HoymilesDtuBase : public PollingComponent {
   bool process_response_(uint32_t now);
   // Finishes the exchange if it succeeded or cannot succeed; true when it did.
   bool finish_if_settled_(uint32_t now);
-  bool record_needs_retry_() const {
-    return record_crc_error_ || (frame_count_ > 0 && frame_count_ < expected_frames_);
-  }
+  bool record_needs_retry_() const { return record_crc_error_ || (frames_.received() > 0 && !frames_.complete()); }
   const char *record_failure_reason_() const {
     if (record_crc_error_) {
       return "record CRC error";
     }
-    return frame_count_ == 0 ? "no response" : "incomplete response";
+    return frames_.received() == 0 ? "no response" : "incomplete response";
   }
   const char *dev_ctrl_failure_reason_() const {
     return dev_ctrl_got_response_ ? "power-limit rejected" : "no confirmation";
@@ -98,8 +96,6 @@ class HoymilesDtuBase : public PollingComponent {
   HoymilesInverter *active_inverter_{nullptr};
   uint32_t request_started_ms_{0};
   uint32_t rx_started_ms_{0};
-  uint8_t expected_frames_{HM_MAX_FRAME_COUNT};
-  uint8_t frame_count_{0};
   uint8_t rx_packet_count_{0};
   uint8_t invalid_frame_count_{0};
   uint8_t duplicate_frame_count_{0};
@@ -109,14 +105,13 @@ class HoymilesDtuBase : public PollingComponent {
   uint8_t record_attempt_{0};  // re-requests of an incomplete record
   const char *tx_result_{"not sent"};
   HighFrequencyLoopRequester high_freq_;
-  uint8_t request_[32]{};
-  uint8_t request_len_{0};
+  HmPacket request_;
   bool power_limit_pending_{false};
   uint16_t power_limit_percent_{100};
   bool power_limit_persistent_{true};
   bool dev_ctrl_got_response_{false};
   bool dev_ctrl_confirmed_{false};
-  std::array<HmFrame, HM_MAX_FRAME_COUNT> frames_{};
+  HmFrameAssembler frames_;
 };
 
 }  // namespace esphome::hoymiles_dtu
