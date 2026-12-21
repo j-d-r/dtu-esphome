@@ -36,7 +36,7 @@ hoymiles_dtu_cmt:
   fcsb_pin: ${fcsb_pin}
   gpio3_pin: ${gpio3_pin}
   region: eu
-  frequency: 865MHz
+  frequency: 866MHz
   tx_power: 13
   update_interval: 15s
   inverters:
