@@ -1,6 +1,7 @@
 #include "nrf24l01.h"
 
 #include "esphome/core/hal.h"
+#include "esphome/core/helpers.h"
 #include "esphome/core/log.h"
 
 namespace esphome::hoymiles_dtu {
@@ -181,9 +182,7 @@ uint8_t Nrf24l01::read_packet(uint8_t *payload) {
 
 void Nrf24l01::set_rx_mode_(bool enabled) {
   uint8_t config = NRF_CONFIG_EN_CRC | NRF_CONFIG_CRCO | NRF_CONFIG_PWR_UP;
-  if (enabled) {
-    config |= NRF_CONFIG_PRIM_RX;
-  }
+  assign_bits(config, NRF_CONFIG_PRIM_RX, enabled);
   write_register_(NRF_REG_CONFIG, config);
 }
 

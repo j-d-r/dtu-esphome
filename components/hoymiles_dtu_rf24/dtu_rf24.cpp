@@ -47,8 +47,9 @@ void HoymilesDtuRf24::dump_config() {
 void HoymilesDtuRf24::begin_exchange(ExchangeKind kind, HoymilesInverter *inverter) {
   HoymilesDtuBase::begin_exchange(kind, inverter);
   tx_status_ = 0;
-  hm_radio_id_to_address(inverter->get_radio_id(), inverter_address_);
-  radio_.set_tx_address(inverter_address_);
+  uint8_t inverter_address[5];
+  hm_radio_id_to_address(inverter->get_radio_id(), inverter_address);
+  radio_.set_tx_address(inverter_address);
 }
 
 // Each attempt moves to the next channel, the cold-start equivalent of Ahoy's channel-quality pick.
@@ -59,16 +60,10 @@ void HoymilesDtuRf24::transmit_request(uint32_t now) {
   radio_.stop_listening();
   radio_.set_channel(HM_RF_CHANNELS[tx_channel_index_]);
 
-#ifdef ESPHOME_LOG_HAS_DEBUG
   if (tx_attempt_ == 0) {
-    char addr_buf[format_hex_pretty_size(sizeof(inverter_address_))];
-    char hex_buf[format_hex_pretty_size(sizeof(request_))];
-    ESP_LOGD(TAG, "TX request inverter=%012llX ch=%u addr=%s len=%u data=%s", active_inverter_->get_serial(),
-             HM_RF_CHANNELS[tx_channel_index_],
-             format_hex_pretty_to(addr_buf, inverter_address_, sizeof(inverter_address_)), request_len_,
-             format_hex_pretty_to(hex_buf, request_, request_len_));
+    ESP_LOGD_HEX(TAG, request_, request_len_, sizeof(request_), "TX request inverter=%012llX ch=%u len=%u data=%s",
+                 active_inverter_->get_serial(), HM_RF_CHANNELS[tx_channel_index_], request_len_);
   }
-#endif
 
   tx_result_ = "no ack";
   radio_.begin_transmit(request_, request_len_);

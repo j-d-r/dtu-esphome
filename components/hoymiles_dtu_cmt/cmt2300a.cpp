@@ -1,6 +1,7 @@
 #include "cmt2300a.h"
 
 #include "esphome/core/hal.h"
+#include "esphome/core/helpers.h"
 #include "esphome/core/log.h"
 
 namespace esphome::hoymiles_dtu {
@@ -226,12 +227,9 @@ bool Cmt2300a::set_tx_power() {
     return false;
   }
   const uint16_t word = CMT_TX_POWER_WORDS[tx_power_dbm_ - CMT_TX_POWER_MIN_DBM];
-  const uint8_t cmt4 = read_register(CMT_REG_CMT4);
-  if (tx_power_dbm_ > CMT_TX_POWER_DOUBLE_ABOVE_DBM) {
-    write_register(CMT_REG_CMT4, cmt4 | 0x01);
-  } else {
-    write_register(CMT_REG_CMT4, cmt4 & 0xFE);
-  }
+  uint8_t cmt4 = read_register(CMT_REG_CMT4);
+  assign_bits(cmt4, 0x01, tx_power_dbm_ > CMT_TX_POWER_DOUBLE_ABOVE_DBM);
+  write_register(CMT_REG_CMT4, cmt4);
   write_register(CMT_REG_TX8, (word >> 8) & 0xFF);
   write_register(CMT_REG_TX9, word & 0xFF);
   return true;

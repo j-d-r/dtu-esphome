@@ -7,22 +7,23 @@ pytest.importorskip("esphome")
 sys.path.insert(0, str(Path(__file__).parents[2] / "components"))
 from esphome.const import CONF_ID, CONF_MODEL  # noqa: E402
 from hoymiles_dtu_base import (  # noqa: E402
-    CMT,
     CONF_SERIAL,
     FAMILY_BY_PREFIX,
     INVERTER_SCHEMA,
-    NRF24,
     inverter_family,
 )
 
-# Serial prefix -> name, radio and layout, per OpenDTU (the HM_*, HMS_* and HERF_* classes) and Ahoy.
+RF24 = "hoymiles_dtu_rf24"
+CMT = "hoymiles_dtu_cmt"
+
+# Serial prefix -> name, hub and layout, per OpenDTU (the HM_*, HMS_* and HERF_* classes) and Ahoy.
 EXPECTED = {
-    "1022 1121 1122": ("HM 300/350/400", NRF24, "HM_1CH_LAYOUT"),
-    "1042 1141 1142": ("HM 600/700/800", NRF24, "HM_2CH_LAYOUT"),
-    "1062 1161 1162": ("HM 1000/1200/1500", NRF24, "HM_4CH_LAYOUT"),
-    "2841": ("HERF 300", NRF24, "HERF_1CH_LAYOUT"),
-    "2821": ("HERF 600/800", NRF24, "HERF_2CH_LAYOUT"),
-    "2801": ("HERF 1600/1800", NRF24, "HERF_4CH_LAYOUT"),
+    "1022 1121 1122": ("HM 300/350/400", RF24, "HM_1CH_LAYOUT"),
+    "1042 1141 1142": ("HM 600/700/800", RF24, "HM_2CH_LAYOUT"),
+    "1062 1161 1162": ("HM 1000/1200/1500", RF24, "HM_4CH_LAYOUT"),
+    "2841": ("HERF 300", RF24, "HERF_1CH_LAYOUT"),
+    "2821": ("HERF 600/800", RF24, "HERF_2CH_LAYOUT"),
+    "2801": ("HERF 1600/1800", RF24, "HERF_4CH_LAYOUT"),
     "1124": ("HMS 300/350/400/450/500", CMT, "HMS_1CH_LAYOUT"),
     "1125 1400": ("HMS 450/500 v2", CMT, "HMS_V2_1CH_LAYOUT"),
     "1143 1144 1146 114a 1410": ("HMS 600/700/800/900/1000", CMT, "HMS_2CH_LAYOUT"),
@@ -43,7 +44,7 @@ def test_serial_selects_the_family(prefix, expected):
     inverter = validate(**{CONF_SERIAL: prefix + "00000001"})
     family = inverter_family(inverter)
     layout = str(family.layout).rpartition("::")[2]
-    assert (inverter[CONF_MODEL], family.radio, layout) == expected
+    assert (inverter[CONF_MODEL], family.hub, layout) == expected
 
 
 def test_no_other_prefix_is_accepted():

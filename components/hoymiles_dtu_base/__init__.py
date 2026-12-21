@@ -24,13 +24,7 @@ hoymiles_dtu_ns = cg.esphome_ns.namespace("hoymiles_dtu")
 HoymilesDtuBase = hoymiles_dtu_ns.class_("HoymilesDtuBase", cg.PollingComponent)
 HoymilesInverter = hoymiles_dtu_ns.class_("HoymilesInverter")
 
-NRF24 = "nrf24"
-CMT = "cmt2300a"
-RADIOS = {
-    NRF24: "hoymiles_dtu_rf24",
-    CMT: "hoymiles_dtu_cmt",
-}
-HUB_DOMAINS = tuple(RADIOS.values())
+HUB_DOMAINS = ("hoymiles_dtu_rf24", "hoymiles_dtu_cmt")
 
 
 class Family(NamedTuple):
@@ -48,8 +42,9 @@ class Family(NamedTuple):
         return f"{self.kind} {self.models} {self.version}".rstrip()
 
     @property
-    def radio(self) -> str:
-        return CMT if self.kind == "HMS" else NRF24
+    def hub(self) -> str:
+        """The hub component that can reach it."""
+        return "hoymiles_dtu_cmt" if self.kind == "HMS" else "hoymiles_dtu_rf24"
 
     @property
     def layout(self) -> MockObj:
@@ -161,7 +156,7 @@ BASE_SCHEMA = cv.Schema(
 ).extend(cv.polling_component_schema("15s"))
 
 
-def validate_inverter_radio(radio):
+def validate_inverter_radio(hub):
     """Reject inverters that need another radio than this hub's.
 
     HM and HERF inverters only answer on 2.4 GHz (nRF24) and HMS inverters only on
@@ -171,9 +166,9 @@ def validate_inverter_radio(radio):
     def validator(config):
         for index, inverter in enumerate(config[CONF_INVERTERS]):
             family = inverter_family(inverter)
-            if family.radio != radio:
+            if family.hub != hub:
                 raise cv.Invalid(
-                    f"{family.name} inverters go under {RADIOS[family.radio]}",
+                    f"{family.name} inverters go under {family.hub}",
                     path=[CONF_INVERTERS, index, CONF_SERIAL],
                 )
         return config

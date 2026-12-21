@@ -30,7 +30,6 @@ class HoymilesDtuRf24 : public HoymilesDtuBase {
   bool is_hms() const override { return false; }
 
   Nrf24l01 radio_;
-  uint8_t inverter_address_[5]{};
   uint32_t last_channel_switch_ms_{0};
   uint8_t tx_channel_index_{0};
   uint8_t current_rx_channel_index_{0};

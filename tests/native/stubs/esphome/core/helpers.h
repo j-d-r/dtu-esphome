@@ -28,6 +28,20 @@ template<typename T> constexpr T encode_value_le(const uint8_t *bytes) {
   return static_cast<T>(val);
 }
 
+template<typename T> constexpr T byteswap(T n) {
+  T m = 0;
+  for (size_t i = 0; i < sizeof(T); i++) {
+    m = static_cast<T>((m << 8) | ((n >> (8 * i)) & 0xFF));
+  }
+  return m;
+}
+
+constexpr uint8_t *put_be16(uint8_t *dst, uint16_t value) {
+  dst[0] = static_cast<uint8_t>(value >> 8);
+  dst[1] = static_cast<uint8_t>(value);
+  return dst + 2;
+}
+
 constexpr uint8_t *put_be32(uint8_t *dst, uint32_t value) {
   dst[0] = static_cast<uint8_t>(value >> 24);
   dst[1] = static_cast<uint8_t>(value >> 16);
@@ -42,6 +56,15 @@ constexpr uint8_t *put_le32(uint8_t *dst, uint32_t value) {
   dst[2] = static_cast<uint8_t>(value >> 16);
   dst[3] = static_cast<uint8_t>(value >> 24);
   return dst + 4;
+}
+
+// The mask takes the value's type, like ESPHome's std::type_identity_t parameter (not in C++17).
+template<typename T, typename M> constexpr void assign_bits(T &value, M mask, bool on) {
+  if (on) {
+    value |= static_cast<T>(mask);
+  } else {
+    value &= static_cast<T>(~static_cast<T>(mask));
+  }
 }
 
 // Only most significant bit first.
