@@ -240,32 +240,6 @@ static void test_packet_addressed_to_dtu() {
 // HMS records are laid out differently from HM records with the same channel count: the DC
 // channels interleave, and the 4-channel model reports a voltage per input instead of per MPPT
 // pair. Offsets per Ahoy hms{1,2,4}chAssignment / OpenDTU HMS_{1CH,2CH,4CH}.
-static void test_decode_hms_1ch() {
-  uint8_t p[32];
-  memset(p, 0, sizeof(p));
-  put16(p, 2, 3500);     // udc 350.0
-  put16(p, 4, 400);      // idc 4.00
-  put16(p, 6, 1400);     // pdc 140.0
-  put32(p, 8, 250000);   // yt 250.000
-  put16(p, 12, 900);     // yd 900
-  put16(p, 14, 2295);    // uac 229.5
-  put16(p, 16, 4998);    // f 49.98
-  put16(p, 18, 1380);    // pac 138.0
-  put16(p, 20, 0xFF68);  // q -15.2
-  put16(p, 22, 60);      // iac 0.60
-  put16(p, 24, 997);     // pf 0.997
-  put16(p, 26, 310);     // temp 31.0
-  put16(p, 28, 1);       // evt
-  HmTelemetry t;
-  CHECK(HMS_1CH_LAYOUT.channel_count == 1);
-  CHECK(hm_parse_realtime_payload(HMS_1CH_LAYOUT, p, 30, &t));
-  CHECK_CHANNEL(t, 0, 350.0f, 4.0f, 140.0f, 900.0f, 250.0f);
-  // Q and PF as an HMS-450-1T sent them (OpenDTU issue 2091): only Q carries the sign.
-  CHECK_AC(t, 229.5f, 49.98f, 138.0f, -15.2f, 0.6f, 0.997f, 31.0f, 1);
-  CHECK_NEAR(t.yield_today, 900.0f);
-  CHECK_NEAR(t.yield_total, 250.0f);
-}
-
 static void test_decode_hms_1ch_v2() {
   uint8_t p[44];
   memset(p, 0, sizeof(p));
@@ -364,8 +338,10 @@ static void test_decode_hms_2ch() {
   CHECK(!near(hm.channels[0].dc_current, t.channels[0].dc_current));
 }
 
-// OpenDTU HERF_2CH.cpp has the offsets of HMS_2CH.cpp, and its HERF_4CH is a subclass of HM_4CH.
-static void test_herf_2ch_4ch_layouts() {
+// OpenDTU: HMS_1CH.cpp has the offsets of HM_1CH.cpp, HERF_2CH.cpp those of HMS_2CH.cpp, and
+// HERF_4CH is a subclass of HM_4CH.
+static void test_shared_layouts() {
+  CHECK(memcmp(&HMS_1CH_LAYOUT, &HM_1CH_LAYOUT, sizeof(HmModelLayout)) == 0);
   CHECK(memcmp(&HERF_2CH_LAYOUT, &HMS_2CH_LAYOUT, sizeof(HmModelLayout)) == 0);
   CHECK(memcmp(&HERF_4CH_LAYOUT, &HM_4CH_LAYOUT, sizeof(HmModelLayout)) == 0);
 }
@@ -588,24 +564,25 @@ static void test_dev_control_response() {
 static void test_decode_1ch() {
   uint8_t p[32];
   memset(p, 0, sizeof(p));
-  put16(p, 2, 400);     // udc 40.0 V
-  put16(p, 4, 850);     // idc 8.50 A
-  put16(p, 6, 3400);    // pdc 340.0 W
-  put32(p, 8, 888600);  // yt 888.600 kWh
-  put16(p, 12, 1234);   // yd 1234 Wh
-  put16(p, 14, 2382);   // uac 238.2 V
-  put16(p, 16, 4999);   // f 49.99 Hz
-  put16(p, 18, 3350);   // pac 335.0 W
-  put16(p, 20, 100);    // q 10.0 var
-  put16(p, 22, 141);    // iac 1.41 A
-  put16(p, 24, 999);    // pf 0.999
-  put16(p, 26, 313);    // temp 31.3 C
-  put16(p, 28, 5);      // evt
+  put16(p, 2, 400);      // udc 40.0 V
+  put16(p, 4, 850);      // idc 8.50 A
+  put16(p, 6, 3400);     // pdc 340.0 W
+  put32(p, 8, 888600);   // yt 888.600 kWh
+  put16(p, 12, 1234);    // yd 1234 Wh
+  put16(p, 14, 2382);    // uac 238.2 V
+  put16(p, 16, 4999);    // f 49.99 Hz
+  put16(p, 18, 3350);    // pac 335.0 W
+  put16(p, 20, 0xFF68);  // q -15.2 var
+  put16(p, 22, 141);     // iac 1.41 A
+  put16(p, 24, 999);     // pf 0.999
+  put16(p, 26, 313);     // temp 31.3 C
+  put16(p, 28, 5);       // evt
   HmTelemetry t;
   CHECK(HM_1CH_LAYOUT.channel_count == 1);
   CHECK(hm_parse_realtime_payload(HM_1CH_LAYOUT, p, 30, &t));
   CHECK_CHANNEL(t, 0, 40.0f, 8.5f, 340.0f, 1234.0f, 888.6f);
-  CHECK_AC(t, 238.2f, 49.99f, 335.0f, 10.0f, 1.41f, 0.999f, 31.3f, 5);
+  // Only Q carries the sign, as an HMS-450-1T sent it (OpenDTU issue 2091).
+  CHECK_AC(t, 238.2f, 49.99f, 335.0f, -15.2f, 1.41f, 0.999f, 31.3f, 5);
   CHECK_NEAR(t.yield_today, 1234.0f);
   CHECK_NEAR(t.yield_total, 888.6f);
   // Below the minimum record length must fail.
@@ -767,8 +744,7 @@ int main() {
   test_decode_2ch();
   test_decode_4ch();
   test_decode_4ch_golden_capture();
-  test_decode_hms_1ch();
-  test_herf_2ch_4ch_layouts();
+  test_shared_layouts();
   test_decode_hms_1ch_v2();
   test_record_length();
   test_decode_hms_2ch();
