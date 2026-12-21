@@ -7,5 +7,4 @@
 text_sensor:
   - platform: hoymiles_dtu_base
     dtu_id: ${dtu_id}
-    last_rx_payload: {name: '${name} Last RX Payload'}
     last_radio_error: {name: '${name} Last Radio Error'}
