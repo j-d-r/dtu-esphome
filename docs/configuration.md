@@ -150,7 +150,7 @@ text_sensor:
   - platform: hoymiles_dtu_base
     inverter_id: hm1200
     status: {name: "HM1200 Status"}       # "offline" / "online" / "producing"
-    last_seen: {name: "HM1200 Last Seen"} # ESP uptime at the last good telemetry
+    last_seen: {name: "HM1200 Last Seen"} # time of the last good telemetry
 
   - platform: hoymiles_dtu_base
     dtu_id: dtu_rf24
@@ -166,8 +166,9 @@ accepted.
 
 `status` becomes `offline` after four update intervals without a reply, also
 for an inverter that has not answered since the ESP started. `last_seen` is
-the ESP's uptime in seconds when the last good telemetry arrived (`3600s` is
-one hour after startup, not one hour ago).
+the UTC time of the last good telemetry (timestamp device class, so Home
+Assistant shows how long ago it was). It stays empty while the ESP's clock is
+not set, which only happens with `poll_without_time`.
 
 ## Actions
 

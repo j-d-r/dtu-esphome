@@ -68,6 +68,8 @@ class HoymilesInverter {
 
  protected:
   void publish_status_();
+  // As UTC ISO 8601, for the timestamp device class. Skipped while the clock is not set.
+  void publish_last_seen_();
 
   uint64_t serial_{0};
   uint64_t radio_id_{0};

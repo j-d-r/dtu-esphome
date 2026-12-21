@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <ctime>
 
 namespace esphome::hoymiles_dtu {
 
@@ -133,6 +134,9 @@ class HmFrameAssembler final {
   uint8_t received_{0};
   uint8_t expected_{HM_MAX_FRAME_COUNT};
 };
+
+// An unset clock counts up from 1970.
+inline bool hm_clock_is_set(std::time_t epoch) { return epoch > 1600000000; }
 
 uint8_t hm_crc8(const uint8_t *data, size_t len);
 uint16_t hm_crc16(const uint8_t *data, size_t len);

@@ -3,7 +3,7 @@
 #include "esphome/core/log.h"
 
 #include <cmath>
-#include <cstdio>
+#include <ctime>
 
 namespace esphome::hoymiles_dtu {
 
@@ -39,6 +39,7 @@ void HoymilesInverter::publish_telemetry(const HmTelemetry &telemetry, uint32_t 
     PUBLISH_STATE(sensors.yield_today, in_range ? data.yield_today : NAN);
   }
   publish_status_();
+  publish_last_seen_();
 }
 
 void HoymilesInverter::publish_signal_strength(int8_t rssi_dbm) { PUBLISH_STATE(signal_strength_sensor_, rssi_dbm); }
@@ -57,11 +58,18 @@ void HoymilesInverter::mark_offline_if_expired(uint32_t now, uint32_t timeout_ms
 void HoymilesInverter::publish_status_() {
   status_published_ = true;
   PUBLISH_STATE(status_text_sensor_, hm_status_to_string(status_));
-  if (last_seen_text_sensor_ != nullptr && last_seen_ms_ != 0) {
-    char buffer[24];
-    snprintf(buffer, sizeof(buffer), "%us", static_cast<unsigned>(last_seen_ms_ / 1000));
-    last_seen_text_sensor_->publish_state(buffer);
+}
+
+void HoymilesInverter::publish_last_seen_() {
+  const std::time_t epoch = std::time(nullptr);
+  if (last_seen_text_sensor_ == nullptr || !hm_clock_is_set(epoch)) {
+    return;
   }
+  std::tm utc;
+  gmtime_r(&epoch, &utc);
+  char buffer[sizeof("2026-01-01T00:00:00Z")];
+  strftime(buffer, sizeof(buffer), "%Y-%m-%dT%H:%M:%SZ", &utc);
+  last_seen_text_sensor_->publish_state(buffer);
 }
 
 }  // namespace esphome::hoymiles_dtu
