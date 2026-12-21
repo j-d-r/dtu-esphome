@@ -113,47 +113,47 @@ static void test_radio_id_and_address() {
   CHECK(memcmp(addr, expected, 5) == 0);
 }
 
-// The request examples of docs/hoymiles-protocol.md, built in a buffer full of old data. A buffer one
-// byte too small is refused.
+// The request examples of docs/hoymiles-protocol.md.
 static void test_documented_requests() {
   const uint64_t radio_id = hm_radio_id_from_serial(0x116100000000ULL);
   const uint32_t dtu = 0x80000000UL;
-  uint8_t pkt[32];
+  HmPacket p;
+  const uint8_t *pkt = p.data.data();
 
   const uint8_t realtime[27] = {0x15, 0x00, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x80, 0x0B, 0x00, 0x6A, 0xDF,
                                 0x40, 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x54, 0xF3, 0x8C};
-  memset(pkt, 0xEE, sizeof(pkt));
-  CHECK(hm_build_realtime_request(radio_id, dtu, 0x6ADF40C0UL, pkt, 27) == 27);
+  p = hm_build_realtime_request(radio_id, dtu, 0x6ADF40C0UL);
+  CHECK(p.len == 27);
   CHECK(memcmp(pkt, realtime, 27) == 0);
-  CHECK(hm_build_realtime_request(radio_id, dtu, 0x6ADF40C0UL, pkt, 26) == 0);
 
   const uint8_t limit_hm[19] = {0x51, 0x00, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x81,
                                 0x0B, 0x00, 0x01, 0xF4, 0x00, 0x01, 0xAE, 0x80, 0x81};  // 50 %, not persistent
-  memset(pkt, 0xEE, sizeof(pkt));
-  CHECK(hm_build_power_limit_request(radio_id, dtu, 50, false, false, pkt, 19) == 19);
+  p = hm_build_power_limit_request(radio_id, dtu, 50, false, false);
+  CHECK(p.len == 19);
   CHECK(memcmp(pkt, limit_hm, 19) == 0);
   const uint8_t limit_hms[19] = {0x51, 0x00, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x81,
                                  0x0B, 0x00, 0x02, 0xBC, 0x00, 0x03, 0x3D, 0x81, 0x5A};  // 70 %, persistent
-  memset(pkt, 0xEE, sizeof(pkt));
-  CHECK(hm_build_power_limit_request(radio_id, dtu, 70, true, true, pkt, 19) == 19);
+  p = hm_build_power_limit_request(radio_id, dtu, 70, true, true);
+  CHECK(p.len == 19);
   CHECK(memcmp(pkt, limit_hms, 19) == 0);
-  CHECK(hm_build_power_limit_request(radio_id, dtu, 70, true, true, pkt, 18) == 0);
   // 0 % is a valid limit.
-  CHECK(hm_build_power_limit_request(radio_id, dtu, 0, false, false, pkt, 19) == 19);
+  p = hm_build_power_limit_request(radio_id, dtu, 0, false, false);
+  CHECK(p.len == 19);
   CHECK(pkt[12] == 0x00 && pkt[13] == 0x00);
 
   const uint8_t channel[15] = {0x56, 0x00, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00,
                                0x00, 0x02, 0x15, 0x21, 0x14, 0x14, 0xE0};
-  memset(pkt, 0xEE, sizeof(pkt));
-  CHECK(hm_build_channel_change_request(radio_id, dtu, HM_REGION_EU, 20, pkt, 15) == 15);
+  p = hm_build_channel_change_request(radio_id, dtu, HM_REGION_EU, 20);
+  CHECK(p.len == 15);
   CHECK(memcmp(pkt, channel, 15) == 0);
 }
 
 static void test_realtime_request_byte_order() {
   const uint64_t radio_id = hm_radio_id_from_serial(0x116182806989ULL);
-  uint8_t req[32];
-  const uint8_t len = hm_build_realtime_request(radio_id, 0x83915460UL, 0x12345678UL, req, sizeof(req));
-  CHECK(len == 27);
+  HmPacket p;
+  const uint8_t *req = p.data.data();
+  p = hm_build_realtime_request(radio_id, 0x83915460UL, 0x12345678UL);
+  CHECK(p.len == 27);
   CHECK(req[0] == 0x15);
   // [1..4] = LSB-first of (radio_id>>8); [5..8] = big-endian dtu_serial (Ahoy wire order).
   const uint8_t inv[4] = {0x82, 0x80, 0x69, 0x89};  // = inverter address[1..4], LSB-first of radio_id>>8
@@ -170,9 +170,10 @@ static void test_realtime_request_byte_order() {
 
 static void test_power_limit_request() {
   const uint64_t radio_id = hm_radio_id_from_serial(0x116182806989ULL);
-  uint8_t pkt[32];
-  const uint8_t len = hm_build_power_limit_request(radio_id, 0x83915460UL, 100, true, false, pkt, sizeof(pkt));
-  CHECK(len == 19);
+  HmPacket p;
+  const uint8_t *pkt = p.data.data();
+  p = hm_build_power_limit_request(radio_id, 0x83915460UL, 100, true, false);
+  CHECK(p.len == 19);
   CHECK(pkt[0] == 0x51);
   const uint8_t inv[4] = {0x82, 0x80, 0x69, 0x89};  // = inverter address[1..4], LSB-first of radio_id>>8
   CHECK(memcmp(&pkt[1], inv, 4) == 0);
@@ -183,26 +184,31 @@ static void test_power_limit_request() {
   CHECK(pkt[16] == ((crc16 >> 8) & 0xFF) && pkt[17] == (crc16 & 0xFF));
   CHECK(pkt[18] == hm_crc8(pkt, 18));
   // Non-persistent uses control 0x0001, and percent is rejected above 100.
-  CHECK(hm_build_power_limit_request(radio_id, 0x83915460UL, 50, false, false, pkt, sizeof(pkt)) == 19);
+  p = hm_build_power_limit_request(radio_id, 0x83915460UL, 50, false, false);
+  CHECK(p.len == 19);
   CHECK(pkt[15] == 0x01 && pkt[14] == 0x00);
-  CHECK(hm_build_power_limit_request(radio_id, 0x83915460UL, 101, true, false, pkt, sizeof(pkt)) == 0);
+  p = hm_build_power_limit_request(radio_id, 0x83915460UL, 101, true, false);
+  CHECK(p.len == 0);
 
   // HMS inverters encode RelativPersistent as 0x0003 instead of the HM 0x0101, and share the
   // 0x0001 non-persistent word (OpenDTU ActivePowerControlCommand).
-  CHECK(hm_build_power_limit_request(radio_id, 0x83915460UL, 70, true, true, pkt, sizeof(pkt)) == 19);
+  p = hm_build_power_limit_request(radio_id, 0x83915460UL, 70, true, true);
+  CHECK(p.len == 19);
   CHECK(pkt[12] == 0x02 && pkt[13] == 0xBC);  // 70% -> 700 (0x02BC)
   CHECK(pkt[14] == 0x00 && pkt[15] == 0x03);
   CHECK(pkt[18] == hm_crc8(pkt, 18));
-  CHECK(hm_build_power_limit_request(radio_id, 0x83915460UL, 70, false, true, pkt, sizeof(pkt)) == 19);
+  p = hm_build_power_limit_request(radio_id, 0x83915460UL, 70, false, true);
+  CHECK(p.len == 19);
   CHECK(pkt[14] == 0x00 && pkt[15] == 0x01);
 }
 
 static void test_channel_change_request() {
   const uint64_t radio_id = hm_radio_id_from_serial(0x114482806989ULL);
-  uint8_t pkt[32];
+  HmPacket p;
+  const uint8_t *pkt = p.data.data();
   // EU: 865.00 MHz is channel 20 above the 860 MHz base.
-  const uint8_t len = hm_build_channel_change_request(radio_id, 0x83915460UL, HM_REGION_EU, 20, pkt, sizeof(pkt));
-  CHECK(len == 15);
+  p = hm_build_channel_change_request(radio_id, 0x83915460UL, HM_REGION_EU, 20);
+  CHECK(p.len == 15);
   CHECK(pkt[0] == 0x56);
   const uint8_t inv[4] = {0x82, 0x80, 0x69, 0x89};
   CHECK(memcmp(&pkt[1], inv, 4) == 0);
@@ -213,12 +219,12 @@ static void test_channel_change_request() {
   // Only a CRC8 over the whole packet - no CRC16 over the control data.
   CHECK(pkt[14] == hm_crc8(pkt, 14));
   // The 900 MHz bands carry different band bytes.
-  CHECK(hm_build_channel_change_request(radio_id, 0x83915460UL, HM_REGION_US, 72, pkt, sizeof(pkt)) == 15);
+  p = hm_build_channel_change_request(radio_id, 0x83915460UL, HM_REGION_US, 72);
+  CHECK(p.len == 15);
   CHECK(pkt[9] == 0x03 && pkt[10] == 0x17 && pkt[11] == 0x3C && pkt[12] == 72);
-  CHECK(hm_build_channel_change_request(radio_id, 0x83915460UL, HM_REGION_BRAZIL, 72, pkt, sizeof(pkt)) == 15);
+  p = hm_build_channel_change_request(radio_id, 0x83915460UL, HM_REGION_BRAZIL, 72);
+  CHECK(p.len == 15);
   CHECK(pkt[9] == 0x03);
-  // Too small a buffer is rejected rather than truncated.
-  CHECK(hm_build_channel_change_request(radio_id, 0x83915460UL, HM_REGION_EU, 20, pkt, 14) == 0);
 }
 
 // The CMT2300A has no hardware address filter, so replies are matched on the DTU serial the
@@ -381,7 +387,7 @@ static void test_frame_limits() {
   CHECK(!hm_parse_frame(packet, len, radio_id, &frame));
   len = build_fragment(radio_id, HM_MAX_FRAME_COUNT, true, data, sizeof(data), packet);
   CHECK(hm_parse_frame(packet, len, radio_id, &frame));
-  CHECK(frame.id == HM_MAX_FRAME_COUNT);
+  CHECK(frame.id == HM_MAX_FRAME_COUNT && frame.last);
   len = build_fragment(radio_id, HM_MAX_FRAME_COUNT + 1, true, data, sizeof(data), packet);
   CHECK(!hm_parse_frame(packet, len, radio_id, &frame));
 
@@ -393,33 +399,86 @@ static void test_frame_limits() {
   CHECK(!hm_parse_frame(packet, len, radio_id, &frame));
 }
 
+static HmFrame make_frame(uint8_t id, bool last, uint8_t len, uint8_t fill) {
+  HmFrame frame;
+  frame.id = id;
+  frame.last = last;
+  frame.len = len;
+  frame.data.fill(fill);
+  return frame;
+}
+
 static void test_assembly_limits() {
-  HmFrame frames[5];
-  for (uint8_t i = 0; i < 5; i++) {
-    frames[i].id = i + 1;
-    frames[i].len = HM_MAX_FRAME_DATA;
-    frames[i].data.fill(i + 1);
-  }
   uint8_t payload[HM_MAX_PAYLOAD_SIZE + 32];
   uint8_t len = 0;
+  HmFrameAssembler assembler;
+  for (uint8_t id = 1; id <= 4; id++) {
+    assembler.add(make_frame(id, id == 4, HM_MAX_FRAME_DATA, id));
+  }
   // Four full fragments fill the buffer exactly; one byte less is too small.
-  CHECK(hm_assemble_payload(frames, 4, payload, 4 * HM_MAX_FRAME_DATA, &len));
+  CHECK(assembler.assemble(payload, 4 * HM_MAX_FRAME_DATA, &len));
   CHECK(len == 4 * HM_MAX_FRAME_DATA);
-  CHECK(!hm_assemble_payload(frames, 4, payload, 4 * HM_MAX_FRAME_DATA - 1, &len));
+  CHECK(payload[0] == 1 && payload[len - 1] == 4);
+  CHECK(!assembler.assemble(payload, 4 * HM_MAX_FRAME_DATA - 1, &len));
   // Five overflow the hub's buffer: refused, and nothing is written behind it.
   static_assert(5 * HM_MAX_FRAME_DATA > HM_MAX_PAYLOAD_SIZE);
+  assembler.reset();
+  for (uint8_t id = 1; id <= 5; id++) {
+    assembler.add(make_frame(id, id == 5, HM_MAX_FRAME_DATA, id));
+  }
+  CHECK(assembler.complete());
   memset(payload, 0xEE, sizeof(payload));
-  CHECK(!hm_assemble_payload(frames, 5, payload, HM_MAX_PAYLOAD_SIZE, &len));
+  CHECK(!assembler.assemble(payload, HM_MAX_PAYLOAD_SIZE, &len));
   for (size_t i = HM_MAX_PAYLOAD_SIZE; i < sizeof(payload); i++) {
     CHECK(payload[i] == 0xEE);
   }
+}
 
-  CHECK(!hm_assemble_payload(frames, 0, payload, HM_MAX_PAYLOAD_SIZE, &len));
-  frames[1].id = 1;  // 1 twice, 2 missing
-  CHECK(!hm_assemble_payload(frames, 2, payload, HM_MAX_PAYLOAD_SIZE, &len));
-  frames[1].id = 2;
-  frames[1].len = 0;
-  CHECK(!hm_assemble_payload(frames, 2, payload, HM_MAX_PAYLOAD_SIZE, &len));
+static void test_assembler() {
+  using AddResult = HmFrameAssembler::AddResult;
+  uint8_t payload[HM_MAX_PAYLOAD_SIZE];
+  uint8_t len = 0;
+  HmFrameAssembler assembler;
+  CHECK(assembler.received() == 0 && assembler.expected() == HM_MAX_FRAME_COUNT && !assembler.complete());
+  CHECK(!assembler.assemble(payload, sizeof(payload), &len));
+
+  // Out of order: the last frame first sets the count, a gap keeps the record incomplete.
+  CHECK(assembler.add(make_frame(3, true, 2, 0x33)) == AddResult::ADD_RESULT_ACCEPTED);
+  CHECK(assembler.expected() == 3);
+  CHECK(assembler.add(make_frame(1, false, 2, 0x11)) == AddResult::ADD_RESULT_ACCEPTED);
+  CHECK(assembler.received() == 2 && !assembler.complete());
+  CHECK(!assembler.assemble(payload, sizeof(payload), &len));
+  // Past the last frame, id 0 and empty frames are rejected and change nothing.
+  CHECK(assembler.add(make_frame(4, false, 2, 0x44)) == AddResult::ADD_RESULT_REJECTED);
+  CHECK(assembler.add(make_frame(0, false, 2, 0x00)) == AddResult::ADD_RESULT_REJECTED);
+  CHECK(assembler.add(make_frame(2, false, 0, 0x22)) == AddResult::ADD_RESULT_REJECTED);
+  CHECK(assembler.received() == 2);
+  // A repeated id replaces the earlier copy.
+  CHECK(assembler.add(make_frame(2, false, 2, 0x99)) == AddResult::ADD_RESULT_ACCEPTED);
+  CHECK(assembler.add(make_frame(2, false, 1, 0x22)) == AddResult::ADD_RESULT_DUPLICATE);
+  CHECK(assembler.received() == 3 && assembler.complete());
+  CHECK(assembler.assemble(payload, sizeof(payload), &len));
+  const uint8_t expected[5] = {0x11, 0x11, 0x22, 0x33, 0x33};
+  CHECK(len == sizeof(expected) && memcmp(payload, expected, sizeof(expected)) == 0);
+
+  // A last frame arriving after higher ids drops them: they came from another reply.
+  assembler.reset();
+  CHECK(assembler.received() == 0 && assembler.expected() == HM_MAX_FRAME_COUNT);
+  assembler.add(make_frame(1, false, 1, 0x11));
+  assembler.add(make_frame(4, false, 1, 0x44));
+  assembler.add(make_frame(3, false, 1, 0x33));
+  CHECK(assembler.received() == 3);
+  CHECK(assembler.add(make_frame(2, true, 1, 0x22)) == AddResult::ADD_RESULT_ACCEPTED);
+  CHECK(assembler.expected() == 2 && assembler.received() == 2 && assembler.complete());
+  CHECK(assembler.assemble(payload, sizeof(payload), &len));
+  CHECK(len == 2 && payload[0] == 0x11 && payload[1] == 0x22);
+
+  // Without a last frame, HM_MAX_FRAME_COUNT frames are a complete record.
+  assembler.reset();
+  for (uint8_t id = 1; id <= HM_MAX_FRAME_COUNT; id++) {
+    assembler.add(make_frame(id, false, 1, id));
+  }
+  CHECK(assembler.complete());
 }
 
 static void test_decode_hms_4ch() {
@@ -476,9 +535,9 @@ static void test_frame_parse_and_assembly() {
 
   HmFrame fr1, fr2;
   CHECK(hm_parse_frame(f1, l1, radio_id, &fr1));
-  CHECK(fr1.id == 1 && fr1.len == 4 && memcmp(fr1.data.data(), d1, 4) == 0);
+  CHECK(fr1.id == 1 && fr1.len == 4 && !fr1.last && memcmp(fr1.data.data(), d1, 4) == 0);
   CHECK(hm_parse_frame(f2, l2, radio_id, &fr2));
-  CHECK(fr2.id == 2 && fr2.len == 3);
+  CHECK(fr2.id == 2 && fr2.len == 3 && fr2.last);
 
   // Wrong header, bad CRC, wrong inverter id, and too-short packets are rejected.
   HmFrame junk;
@@ -506,15 +565,16 @@ static void test_frame_parse_and_assembly() {
   CHECK(junk.id == 3 && junk.len == HM_MAX_FRAME_DATA && memcmp(junk.data.data(), full, sizeof(full)) == 0);
 
   // Assembly concatenates by ascending id and fails on a gap.
-  HmFrame frames[2] = {fr2, fr1};  // out of order on purpose
+  HmFrameAssembler assembler;
   uint8_t payload[16];
   uint8_t plen = 0;
-  CHECK(hm_assemble_payload(frames, 2, payload, sizeof(payload), &plen));
+  assembler.add(fr2);                                           // out of order on purpose
+  CHECK(!assembler.assemble(payload, sizeof(payload), &plen));  // id 1 missing
+  assembler.add(fr1);
+  CHECK(assembler.assemble(payload, sizeof(payload), &plen));
   CHECK(plen == 7);
   const uint8_t expected[7] = {0xAA, 0xBB, 0xCC, 0xDD, 0x11, 0x22, 0x33};
   CHECK(memcmp(payload, expected, 7) == 0);
-  HmFrame gap[1] = {fr2};  // only id 2, id 1 missing
-  CHECK(!hm_assemble_payload(gap, 1, payload, sizeof(payload), &plen));
 }
 
 static void test_dev_control_response() {
@@ -683,23 +743,28 @@ static void test_decode_4ch_golden_capture() {
        0x00, 0xC6, 0x00, 0x06, 0x02, 0x63, 0x01, 0x0F, 0x00, 0x03, 0x86, 0x4B, 0x7C},
   };
   HmFrame frames[4];
+  HmFrameAssembler assembler;
   for (uint8_t i = 0; i < 4; i++) {
     CHECK(hm_parse_frame(fragments[i], 27, radio_id, &frames[i]));  // real per-fragment CRC8 must pass
-    CHECK(frames[i].id == i + 1 && frames[i].len == 16);
+    CHECK(frames[i].id == i + 1 && frames[i].len == 16 && frames[i].last == (i == 3));
+    assembler.add(frames[i]);
   }
   uint8_t payload[HM_MAX_PAYLOAD_SIZE];
   uint8_t plen = 0;
-  CHECK(hm_assemble_payload(frames, 4, payload, sizeof(payload), &plen));
+  CHECK(assembler.assemble(payload, sizeof(payload), &plen));
   CHECK(plen == 64);
   // The record ends in a CRC16 over everything before it (86 4B here).
   CHECK(hm_payload_crc_valid(payload, plen));
   // Each fragment passes its own CRC8, but fragments in the wrong order no longer make a valid record.
-  HmFrame swapped[4] = {frames[0], frames[2], frames[1], frames[3]};
-  swapped[1].id = 2;
-  swapped[2].id = 3;
+  frames[1].id = 3;
+  frames[2].id = 2;
+  assembler.reset();
+  for (const HmFrame &frame : frames) {
+    assembler.add(frame);
+  }
   uint8_t mixed[HM_MAX_PAYLOAD_SIZE];
   uint8_t mixed_len = 0;
-  CHECK(hm_assemble_payload(swapped, 4, mixed, sizeof(mixed), &mixed_len));
+  CHECK(assembler.assemble(mixed, sizeof(mixed), &mixed_len));
   CHECK(!hm_payload_crc_valid(mixed, mixed_len));
   uint8_t corrupt[HM_MAX_PAYLOAD_SIZE];
   memcpy(corrupt, payload, plen);
@@ -739,6 +804,7 @@ int main() {
   test_frame_parse_and_assembly();
   test_frame_limits();
   test_assembly_limits();
+  test_assembler();
   test_dev_control_response();
   test_decode_1ch();
   test_decode_2ch();

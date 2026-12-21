@@ -110,17 +110,16 @@ void HoymilesDtuBase::start_request_(HoymilesInverter *inverter, uint32_t now) {
   inverter->mark_poll_started();
   const std::time_t epoch = std::time(nullptr);
   const uint32_t timestamp = clock_is_set(epoch) ? static_cast<uint32_t>(epoch) : now / 1000;
-  request_len_ =
-      hm_build_realtime_request(inverter->get_radio_id(), dtu_serial_, timestamp, request_, sizeof(request_));
+  request_ = hm_build_realtime_request(inverter->get_radio_id(), dtu_serial_, timestamp);
   transmit_first_request(now);
 }
 
 void HoymilesDtuBase::start_power_limit_request_(uint32_t now) {
   HoymilesInverter *inverter = inverters_.front();
   begin_exchange(ExchangeKind::DEV_CONTROL, inverter);
-  request_len_ = hm_build_power_limit_request(inverter->get_radio_id(), dtu_serial_, power_limit_percent_,
-                                              power_limit_persistent_, is_hms(), request_, sizeof(request_));
-  if (request_len_ == 0) {
+  request_ = hm_build_power_limit_request(inverter->get_radio_id(), dtu_serial_, power_limit_percent_,
+                                          power_limit_persistent_, is_hms());
+  if (request_.len == 0) {
     finish_request_(false, "power limit above 100%", now);
     return;
   }
@@ -130,9 +129,7 @@ void HoymilesDtuBase::start_power_limit_request_(uint32_t now) {
 void HoymilesDtuBase::begin_exchange(ExchangeKind kind, HoymilesInverter *inverter) {
   exchange_kind_ = kind;
   active_inverter_ = inverter;
-  frame_count_ = 0;
-  // Lowered by ingest_packet_ when the last fragment arrives.
-  expected_frames_ = HM_MAX_FRAME_COUNT;
+  frames_.reset();
   rx_packet_count_ = 0;
   invalid_frame_count_ = 0;
   duplicate_frame_count_ = 0;
@@ -163,53 +160,39 @@ void HoymilesDtuBase::ingest_packet_(const uint8_t *packet, uint8_t len) {
     return;
   }
   HmFrame frame;
-  if (!hm_parse_frame(packet, len, active_inverter_->get_radio_id(), &frame) || frame.id > expected_frames_) {
-    invalid_frame_count_++;
-    char hex_buf[format_hex_pretty_size(HM_MAX_PACKET_SIZE)];
-    ESP_LOGW(TAG, "Ignored invalid HM frame len=%u data=%s", len, format_hex_pretty_to(hex_buf, packet, len));
-    return;
-  }
-  for (uint8_t i = 0; i < frame_count_; i++) {
-    if (frames_[i].id == frame.id) {
-      frames_[i] = frame;
+  const bool parsed = hm_parse_frame(packet, len, active_inverter_->get_radio_id(), &frame);
+  switch (parsed ? frames_.add(frame) : HmFrameAssembler::AddResult::ADD_RESULT_REJECTED) {
+    case HmFrameAssembler::AddResult::ADD_RESULT_ACCEPTED:
+      ESP_LOGD(TAG, "Accepted HM frame id=%u len=%u count=%u/%u", frame.id, frame.len, frames_.received(),
+               frames_.expected());
+      return;
+    case HmFrameAssembler::AddResult::ADD_RESULT_DUPLICATE:
       duplicate_frame_count_++;
+      return;
+    case HmFrameAssembler::AddResult::ADD_RESULT_REJECTED: {
+      invalid_frame_count_++;
+      char hex_buf[format_hex_pretty_size(HM_MAX_PACKET_SIZE)];
+      ESP_LOGW(TAG, "Ignored invalid HM frame len=%u data=%s", len, format_hex_pretty_to(hex_buf, packet, len));
       return;
     }
   }
-  // Ids are unique and <= expected_frames_, so there is always room.
-  frames_[frame_count_++] = frame;
-  // The last fragment has bit 0x80 set and its id is the fragment count. Dropping higher ids makes
-  // frame_count_ == expected_frames_ mean complete.
-  if ((packet[9] & 0x80) != 0) {
-    expected_frames_ = frame.id;
-    uint8_t kept = 0;
-    for (uint8_t i = 0; i < frame_count_; i++) {
-      if (frames_[i].id <= expected_frames_) {
-        frames_[kept++] = frames_[i];
-      }
-    }
-    invalid_frame_count_ += frame_count_ - kept;
-    frame_count_ = kept;
-  }
-  ESP_LOGD(TAG, "Accepted HM frame id=%u len=%u count=%u/%u", frame.id, frame.len, frame_count_, expected_frames_);
 }
 
 bool HoymilesDtuBase::process_response_(uint32_t now) {
-  if (frame_count_ < expected_frames_) {
+  if (!frames_.complete()) {
     return false;
   }
   uint8_t payload[HM_MAX_PAYLOAD_SIZE];
   uint8_t payload_len = 0;
-  if (!hm_assemble_payload(frames_.data(), expected_frames_, payload, sizeof(payload), &payload_len)) {
+  if (!frames_.assemble(payload, sizeof(payload), &payload_len)) {
     record_error_ = "record too long";
     return false;
   }
   if (!hm_payload_crc_valid(payload, payload_len)) {
     // Fragments from mixed-up replies; which one is bad is unknown, so drop them all.
-    ESP_LOGW(TAG, "Record CRC16 mismatch (%u bytes) - discarding %u fragments", payload_len, frame_count_);
+    ESP_LOGW(TAG, "Record CRC16 mismatch (%u bytes) - discarding %u fragments", payload_len, frames_.received());
     record_crc_error_ = true;
-    frame_count_ = 0;
-    expected_frames_ = HM_MAX_FRAME_COUNT;
+    frames_.reset();
     return false;
   }
   HmTelemetry telemetry;
@@ -278,7 +261,7 @@ bool HoymilesDtuBase::record_retry_due_(uint8_t max_attempts) {
   if (!record_needs_retry_() || ++record_attempt_ > max_attempts) {
     return false;
   }
-  ESP_LOGD(TAG, "Incomplete record %u/%u - re-requesting (attempt %u)", frame_count_, expected_frames_,
+  ESP_LOGD(TAG, "Incomplete record %u/%u - re-requesting (attempt %u)", frames_.received(), frames_.expected(),
            record_attempt_);
   record_crc_error_ = false;  // judge the next window on its own packets
   return true;

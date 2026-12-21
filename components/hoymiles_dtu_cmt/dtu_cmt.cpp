@@ -66,21 +66,16 @@ void HoymilesDtuCmt::transmit_first_request(uint32_t now) {
 }
 
 void HoymilesDtuCmt::transmit_channel_change_(uint32_t now) {
-  uint8_t packet[32];
-  const uint8_t len = hm_build_channel_change_request(active_inverter_->get_radio_id(), dtu_serial_,
-                                                      radio_.get_region(), work_channel_, packet, sizeof(packet));
-  if (len == 0) {
-    transmit_request(now);
-    return;
-  }
+  const HmPacket packet = hm_build_channel_change_request(active_inverter_->get_radio_id(), dtu_serial_,
+                                                          radio_.get_region(), work_channel_);
   tx_step_ = TxStep::CHANNEL_CHANGE;
   request_started_ms_ = now;
   radio_.set_channel(boot_channel_);
-  ESP_LOGD_HEX(TAG, packet, len, sizeof(packet),
+  ESP_LOGD_HEX(TAG, packet.data.data(), packet.len, HM_MAX_PACKET_SIZE,
                "TX channel-change inverter=%012llX -> channel %u (%.2f MHz) on %.2f MHz data=%s",
                active_inverter_->get_serial(), work_channel_, radio_.frequency_hz(work_channel_) / 1e6f,
                radio_.frequency_hz(boot_channel_) / 1e6f);
-  if (radio_.begin_transmit(packet, len)) {
+  if (radio_.begin_transmit(packet.data.data(), packet.len)) {
     request_state_ = RequestState::TX_WAIT;
   } else {
     transmit_request(now);
@@ -92,10 +87,10 @@ void HoymilesDtuCmt::transmit_request(uint32_t now) {
   request_started_ms_ = now;
   tx_result_ = "not sent";
   radio_.set_channel(work_channel_);
-  ESP_LOGD_HEX(TAG, request_, request_len_, sizeof(request_),
+  ESP_LOGD_HEX(TAG, request_.data.data(), request_.len, HM_MAX_PACKET_SIZE,
                "TX request inverter=%012llX %.2f MHz attempt=%u len=%u data=%s", active_inverter_->get_serial(),
-               radio_.frequency_hz(work_channel_) / 1e6f, tx_attempt_, request_len_);
-  if (radio_.begin_transmit(request_, request_len_)) {
+               radio_.frequency_hz(work_channel_) / 1e6f, tx_attempt_, request_.len);
+  if (radio_.begin_transmit(request_.data.data(), request_.len)) {
     request_state_ = RequestState::TX_WAIT;
   } else {
     finish_request_(false, "transmit failed", now);
@@ -152,7 +147,7 @@ void HoymilesDtuCmt::poll_rx(uint32_t now) {
     transmit_request(now);
     return;
   }
-  if (frame_count_ == 0 && ++tx_attempt_ < MAX_TX_ATTEMPTS) {
+  if (frames_.received() == 0 && ++tx_attempt_ < MAX_TX_ATTEMPTS) {
     // The inverter may be back on its boot frequency whatever its status says (lost channel change,
     // restart), so move it again first, as Ahoy does.
     transmit_channel_change_(now);
@@ -189,14 +184,14 @@ void HoymilesDtuCmt::log_exchange_summary(bool success, const char *error, uint3
     ESP_LOGD(TAG,
              "Exchange %012llX complete: %.2f MHz tx=%s packets=%u accepted=%u invalid=%u duplicate=%u rssi=%ddBm "
              "duration=%ums",
-             serial, radio_.frequency_hz(work_channel_) / 1e6f, tx_result_, rx_packet_count_, frame_count_,
+             serial, radio_.frequency_hz(work_channel_) / 1e6f, tx_result_, rx_packet_count_, frames_.received(),
              invalid_frame_count_, duplicate_frame_count_, last_rssi_dbm_, static_cast<unsigned>(duration_ms));
   } else {
     ESP_LOGW(TAG,
              "Exchange %012llX failed: reason=%s %.2f MHz tx=%s attempts=%u packets=%u accepted=%u invalid=%u "
              "duplicate=%u duration=%ums",
              serial, error, radio_.frequency_hz(work_channel_) / 1e6f, tx_result_, tx_attempt_ + 1, rx_packet_count_,
-             frame_count_, invalid_frame_count_, duplicate_frame_count_, static_cast<unsigned>(duration_ms));
+             frames_.received(), invalid_frame_count_, duplicate_frame_count_, static_cast<unsigned>(duration_ms));
   }
 }
 
