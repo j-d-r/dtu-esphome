@@ -11,6 +11,7 @@
 #include "esphome/core/hal.h"
 #include "esphome/core/log.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdarg>
 #include <cstdint>
@@ -154,6 +155,7 @@ struct FakeInverter {
   bool powered{true};
   uint8_t channel{BOOT_CHANNEL};  // CMT2300A frequency channel it listens on
   uint8_t limit_status{0};        // status byte of its power-limit confirmation, 0 = accepted
+  bool confirms_limits{true};
   int telemetry_requests{0};
   int limit_requests{0};
 
@@ -164,6 +166,9 @@ struct FakeInverter {
     }
     if (packet[0] == OP_POWER_LIMIT) {
       limit_requests++;
+      if (!confirms_limits) {
+        return {};
+      }
       return {make_packet(0xD1, serial, 0x81, {0, 0, 0x0B, limit_status})};
     }
     telemetry_requests++;
@@ -188,14 +193,21 @@ struct Air {
   std::vector<FakeInverter *> inverters;
   std::vector<Transmission> sent;
   std::deque<Reply> replies;
-  std::function<bool(const Transmission &)> lose;  // true: nobody hears this transmission
+  std::function<bool(const Transmission &)> lose;      // true: nobody hears this transmission
+  std::function<bool(const Transmission &)> tx_stuck;  // true: the CMT2300A never reports TX done
   uint8_t channel{0};
   bool listening{false};
-  bool heard{false};  // the last transmission reached its inverter (nRF24 auto-ACK)
+  // CMT2300A: replies come on the request's frequency. HM inverters hop channels while they reply,
+  // in a pattern no reference pins down, so nRF24 replies are heard on any channel; the hub's own RX
+  // schedule is checked through rx_channels instead.
+  bool one_frequency{false};
+  std::vector<std::pair<uint32_t, uint8_t>> rx_channels;  // nRF24: when the receiver moved to which channel
+  bool heard{false};                                      // the last transmission reached its inverter (nRF24 auto-ACK)
 
   // `one_frequency`: only an inverter on the radio's channel hears it (CMT2300A).
-  void transmit(const uint8_t *payload, uint8_t len, uint32_t airtime_ms, bool one_frequency) {
+  void transmit(const uint8_t *payload, uint8_t len, uint32_t airtime_ms, bool single_frequency) {
     CHECK(!listening);
+    one_frequency = single_frequency;
     sent.push_back({g_now_ms, channel, Bytes(payload, payload + len)});
     heard = false;
     const Transmission &tx = sent.back();
@@ -224,7 +236,14 @@ struct Air {
     listening = true;
   }
 
-  bool packet_available() const { return listening && !replies.empty() && replies.front().at <= g_now_ms; }
+  // A CMT reply that arrives while the radio listens on another frequency is lost.
+  bool packet_available() {
+    while (one_frequency && listening && !replies.empty() && replies.front().at <= g_now_ms &&
+           replies.front().channel != channel) {
+      replies.pop_front();
+    }
+    return listening && !replies.empty() && replies.front().at <= g_now_ms;
+  }
 
   uint8_t read_packet(uint8_t *buffer) {
     const Bytes packet = replies.front().data;
@@ -273,7 +292,9 @@ uint8_t Cmt2300a::read_packet(uint8_t *buffer) { return g_air.read_packet(buffer
 bool Cmt2300a::drop_bad_packet() { return false; }
 uint8_t Cmt2300a::read_register(uint8_t addr) {
   if (addr == CMT_REG_INT_CLR1) {
-    return g_now_ms - g_air.sent.back().at >= CMT_AIRTIME_MS ? CMT_MASK_TX_DONE_FLG : 0;
+    const Transmission &tx = g_air.sent.back();
+    const bool stuck = g_air.tx_stuck && g_air.tx_stuck(tx);
+    return !stuck && g_now_ms - tx.at >= CMT_AIRTIME_MS ? CMT_MASK_TX_DONE_FLG : 0;
   }
   if (addr == CMT_REG_RSSI_DBM) {
     return 128 - 70;
@@ -285,12 +306,17 @@ static constexpr uint32_t NRF_ACK_MS = 1;
 static constexpr uint32_t NRF_MAX_RT_MS = 10;
 
 bool Nrf24l01::setup() { return true; }
-void Nrf24l01::set_channel(uint8_t channel) { channel_ = g_air.channel = channel; }
+void Nrf24l01::set_channel(uint8_t channel) {
+  channel_ = g_air.channel = channel;
+  if (g_air.listening) {
+    g_air.rx_channels.emplace_back(g_now_ms, channel);
+  }
+}
 void Nrf24l01::set_tx_address(const uint8_t *) {}
 void Nrf24l01::set_rx_address(const uint8_t *) {}
 void Nrf24l01::start_listening(uint8_t channel) {
-  set_channel(channel);
   g_air.start_listening();
+  set_channel(channel);
 }
 void Nrf24l01::stop_listening() { g_air.listening = false; }
 void Nrf24l01::begin_transmit(const uint8_t *payload, uint8_t len) { g_air.transmit(payload, len, NRF_ACK_MS, false); }
@@ -312,6 +338,7 @@ uint8_t Nrf24l01::read_packet(uint8_t *payload) { return g_air.read_packet(paylo
 
 struct Entities {
   sensor::Sensor ac_power;
+  sensor::Sensor signal_strength;
   text_sensor::TextSensor status;
   text_sensor::TextSensor last_seen;
 };
@@ -331,6 +358,7 @@ template<typename Hub> struct Bench {
       inverters[i].set_serial(fakes[i]->serial);
       inverters[i].set_model("test model", layout);
       inverters[i].set_ac_power_sensor(&entities[i].ac_power);
+      inverters[i].set_signal_strength_sensor(&entities[i].signal_strength);
       inverters[i].set_status_text_sensor(&entities[i].status);
       inverters[i].set_last_seen_text_sensor(&entities[i].last_seen);
       hub.add_inverter(&inverters[i]);
@@ -382,6 +410,7 @@ static void test_hms_poll_moves_offline_inverter() {
   CHECK_EQ(g_air.sent[1].channel, WORK_CHANNEL);
   CHECK(bench.entities[0].ac_power.states == std::vector<float>{330.0f});
   CHECK(bench.entities[0].status.states == States{"producing"});
+  CHECK(bench.entities[0].signal_strength.states == std::vector<float>{-70.0f});
   CHECK(!g_air.listening);
   CHECK(!bench.hub.test_loop_enabled());
 
@@ -441,7 +470,48 @@ static void test_hms_silent_inverter_gets_three_tries() {
   CHECK_EQ(g_air.count(OP_CHANNEL_CHANGE), 3);
   CHECK_EQ(g_air.count(OP_TELEMETRY), 3);
   CHECK(std::string(bench.inverters[0].get_last_error()) == "no response");
+  CHECK(bench.entities[0].signal_strength.states.empty());
   CHECK(!g_air.listening);
+}
+
+static void test_hms_configured_frequency() {
+  FakeInverter fake(HMS_SERIAL);
+  HmsBench bench(HMS_2CH_LAYOUT, {&fake});
+  bench.hub.set_frequency(866000000);
+  bench.hub.setup();
+  bench.run_poll();
+  CHECK_EQ(g_air.sent.size(), 2);
+  if (g_air.sent.size() < 2) {
+    return;
+  }
+  CHECK_EQ(g_air.sent[0].data[12], 24);  // (866 - 860) MHz / 250 kHz
+  CHECK_EQ(g_air.sent[1].channel, 24);
+  CHECK_EQ(bench.entities[0].ac_power.states.size(), 1);
+}
+
+static void test_hms_stuck_channel_change_still_sends_the_request() {
+  FakeInverter fake(HMS_SERIAL);
+  HmsBench bench(HMS_2CH_LAYOUT, {&fake});
+  g_air.tx_stuck = [](const Transmission &tx) { return tx.data[0] == OP_CHANNEL_CHANGE; };
+  bench.run_poll();
+  CHECK_EQ(g_air.sent.size(), 2);
+  if (g_air.sent.size() < 2) {
+    return;
+  }
+  CHECK_EQ(g_air.sent[1].data[0], OP_TELEMETRY);
+  CHECK_EQ(g_air.sent[1].channel, WORK_CHANNEL);
+  CHECK_EQ(bench.entities[0].ac_power.states.size(), 1);
+}
+
+static void test_hms_stuck_request_is_a_tx_timeout() {
+  FakeInverter fake(HMS_SERIAL);
+  HmsBench bench(HMS_2CH_LAYOUT, {&fake});
+  g_air.tx_stuck = [](const Transmission &tx) { return tx.data[0] == OP_TELEMETRY; };
+  bench.run_poll();
+  CHECK(std::string(bench.inverters[0].get_last_error()) == "tx timeout");
+  CHECK(bench.entities[0].ac_power.states.empty());
+  CHECK(!g_air.listening);
+  CHECK(!bench.hub.test_loop_enabled());
 }
 
 // --- Power limit --------------------------------------------------------------------------------
@@ -541,6 +611,18 @@ static void test_constant_power_limits_do_not_block_polls() {
   CHECK(g_air.count(OP_POWER_LIMIT) >= 9);
 }
 
+static void test_power_limit_goes_to_the_first_inverter() {
+  FakeInverter first(HMS_SERIAL);
+  FakeInverter second(HMS_SERIAL_2);
+  HmsBench bench(HMS_2CH_LAYOUT, {&first, &second});
+  bench.run(15001);  // polling the first inverter; the second is next
+  bench.hub.radio_set_power_limit(50, false);
+  bench.run(5000);
+  CHECK_EQ(first.limit_requests, 1);
+  CHECK_EQ(second.limit_requests, 0);
+  CHECK_EQ(second.telemetry_requests, 1);
+}
+
 static void test_power_limit_goes_before_waiting_polls() {
   FakeInverter fake(HMS_SERIAL);
   HmsBench bench(HMS_2CH_LAYOUT, {&fake});
@@ -612,6 +694,13 @@ static void test_status_follows_the_inverter() {
   bench.run(60000);
   CHECK((bench.entities[0].status.states == States{"producing", "online", "offline"}));
   CHECK(bench.entities[0].last_seen.states.back() == "30s");
+
+  // Back: moved to our frequency again, and online.
+  const int channel_changes = g_air.count(OP_CHANNEL_CHANGE);
+  fake.powered = true;
+  bench.run(15000);
+  CHECK((bench.entities[0].status.states == States{"producing", "online", "offline", "online"}));
+  CHECK_EQ(g_air.count(OP_CHANNEL_CHANGE), channel_changes + 1);
 }
 
 static void test_offline_timeout_survives_the_clock_rollover() {
@@ -653,6 +742,62 @@ static void test_missing_inputs_report_unknown() {
       CHECK_EQ(sensor.states.size(), 1);
       CHECK(!sensor.states.empty() && std::isnan(sensor.states[0]) == (i >= 2));
     }
+  }
+}
+
+static void check_state(const char *name, const sensor::Sensor &sensor, float expected) {
+  if (sensor.states != std::vector<float>{expected}) {
+    std::printf("FAIL %s: %s did not get %g once\n", g_test, name, expected);
+    g_failures++;
+  }
+}
+
+// Every field of the record holds a different value, so a value published on the wrong sensor shows.
+static void test_every_value_reaches_its_sensor() {
+  Bytes record(HMS_4CH_LAYOUT.record_len);
+  for (size_t i = 0; i < record.size(); i += 2) {
+    record[i] = (1000 + i) >> 8;
+    record[i + 1] = (1000 + i) & 0xFF;
+  }
+  HmTelemetry expected;
+  CHECK(hm_parse_realtime_payload(HMS_4CH_LAYOUT, record.data(), record.size(), &expected));
+  FakeInverter fake(HMS_SERIAL);
+  fake.fragments = make_fragments(HMS_SERIAL, record);
+  HmsBench bench(HMS_4CH_LAYOUT, {&fake});
+  HoymilesInverter &inverter = bench.inverters[0];
+  sensor::Sensor ac_voltage, ac_current, ac_frequency, reactive_power, power_factor, temperature, yield_today,
+      yield_total;
+  inverter.set_ac_voltage_sensor(&ac_voltage);
+  inverter.set_ac_current_sensor(&ac_current);
+  inverter.set_ac_frequency_sensor(&ac_frequency);
+  inverter.set_reactive_power_sensor(&reactive_power);
+  inverter.set_power_factor_sensor(&power_factor);
+  inverter.set_temperature_sensor(&temperature);
+  inverter.set_yield_today_sensor(&yield_today);
+  inverter.set_yield_total_sensor(&yield_total);
+  sensor::Sensor inputs[HM_MAX_CHANNELS][4];
+  for (uint8_t i = 0; i < HM_MAX_CHANNELS; i++) {
+    inverter.set_channel_dc_voltage_sensor(i + 1, &inputs[i][0]);
+    inverter.set_channel_dc_current_sensor(i + 1, &inputs[i][1]);
+    inverter.set_channel_dc_power_sensor(i + 1, &inputs[i][2]);
+    inverter.set_channel_yield_today_sensor(i + 1, &inputs[i][3]);
+  }
+  bench.run_poll();
+  check_state("ac_power", bench.entities[0].ac_power, expected.ac_power);
+  check_state("ac_voltage", ac_voltage, expected.ac_voltage);
+  check_state("ac_current", ac_current, expected.ac_current);
+  check_state("ac_frequency", ac_frequency, expected.ac_frequency);
+  check_state("reactive_power", reactive_power, expected.reactive_power);
+  check_state("power_factor", power_factor, expected.power_factor);
+  check_state("temperature", temperature, expected.temperature);
+  check_state("yield_today", yield_today, expected.yield_today);
+  check_state("yield_total", yield_total, expected.yield_total);
+  for (uint8_t i = 0; i < HM_MAX_CHANNELS; i++) {
+    const HmChannelData &data = expected.channels[i];
+    check_state("dc_voltage", inputs[i][0], data.dc_voltage);
+    check_state("dc_current", inputs[i][1], data.dc_current);
+    check_state("dc_power", inputs[i][2], data.dc_power);
+    check_state("channel yield_today", inputs[i][3], data.yield_today);
   }
 }
 
@@ -811,6 +956,77 @@ static void test_hm_missing_fragment_is_requested_again() {
   CHECK_EQ(bench.entities[0].ac_power.states.size(), 1);
 }
 
+// Ahoy's schedule: listen on TX+3, swing between +3 and +2 every 5 ms for 85 ms, then walk backwards.
+static void test_hm_rx_channel_schedule() {
+  FakeInverter fake(HM_SERIAL);
+  fake.fragments = {};  // ACKs the request, never answers
+  HmBench bench(HM_4CH_LAYOUT, {&fake});
+  bench.run(15600);  // the first poll and its 520 ms receive window
+  const auto index = [](uint8_t channel) {
+    return std::find(std::begin(HM_RF_CHANNELS), std::end(HM_RF_CHANNELS), channel) - HM_RF_CHANNELS;
+  };
+  const auto &rx = g_air.rx_channels;
+  CHECK(rx.size() > 20);
+  const long tx = index(g_air.sent[0].channel);
+  CHECK_EQ(index(rx[0].second), (tx + 3) % 5);
+  for (size_t i = 1; i < rx.size(); i++) {
+    CHECK(rx[i].first - rx[i - 1].first >= 5);
+    const long previous = index(rx[i - 1].second);
+    if (rx[i].first - rx[0].first <= 85) {
+      CHECK_EQ(index(rx[i].second), previous == (tx + 3) % 5 ? (tx + 2) % 5 : (tx + 3) % 5);
+    } else {
+      CHECK_EQ(index(rx[i].second), (previous + 4) % 5);
+    }
+  }
+}
+
+// A re-request gets the whole acquisition burst again, however many tries the first request took.
+static void test_hm_re_request_gets_a_fresh_burst() {
+  FakeInverter fake(HM_SERIAL);
+  const auto f = hm1200_fragments();
+  fake.telemetry = [f](int n) { return n == 1 ? std::vector<Bytes>{f[0], f[1], f[3]} : std::vector<Bytes>{f[2]}; };
+  HmBench bench(HM_4CH_LAYOUT, {&fake});
+  // The request gets through on the 29th try of 30, the re-request on its 3rd.
+  g_air.lose = [](const Transmission &) {
+    const size_t n = g_air.sent.size();
+    return n <= 28 || (n >= 30 && n <= 31);
+  };
+  bench.run_poll();
+  CHECK_EQ(fake.telemetry_requests, 2);
+  CHECK_EQ(bench.entities[0].ac_power.states.size(), 1);
+}
+
+static void test_hm_incomplete_record_gives_up() {
+  FakeInverter fake(HM_SERIAL);
+  fake.fragments = hm1200_fragments();
+  fake.fragments.pop_back();
+  HmBench bench(HM_4CH_LAYOUT, {&fake});
+  bench.run_poll();
+  CHECK_EQ(fake.telemetry_requests, 5);
+  CHECK(bench.entities[0].ac_power.states.empty());
+  CHECK(std::string(bench.inverters[0].get_last_error()) == "incomplete response");
+}
+
+// On nRF24 neither silence nor a rejection is retried: the request was ACKed.
+static void test_hm_power_limit_failures() {
+  FakeInverter fake(HM_SERIAL);
+  fake.powered = false;
+  HmBench bench(HM_4CH_LAYOUT, {&fake}, 60000);
+  bench.hub.radio_set_power_limit(50, false);
+  bench.run(5000);
+  CHECK_EQ(g_air.count(OP_POWER_LIMIT), 30);
+  fake.powered = true;
+  fake.confirms_limits = false;
+  bench.hub.radio_set_power_limit(50, false);
+  bench.run(5000);
+  fake.confirms_limits = true;
+  fake.limit_status = 1;
+  bench.hub.radio_set_power_limit(50, false);
+  bench.run(5000);
+  CHECK_EQ(fake.limit_requests, 2);
+  CHECK((bench.radio_error.states == States{"no ack", "no confirmation", "power-limit rejected"}));
+}
+
 static void test_hm_power_limit() {
   FakeInverter fake(HM_SERIAL);
   HmBench bench(HM_4CH_LAYOUT, {&fake}, 60000);
@@ -840,6 +1056,9 @@ int main(int argc, char **argv) {
   RUN(test_hms_power_limit_moves_offline_inverter);
   RUN(test_hms_power_limit_repeats_lost_channel_change);
   RUN(test_hms_silent_inverter_gets_three_tries);
+  RUN(test_hms_configured_frequency);
+  RUN(test_hms_stuck_channel_change_still_sends_the_request);
+  RUN(test_hms_stuck_request_is_a_tx_timeout);
   RUN(test_radio_error_clears_on_accepted_limit);
   RUN(test_rejected_limit_is_not_retried);
   RUN(test_limit_above_100_is_refused);
@@ -848,6 +1067,7 @@ int main(int argc, char **argv) {
   RUN(test_slow_inverters_do_not_starve_the_last_one);
   RUN(test_every_inverter_is_polled_once_per_interval);
   RUN(test_constant_power_limits_do_not_block_polls);
+  RUN(test_power_limit_goes_to_the_first_inverter);
   RUN(test_power_limit_goes_before_waiting_polls);
   RUN(test_polls_wait_for_the_clock);
   RUN(test_poll_without_time_sends_the_uptime);
@@ -855,6 +1075,7 @@ int main(int argc, char **argv) {
   RUN(test_status_follows_the_inverter);
   RUN(test_offline_timeout_survives_the_clock_rollover);
   RUN(test_missing_inputs_report_unknown);
+  RUN(test_every_value_reaches_its_sensor);
   RUN(test_fragments_in_any_order_and_twice);
   RUN(test_missing_fragment_is_requested_again);
   RUN(test_incomplete_record_gives_up);
@@ -867,6 +1088,10 @@ int main(int argc, char **argv) {
   RUN(test_hm_poll);
   RUN(test_hm_acquisition_sweeps_the_channels);
   RUN(test_hm_missing_fragment_is_requested_again);
+  RUN(test_hm_rx_channel_schedule);
+  RUN(test_hm_re_request_gets_a_fresh_burst);
+  RUN(test_hm_incomplete_record_gives_up);
+  RUN(test_hm_power_limit_failures);
   RUN(test_hm_power_limit);
   if (g_failures == 0) {
     std::printf("OK: all native hub tests passed\n");
