@@ -77,8 +77,6 @@ static constexpr uint8_t CMT_MASK_RX_TMO_CLR = 0x01;
 static constexpr uint8_t CMT_MASK_LBD_FLG = 0x80;
 static constexpr uint8_t CMT_MASK_COL_ERR_FLG = 0x40;
 static constexpr uint8_t CMT_MASK_PKT_ERR_FLG = 0x20;
-static constexpr uint8_t CMT_MASK_PREAM_OK_FLG = 0x10;
-static constexpr uint8_t CMT_MASK_SYNC_OK_FLG = 0x08;
 static constexpr uint8_t CMT_MASK_NODE_OK_FLG = 0x04;
 static constexpr uint8_t CMT_MASK_CRC_OK_FLG = 0x02;
 static constexpr uint8_t CMT_MASK_PKT_OK_FLG = 0x01;
@@ -98,9 +96,9 @@ static constexpr uint8_t CMT_MASK_FIFO_CLR_TX = 0x01;
 static constexpr uint8_t CMT_MASK_TX_FIFO_NMTY_FLG = 0x02;
 
 static constexpr uint8_t CMT_MAX_PACKET_LEN = 32;
-// Reading the FIFO on anything less yields partial or corrupt frames (same gate as Ahoy).
-static constexpr uint8_t CMT_MASK_RX_OK =
-    CMT_MASK_PREAM_OK_FLG | CMT_MASK_SYNC_OK_FLG | CMT_MASK_CRC_OK_FLG | CMT_MASK_PKT_OK_FLG;
+// Not PREAM_OK/SYNC_OK as well (Ahoy does): the flag clear after a packet can already have cleared
+// them for the next one, which would then be dropped as bad. CRC_OK implies both.
+static constexpr uint8_t CMT_MASK_RX_OK = CMT_MASK_CRC_OK_FLG | CMT_MASK_PKT_OK_FLG;
 
 // CMT2300A over its 3-wire SPI (shared SDIO, CSB for registers, FCSB for the FIFO). On ESP32 it uses a
 // half-duplex hardware SPI host that ESPHome's `spi:` buses leave free, else bit-banged GPIOs.
