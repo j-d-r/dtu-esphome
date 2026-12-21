@@ -77,7 +77,6 @@ static constexpr uint8_t CMT_MASK_RX_TMO_CLR = 0x01;
 static constexpr uint8_t CMT_MASK_LBD_FLG = 0x80;
 static constexpr uint8_t CMT_MASK_COL_ERR_FLG = 0x40;
 static constexpr uint8_t CMT_MASK_PKT_ERR_FLG = 0x20;
-static constexpr uint8_t CMT_MASK_NODE_OK_FLG = 0x04;
 static constexpr uint8_t CMT_MASK_CRC_OK_FLG = 0x02;
 static constexpr uint8_t CMT_MASK_PKT_OK_FLG = 0x01;
 static constexpr uint8_t CMT_MASK_LBD_CLR = 0x20;

@@ -3,7 +3,6 @@ import esphome.codegen as cg
 from esphome.components import spi
 from esphome.components.hoymiles_dtu_base import (
     BASE_SCHEMA,
-    NRF24,
     HoymilesDtuBase,
     final_validate_time_source,
     hoymiles_dtu_ns,
@@ -47,7 +46,7 @@ _HUB_SCHEMA = BASE_SCHEMA.extend(
 
 CONFIG_SCHEMA = cv.All(
     _HUB_SCHEMA,
-    validate_inverter_radio(NRF24),
+    validate_inverter_radio("hoymiles_dtu_rf24"),
 )
 
 FINAL_VALIDATE_SCHEMA = cv.All(

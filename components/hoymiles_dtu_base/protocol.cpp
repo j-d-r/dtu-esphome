@@ -22,9 +22,8 @@ static void write_request_header(uint8_t *buffer, uint8_t opcode, uint64_t inver
 
 // CRC16 over the control data from [10], then CRC8 over everything. Returns the new length.
 static uint8_t append_request_crcs(uint8_t *buffer, uint8_t len) {
-  const uint16_t crc16 = hm_crc16(&buffer[10], len - 10);
-  buffer[len++] = (crc16 >> 8) & 0xFF;
-  buffer[len++] = crc16 & 0xFF;
+  put_be16(&buffer[len], hm_crc16(&buffer[10], len - 10));
+  len += 2;
   buffer[len] = hm_crc8(buffer, len);
   return len + 1;
 }
@@ -40,9 +39,7 @@ static bool reply_valid(const uint8_t *packet, uint8_t len, uint64_t inverter_ra
 }
 
 uint64_t hm_radio_id_from_serial(uint64_t serial) {
-  return (static_cast<uint64_t>(serial & 0xFF) << 32) | (static_cast<uint64_t>((serial >> 8) & 0xFF) << 24) |
-         (static_cast<uint64_t>((serial >> 16) & 0xFF) << 16) | (static_cast<uint64_t>((serial >> 24) & 0xFF) << 8) |
-         0x01ULL;
+  return (static_cast<uint64_t>(byteswap(static_cast<uint32_t>(serial))) << 8) | 0x01;
 }
 
 void hm_radio_id_to_address(uint64_t radio_id, uint8_t *address) {
@@ -54,8 +51,7 @@ void hm_radio_id_to_address(uint64_t radio_id, uint8_t *address) {
 uint32_t hm_generate_dtu_serial() {
   uint8_t mac[6] = {};
   get_mac_address_raw(mac);
-  uint32_t chip_id = (static_cast<uint32_t>(mac[2]) << 24) | (static_cast<uint32_t>(mac[3]) << 16) |
-                     (static_cast<uint32_t>(mac[4]) << 8) | mac[5];
+  uint32_t chip_id = encode_value<uint32_t>(&mac[2]);
 #ifdef USE_RP2
   // Without Wi-Fi an RP2 has no MAC yet; use the unique board ID (both halves, either may repeat).
   static constexpr uint8_t NO_MAC[sizeof(mac)] = {};
@@ -99,13 +95,9 @@ uint8_t hm_build_power_limit_request(uint64_t inverter_radio_id, uint32_t dtu_se
   write_request_header(buffer, HM_TX_REQ_DEVCONTROL, inverter_radio_id, dtu_serial);
   buffer[9] = HM_SINGLE_FRAME;
   buffer[10] = HM_DEV_CTRL_ACTIVE_POWER;
-  const uint16_t limit = static_cast<uint16_t>(percent * 10);
-  buffer[12] = (limit >> 8) & 0xFF;
-  buffer[13] = limit & 0xFF;
+  put_be16(&buffer[12], percent * 10);
   // Persistent word per OpenDTU; Ahoy sends the HM one to HMS too, which OpenDTU calls a bug.
-  const uint16_t control = persistent ? (hms ? 0x0003 : 0x0101) : 0x0001;
-  buffer[14] = (control >> 8) & 0xFF;
-  buffer[15] = control & 0xFF;
+  put_be16(&buffer[14], persistent ? (hms ? 0x0003 : 0x0101) : 0x0001);
   return append_request_crcs(buffer, 16);
 }
 
@@ -150,7 +142,6 @@ bool hm_parse_frame(const uint8_t *packet, uint8_t len, uint64_t inverter_radio_
   }
   frame->id = frame_id;
   frame->len = len - 11;
-  memset(frame->data.data(), 0, frame->data.size());
   memcpy(frame->data.data(), &packet[10], frame->len);
   return true;
 }

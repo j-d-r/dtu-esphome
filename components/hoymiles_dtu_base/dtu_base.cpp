@@ -140,7 +140,6 @@ void HoymilesDtuBase::begin_exchange(ExchangeKind kind, HoymilesInverter *invert
   record_error_ = nullptr;
   dev_ctrl_got_response_ = false;
   dev_ctrl_confirmed_ = false;
-  request_len_ = 0;
   tx_attempt_ = 0;
   record_attempt_ = 0;
   tx_result_ = "not sent";

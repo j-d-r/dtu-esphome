@@ -3,7 +3,6 @@ import esphome.codegen as cg
 from esphome.components import spi
 from esphome.components.hoymiles_dtu_base import (
     BASE_SCHEMA,
-    CMT,
     HoymilesDtuBase,
     final_validate_time_source,
     hoymiles_dtu_ns,
@@ -96,7 +95,7 @@ def _validate_frequency(config):
 CONFIG_SCHEMA = cv.All(
     _HUB_SCHEMA,
     _validate_frequency,
-    validate_inverter_radio(CMT),
+    validate_inverter_radio("hoymiles_dtu_cmt"),
 )
 
 
