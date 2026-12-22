@@ -36,6 +36,12 @@ class HoymilesInverter {
   SUB_SENSOR(signal_strength)
   SUB_TEXT_SENSOR(status)
   SUB_TEXT_SENSOR(last_seen)
+  SUB_TEXT_SENSOR(hardware_model)
+  SUB_TEXT_SENSOR(hardware_part_number)
+  SUB_TEXT_SENSOR(hardware_version)
+  SUB_TEXT_SENSOR(firmware_version)
+  SUB_TEXT_SENSOR(firmware_build_date)
+  SUB_TEXT_SENSOR(bootloader_version)
   SUB_BINARY_SENSOR(producing)
   // `channel` counts from 1.
   void set_channel_dc_voltage_sensor(uint8_t channel, sensor::Sensor *sensor) {
@@ -64,6 +70,14 @@ class HoymilesInverter {
   void queue_poll() { poll_pending_ = true; }
   void mark_poll_started() { poll_pending_ = false; }
   void publish_telemetry(const HmTelemetry &telemetry, uint32_t now);
+  // Device info is asked for after a good telemetry record, until each part has arrived once. Only
+  // the parts that have a sensor are.
+  void queue_missing_dev_info();
+  bool dev_info_pending() const { return firmware_info_pending_ || hardware_info_pending_; }
+  // Data type of the next device info request, which is then no longer pending.
+  uint8_t take_dev_info_request();
+  void publish_firmware_info(const HmFirmwareInfo &info);
+  void publish_hardware_info(const HmHardwareInfo &info);
   void mark_offline_if_expired(uint32_t now, uint32_t timeout_ms);
   void set_last_error(const char *error) { last_error_ = error; }
   // Only the CMT2300A reports RSSI.
@@ -78,6 +92,10 @@ class HoymilesInverter {
   bool producing_{false};
   bool status_published_{false};
   bool poll_pending_{false};
+  bool firmware_info_pending_{false};
+  bool firmware_info_received_{false};
+  bool hardware_info_pending_{false};
+  bool hardware_info_received_{false};
   uint32_t last_seen_ms_{0};
   const char *last_error_{"never polled"};
   std::array<HmChannelSensors, HM_MAX_CHANNELS> channels_{};

@@ -91,6 +91,12 @@ text_sensor:
     inverter_id: hms
     status: {name: "HMS Status"}
     last_seen: {name: "HMS Last Seen"}
+    hardware_model: {name: "HMS Hardware Model"}
+    hardware_part_number: {name: "HMS Hardware Part Number"}
+    hardware_version: {name: "HMS Hardware Version"}
+    firmware_version: {name: "HMS Firmware Version"}
+    firmware_build_date: {name: "HMS Firmware Build Date"}
+    bootloader_version: {name: "HMS Bootloader Version"}
   - platform: hoymiles_dtu_base
     dtu_id: dtu
     last_rx_payload: {name: "DTU Last RX Payload"}

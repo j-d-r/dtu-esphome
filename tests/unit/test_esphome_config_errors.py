@@ -190,6 +190,12 @@ CASES = [
         id="status-without-inverter-id",
     ),
     pytest.param(
+        VALID_HUB + "text_sensor:\n  - platform: hoymiles_dtu_base\n    dtu_id: dtu\n"
+        '    firmware_version: {name: "Firmware"}\n',
+        "firmware_version requires inverter_id",
+        id="firmware-version-without-inverter-id",
+    ),
+    pytest.param(
         VALID_HUB + "text_sensor:\n  - platform: hoymiles_dtu_base\n"
         '    inverter_id: inv\n    last_radio_error: {name: "Error"}\n',
         "last_radio_error requires dtu_id",

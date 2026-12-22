@@ -1,5 +1,6 @@
 #include "inverter.h"
 
+#include "esphome/core/helpers.h"
 #include "esphome/core/log.h"
 
 #include <cmath>
@@ -51,6 +52,66 @@ void HoymilesInverter::publish_telemetry(const HmTelemetry &telemetry, uint32_t 
     char buffer[sizeof("2026-01-01T00:00:00Z")];
     strftime(buffer, sizeof(buffer), "%Y-%m-%dT%H:%M:%SZ", &utc);
     last_seen_text_sensor_->publish_state(buffer);
+  }
+}
+
+void HoymilesInverter::queue_missing_dev_info() {
+  firmware_info_pending_ = !firmware_info_received_ &&
+                           (firmware_version_text_sensor_ != nullptr || firmware_build_date_text_sensor_ != nullptr ||
+                            bootloader_version_text_sensor_ != nullptr);
+  hardware_info_pending_ = !hardware_info_received_ &&
+                           (hardware_model_text_sensor_ != nullptr || hardware_part_number_text_sensor_ != nullptr ||
+                            hardware_version_text_sensor_ != nullptr);
+}
+
+uint8_t HoymilesInverter::take_dev_info_request() {
+  if (firmware_info_pending_) {
+    firmware_info_pending_ = false;
+    return HM_DEV_INFO_ALL;
+  }
+  hardware_info_pending_ = false;
+  return HM_DEV_INFO_SIMPLE;
+}
+
+// 10012 is 1.0.12.
+static void publish_version(text_sensor::TextSensor *sensor, uint16_t version) {
+  if (sensor == nullptr) {
+    return;
+  }
+  char buffer[sizeof("6.55.35")];
+  buf_append_printf(buffer, sizeof(buffer), 0, "%u.%u.%u", version / 10000, version / 100 % 100, version % 100);
+  sensor->publish_state(buffer);
+}
+
+void HoymilesInverter::publish_firmware_info(const HmFirmwareInfo &info) {
+  firmware_info_received_ = true;
+  publish_version(firmware_version_text_sensor_, info.version);
+  publish_version(bootloader_version_text_sensor_, info.bootloader_version);
+  if (firmware_build_date_text_sensor_ != nullptr) {
+    char buffer[sizeof("2021-10-25 18:37:00")];
+    buf_append_printf(buffer, sizeof(buffer), 0, "%04u-%02u-%02u %02u:%02u:00", info.build_year, info.build_month,
+                      info.build_day, info.build_hour, info.build_minute);
+    firmware_build_date_text_sensor_->publish_state(buffer);
+  }
+}
+
+void HoymilesInverter::publish_hardware_info(const HmHardwareInfo &info) {
+  hardware_info_received_ = true;
+  char model[HM_HARDWARE_MODEL_SIZE] = "unknown";
+  if (!hm_hardware_model(info.part_number, model)) {
+    ESP_LOGW(TAG, "Inverter %012llX has an unknown hardware part number: 0x%08X", serial_,
+             static_cast<unsigned>(info.part_number));
+  }
+  PUBLISH_STATE(hardware_model_text_sensor_, model);
+  if (hardware_part_number_text_sensor_ != nullptr) {
+    char buffer[sizeof("4294967295")];
+    buf_append_printf(buffer, sizeof(buffer), 0, "%u", static_cast<unsigned>(info.part_number));
+    hardware_part_number_text_sensor_->publish_state(buffer);
+  }
+  if (hardware_version_text_sensor_ != nullptr) {
+    char buffer[sizeof("255.255")];
+    buf_append_printf(buffer, sizeof(buffer), 0, "%02u.%02u", info.version_major, info.version_minor);
+    hardware_version_text_sensor_->publish_state(buffer);
   }
 }
 

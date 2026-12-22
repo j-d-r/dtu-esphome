@@ -3,12 +3,16 @@
 // the delays; each test provides the definitions it needs. The real header is not available off-device.
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
+#include <cstring>
 
 #define IRAM_ATTR
+#define PROGMEM
 
 namespace esphome {
 
+inline void progmem_memcpy(void *dst, const void *src, size_t len) { std::memcpy(dst, src, len); }
 void get_mac_address_raw(uint8_t *mac);
 uint32_t millis();
 void delay(uint32_t ms);

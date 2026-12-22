@@ -2,7 +2,9 @@
 // values without ESPHome's lookup tables.
 #pragma once
 
+#include <algorithm>
 #include <cmath>
+#include <cstdarg>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -99,6 +101,18 @@ char *format_hex_pretty_to(char (&buffer)[N], const uint8_t *data, size_t length
     std::snprintf(&buffer[i * 3], 4 - (i + 1 == N / 3), "%02X%c", data[i], i + 1 < length ? separator : '\0');
   }
   return buffer;
+}
+
+__attribute__((format(printf, 4, 5))) inline size_t buf_append_printf(char *buf, size_t size, size_t pos,
+                                                                      const char *fmt, ...) {
+  if (pos >= size) {
+    return size;
+  }
+  va_list args;
+  va_start(args, fmt);
+  const int written = std::vsnprintf(buf + pos, size - pos, fmt, args);
+  va_end(args);
+  return written < 0 ? pos : std::min(pos + static_cast<size_t>(written), size);
 }
 
 class HighFrequencyLoopRequester {

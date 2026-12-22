@@ -72,12 +72,12 @@ uint32_t hm_generate_dtu_serial() {
   return dtu_serial;
 }
 
-HmPacket hm_build_realtime_request(uint64_t inverter_radio_id, uint32_t dtu_serial, uint32_t timestamp) {
+HmPacket hm_build_info_request(uint64_t inverter_radio_id, uint32_t dtu_serial, uint8_t data_type, uint32_t timestamp) {
   HmPacket packet;
   uint8_t *buffer = packet.data.data();
   write_request_header(buffer, HM_TX_REQ_INFO, inverter_radio_id, dtu_serial);
   buffer[9] = HM_ALL_FRAMES;
-  buffer[10] = HM_REAL_TIME_RUN_DATA_DEBUG;
+  buffer[10] = data_type;
   // Big-endian, despite Ahoy's CP_U32_LittleEndian macro name (confirmed on air).
   put_be32(&buffer[12], timestamp);
   packet.len = append_request_crcs(buffer, 24);
@@ -282,6 +282,85 @@ bool hm_parse_realtime_payload(const HmModelLayout &layout, const uint8_t *paylo
   out.event_code = encode_value<uint16_t>(&payload[layout.event_code]);
   *telemetry = out;
   return true;
+}
+
+// OpenDTU documents 14 bytes and takes up to 20. Realtime records start at 30.
+static constexpr uint8_t DEV_INFO_MIN_LEN = 14;
+static constexpr uint8_t DEV_INFO_MAX_LEN = 20;
+// Sent instead of the real one while the inverter starts (OpenDTU DevInfoParser::containsValidData).
+static constexpr uint32_t PLACEHOLDER_PART_NUMBER = 124097;
+
+static bool dev_info_len_valid(const uint8_t *payload, uint8_t len) {
+  return payload != nullptr && len >= DEV_INFO_MIN_LEN && len <= DEV_INFO_MAX_LEN;
+}
+
+bool hm_parse_firmware_info(const uint8_t *payload, uint8_t len, HmFirmwareInfo *info) {
+  if (info == nullptr || !dev_info_len_valid(payload, len)) {
+    return false;
+  }
+  // Decimal digits: 1025 is October 25, 1837 is 18:37.
+  const uint16_t year = encode_value<uint16_t>(&payload[2]);
+  const uint16_t month_day = encode_value<uint16_t>(&payload[4]);
+  const uint16_t hour_minute = encode_value<uint16_t>(&payload[6]);
+  const uint16_t month = month_day / 100;
+  const uint16_t day = month_day % 100;
+  const uint16_t hour = hour_minute / 100;
+  const uint16_t minute = hour_minute % 100;
+  if (year <= 2016 || year > 2099 || month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59) {
+    return false;
+  }
+  info->version = encode_value<uint16_t>(&payload[0]);
+  info->bootloader_version = encode_value<uint16_t>(&payload[8]);
+  info->build_year = year;
+  info->build_month = month;
+  info->build_day = day;
+  info->build_hour = hour;
+  info->build_minute = minute;
+  return true;
+}
+
+bool hm_parse_hardware_info(const uint8_t *payload, uint8_t len, HmHardwareInfo *info) {
+  if (info == nullptr || !dev_info_len_valid(payload, len)) {
+    return false;
+  }
+  const uint32_t part_number = encode_value<uint32_t>(&payload[2]);
+  if (part_number == 0 || part_number == PLACEHOLDER_PART_NUMBER) {
+    return false;
+  }
+  info->part_number = part_number;
+  info->version_major = payload[6];
+  info->version_minor = payload[7];
+  return true;
+}
+
+struct HardwareModel {
+  uint32_t part;  // first three bytes of the part number
+  char name[HM_HARDWARE_MODEL_SIZE];
+};
+
+// From OpenDTU's DevInfoParser.cpp, without the HMT models.
+static const HardwareModel HARDWARE_MODELS[] PROGMEM = {
+    {0x101010, "HM-300-1T"},   {0x101020, "HM-350-1T"},       {0x101030, "HM-400-1T"},   {0x101040, "HM-400-1T"},
+    {0x101110, "HM-600-2T"},   {0x101120, "HM-700-2T"},       {0x101130, "HM-800-2T"},   {0x101140, "HM-800-2T"},
+    {0x101210, "HM-1200-4T"},  {0x100230, "MI-1500-4T Gen3"}, {0x101230, "HM-1500-4T"},  {0x102011, "HMS-300-1T"},
+    {0x102021, "HMS-350-1T"},  {0x102041, "HMS-400-1T"},      {0x101051, "HMS-450-1T"},  {0x102051, "HMS-450-1T"},
+    {0x101071, "HMS-500-1T"},  {0x102071, "HMS-500-1T v2"},   {0x102111, "HMS-600-2T"},  {0x102121, "HMS-700-2T"},
+    {0x102141, "HMS-800-2T"},  {0x101141, "HMS-800-2T-LV"},   {0x101151, "HMS-900-2T"},  {0x102151, "HMS-900-2T"},
+    {0x102171, "HMS-1000-2T"}, {0x101171, "HMS-1000-2T"},     {0x102241, "HMS-1600-4T"}, {0x101251, "HMS-1800-4T"},
+    {0x102251, "HMS-1800-4T"}, {0x101271, "HMS-2000-4T"},     {0x102271, "HMS-2000-4T"}, {0xF10110, "HERF-600"},
+    {0xF10114, "HERF-800"},    {0xF10124, "HERF-1600"},       {0xF10122, "HERF-1800"},
+};
+
+bool hm_hardware_model(uint32_t part_number, char (&model)[HM_HARDWARE_MODEL_SIZE]) {
+  for (const HardwareModel &entry : HARDWARE_MODELS) {
+    HardwareModel candidate;
+    progmem_memcpy(&candidate, &entry, sizeof(candidate));
+    if (candidate.part == part_number >> 8) {
+      memcpy(model, candidate.name, sizeof(candidate.name));
+      return true;
+    }
+  }
+  return false;
 }
 
 }  // namespace esphome::hoymiles_dtu

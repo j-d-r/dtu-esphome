@@ -102,6 +102,18 @@ text_sensor:
       name: "HM Status"
     last_seen:
       name: "HM Last Seen"
+    hardware_model:
+      name: "HM Hardware Model"
+    hardware_part_number:
+      name: "HM Hardware Part Number"
+    hardware_version:
+      name: "HM Hardware Version"
+    firmware_version:
+      name: "HM Firmware Version"
+    firmware_build_date:
+      name: "HM Firmware Build Date"
+    bootloader_version:
+      name: "HM Bootloader Version"
   - platform: hoymiles_dtu_base
     dtu_id: dtu
     last_rx_payload:

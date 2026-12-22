@@ -20,6 +20,7 @@
 #include <ctime>
 #include <deque>
 #include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -158,6 +159,9 @@ struct FakeInverter {
   bool confirms_limits{true};
   int telemetry_requests{0};
   int limit_requests{0};
+  // Replies to the device info requests, by data type; without one the inverter stays silent.
+  std::map<uint8_t, std::vector<Bytes>> dev_info;
+  std::vector<uint8_t> dev_info_requests;  // the data types asked for
 
   std::vector<Bytes> receive(const Bytes &packet) {
     if (packet[0] == OP_CHANNEL_CHANGE) {
@@ -170,6 +174,10 @@ struct FakeInverter {
         return {};
       }
       return {make_packet(0xD1, serial, 0x81, {0, 0, 0x0B, limit_status})};
+    }
+    if (packet[10] != HM_REAL_TIME_RUN_DATA_DEBUG) {
+      dev_info_requests.push_back(packet[10]);
+      return dev_info[packet[10]];
     }
     telemetry_requests++;
     return telemetry ? telemetry(telemetry_requests) : fragments;
@@ -810,6 +818,135 @@ static void test_every_value_reaches_its_sensor() {
   }
 }
 
+// --- Device info --------------------------------------------------------------------------------
+
+// The replies documented in OpenDTU's DevInfoParser.cpp.
+static const Bytes FIRMWARE_RECORD = {0x27, 0x1C, 0x07, 0xE5, 0x04, 0x01, 0x07, 0x2D, 0, 1, 0, 0, 0, 0};
+static const Bytes HARDWARE_RECORD = {0x27, 0x1C, 0x10, 0x12, 0x71, 0x01, 1, 0, 0x0A, 0, 0x20, 1, 0, 0};
+
+struct DevInfoEntities {
+  explicit DevInfoEntities(HoymilesInverter &inverter) {
+    inverter.set_hardware_model_text_sensor(&model);
+    inverter.set_hardware_part_number_text_sensor(&part_number);
+    inverter.set_hardware_version_text_sensor(&hardware_version);
+    inverter.set_firmware_version_text_sensor(&firmware_version);
+    inverter.set_firmware_build_date_text_sensor(&build_date);
+    inverter.set_bootloader_version_text_sensor(&bootloader_version);
+  }
+  text_sensor::TextSensor model, part_number, hardware_version, firmware_version, build_date, bootloader_version;
+};
+
+static void answer_dev_info(FakeInverter &fake) {
+  fake.dev_info[HM_DEV_INFO_ALL] = make_fragments(fake.serial, FIRMWARE_RECORD);
+  fake.dev_info[HM_DEV_INFO_SIMPLE] = make_fragments(fake.serial, HARDWARE_RECORD);
+}
+
+template<typename Hub> static void check_dev_info(uint64_t serial, const HmModelLayout &layout, Bytes telemetry) {
+  FakeInverter fake(serial);
+  fake.fragments = make_fragments(serial, std::move(telemetry));
+  answer_dev_info(fake);
+  Bench<Hub> bench(layout, {&fake});
+  DevInfoEntities info(bench.inverters[0]);
+  bench.run(3 * 15000 + 6000);
+  // Read once, after the first telemetry.
+  CHECK((fake.dev_info_requests == std::vector<uint8_t>{HM_DEV_INFO_ALL, HM_DEV_INFO_SIMPLE}));
+  CHECK_EQ(fake.telemetry_requests, 3);
+  CHECK(info.model.states == States{"HMS-2000-4T"});
+  CHECK(info.part_number.states == States{"269644033"});
+  CHECK(info.hardware_version.states == States{"01.00"});
+  CHECK(info.firmware_version.states == States{"1.0.12"});
+  CHECK(info.build_date.states == States{"2021-10-25 18:37:00"});
+  CHECK(info.bootloader_version.states == States{"0.0.1"});
+  // Not telemetry: nothing else is published with it.
+  CHECK_EQ(bench.entities[0].status.states.size(), 3);
+  CHECK(!g_air.listening);
+  CHECK(!bench.hub.test_loop_enabled());
+}
+
+static void test_hms_dev_info_is_read_once() {
+  check_dev_info<HoymilesDtuCmt>(HMS_SERIAL, HMS_2CH_LAYOUT, hms_record());
+}
+
+static void test_hm_dev_info_is_read_once() {
+  check_dev_info<HoymilesDtuRf24>(HM_SERIAL, HM_4CH_LAYOUT, Bytes(HM_4CH_LAYOUT.record_len));
+}
+
+static void test_only_the_dev_info_with_a_sensor_is_read() {
+  FakeInverter fake(HMS_SERIAL);
+  answer_dev_info(fake);
+  HmsBench bench(HMS_2CH_LAYOUT, {&fake});
+  text_sensor::TextSensor model;
+  bench.run_poll();
+  CHECK(fake.dev_info_requests.empty());
+  bench.inverters[0].set_hardware_model_text_sensor(&model);
+  bench.run_poll();
+  CHECK(fake.dev_info_requests == std::vector<uint8_t>{HM_DEV_INFO_SIMPLE});
+  CHECK(model.states == States{"HMS-2000-4T"});
+}
+
+static void test_dev_info_is_not_asked_from_a_silent_inverter() {
+  FakeInverter fake(HMS_SERIAL);
+  fake.powered = false;
+  HmsBench bench(HMS_2CH_LAYOUT, {&fake});
+  DevInfoEntities info(bench.inverters[0]);
+  bench.run_poll();
+  CHECK_EQ(g_air.count(OP_TELEMETRY), 3);
+  for (const Transmission &tx : g_air.sent) {
+    CHECK(tx.data[0] != OP_TELEMETRY || tx.data[10] == HM_REAL_TIME_RUN_DATA_DEBUG);
+  }
+}
+
+// Unanswered device info leaves telemetry, status and the last error alone, and is asked for again.
+static void test_missing_dev_info_is_retried_after_the_next_poll() {
+  FakeInverter fake(HMS_SERIAL);
+  HmsBench bench(HMS_2CH_LAYOUT, {&fake});
+  DevInfoEntities info(bench.inverters[0]);
+  bench.run_poll();
+  CHECK(info.model.states.empty());
+  CHECK(std::string(bench.inverters[0].get_last_error()).empty());
+  CHECK_EQ(count_log("failed: reason="), 0);
+  CHECK(!bench.hub.test_loop_enabled());
+  // The hardware record is a placeholder at first.
+  answer_dev_info(fake);
+  Bytes placeholder = HARDWARE_RECORD;
+  put32(&placeholder[2], 124097);
+  fake.dev_info[HM_DEV_INFO_SIMPLE] = make_fragments(HMS_SERIAL, placeholder);
+  bench.run_poll();
+  CHECK_EQ(info.firmware_version.states.size(), 1);
+  CHECK(info.model.states.empty());
+  answer_dev_info(fake);
+  bench.run_poll();
+  CHECK_EQ(info.firmware_version.states.size(), 1);
+  CHECK(info.model.states == States{"HMS-2000-4T"});
+  CHECK_EQ(bench.entities[0].ac_power.states.size(), 3);
+}
+
+static void test_unknown_part_number_is_logged() {
+  FakeInverter fake(HMS_SERIAL);
+  answer_dev_info(fake);
+  Bytes record = HARDWARE_RECORD;
+  put32(&record[2], 0x10999901);
+  fake.dev_info[HM_DEV_INFO_SIMPLE] = make_fragments(HMS_SERIAL, record);
+  HmsBench bench(HMS_2CH_LAYOUT, {&fake});
+  DevInfoEntities info(bench.inverters[0]);
+  bench.run_poll();
+  CHECK(info.model.states == States{"unknown"});
+  CHECK_EQ(count_log("unknown hardware part number: 0x10999901"), 1);
+}
+
+// Polls that never catch up with the update interval must not hold device info back.
+static void test_dev_info_is_read_on_an_overloaded_hub() {
+  FakeInverter silent(HMS_SERIAL);
+  FakeInverter fake(HMS_SERIAL_2);
+  silent.powered = false;
+  answer_dev_info(fake);
+  HmsBench bench(HMS_2CH_LAYOUT, {&silent, &fake}, 2000);
+  DevInfoEntities info(bench.inverters[1]);
+  bench.run(30000);
+  CHECK_EQ(info.firmware_version.states.size(), 1);
+  CHECK_EQ(info.model.states.size(), 1);
+}
+
 // --- Record assembly ----------------------------------------------------------------------------
 
 static void test_fragments_in_any_order_and_twice() {
@@ -1085,6 +1222,13 @@ int main(int argc, char **argv) {
   RUN(test_offline_timeout_survives_the_clock_rollover);
   RUN(test_missing_inputs_report_unknown);
   RUN(test_every_value_reaches_its_sensor);
+  RUN(test_hms_dev_info_is_read_once);
+  RUN(test_hm_dev_info_is_read_once);
+  RUN(test_only_the_dev_info_with_a_sensor_is_read);
+  RUN(test_dev_info_is_not_asked_from_a_silent_inverter);
+  RUN(test_missing_dev_info_is_retried_after_the_next_poll);
+  RUN(test_unknown_part_number_is_logged);
+  RUN(test_dev_info_is_read_on_an_overloaded_hub);
   RUN(test_fragments_in_any_order_and_twice);
   RUN(test_missing_fragment_is_requested_again);
   RUN(test_incomplete_record_gives_up);

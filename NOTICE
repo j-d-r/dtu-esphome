@@ -26,6 +26,9 @@ OpenDTU - https://github.com/tbnobody/OpenDTU
   - The HERF model support (the HERF-300 record layout in
     components/hoymiles_dtu_base/protocol.cpp and the HERF serial prefixes), from
     OpenDTU lib/Hoymiles/src/inverters/{HERF_1CH,HERF_2CH,HERF_4CH}.cpp.
+  - The part number to model name table (HARDWARE_MODELS) and the device info
+    record layouts in components/hoymiles_dtu_base/protocol.cpp, from OpenDTU
+    lib/Hoymiles/src/parser/DevInfoParser.cpp (commit 9ea7f065).
 
 ESPHome - https://github.com/esphome/esphome
   License: MIT (all files other than ESPHome's C++ runtime sources)
