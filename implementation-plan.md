@@ -153,7 +153,9 @@ Acceptance:
 
 Goal: poll HMS inverters over a CMT2300A radio with the same protocol core.
 
-Status (2026-09-30): implemented in code, **not yet hardware-verified**.
+Status (2026-12-22): telemetry runs on an ESP32-S3 (hardware SPI, 865 MHz) with
+an HMS-1000 and an HMS-2000. The rest of the checklist, including the
+power limit, bit-banged SPI and channel-change recovery, is not recorded as done.
 
 - The hub component selects the implementation: `hoymiles_dtu_rf24`
   (`HoymilesDtuRf24`) or `hoymiles_dtu_cmt` (`HoymilesDtuCmt`).

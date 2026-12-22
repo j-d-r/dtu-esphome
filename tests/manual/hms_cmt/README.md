@@ -1,10 +1,11 @@
 # HMS / CMT2300A HIL Checklist
 
-**Nothing in the CMT2300A path has been confirmed against real hardware yet.**
+**Only telemetry has been seen working on real hardware** (ESP32-S3, hardware SPI,
+HMS-1000 and HMS-2000, 2026-12-22).
 The protocol, the register configuration and the record layouts come from two
 independent reference implementations (OpenDTU and Ahoy) and are unit-tested
-off-device, but the 3-wire SPI transport and the frequency binding
-have never talked to an inverter. Work this list top to bottom: each step
+off-device. Bit-banged SPI, recovery from the boot frequency and the power limit
+have not been confirmed on an inverter. Work this list top to bottom: each step
 isolates one layer, so a failure tells you which layer to look at.
 
 Target hardware:

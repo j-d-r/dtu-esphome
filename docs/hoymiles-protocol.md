@@ -704,8 +704,10 @@ replies are not described in this document.
 | Power limit and confirmation on HM | checked on a real HM-1200 |
 | Device info | from OpenDTU, tested with its two documented replies; not checked on hardware |
 | Discovery requests | byte layout from the CCC report captures; not used by this component |
-| HMS (whole CMT2300A path) | implemented from Ahoy and OpenDTU, **not checked on hardware** |
-| HM 1-/2-input, HMS, HERF record layouts | from Ahoy/OpenDTU, which agree; not checked on hardware |
+| HMS telemetry over the CMT2300A | works on a real HMS-1000 and HMS-2000 (EU, 865 MHz); values not compared with another DTU |
+| HMS power limit | from Ahoy and OpenDTU, **not checked on hardware** |
+| HMS 2-/4-input record layouts | from Ahoy/OpenDTU, which agree; plausible values from a real HMS-1000 and HMS-2000 |
+| HM 1-/2-input, HMS 1-input, HERF record layouts | from Ahoy/OpenDTU, which agree; not checked on hardware |
 | HMS-450/500 v2 | checked against a captured HMS-500 v2 record ([OpenDTU #1148](https://github.com/tbnobody/OpenDTU/issues/1148)): length 42, EVT 40 as in Ahoy. OpenDTU reads EVT at 18 and Q at 20, which are always zero there. Q was also zero at 32, so that offset rests on Ahoy alone. |
 | HERF-300: Q, T, EVT and record length | OpenDTU marks the fields "to be verified"; no captured record, so only a minimum length is enforced |
 | HMS persistent power limit `00 03` | OpenDTU; Ahoy sends `01 01` |

@@ -3,7 +3,8 @@
 Project scope:
 
 - HM-series inverters over nRF24L01+ (verified on hardware).
-- HMS-series inverters over CMT2300A (implemented, **not yet hardware-verified**).
+- HMS-series inverters over CMT2300A (telemetry seen working on
+  an HMS-1000 and an HMS-2000, 2026-12-22; power limit not verified).
 - HMT (3-phase, 6-channel) is intentionally out of scope: it needs a
   three-phase AC telemetry struct and 6 DC channels, neither of which this
   component models.
