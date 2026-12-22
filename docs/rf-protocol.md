@@ -44,7 +44,7 @@ it correct.
    byte `0x15`, with a request-type byte `0x0B` further into the payload,
    both the inverter's and the DTU's radio-address bytes embedded (so the
    inverter can verify it's being addressed and knows where to reply), a
-   timestamp, and a CRC16 + CRC8 trailer (`hm_build_realtime_request`).
+   timestamp, and a CRC16 + CRC8 trailer (`hm_build_info_request`).
 2. The inverter's radio auto-ACKs at the hardware level (`TX_DS`) — this
    confirms delivery but not that the inverter accepted the request.
 3. The inverter then transmits its reply as a run of fragments, one per

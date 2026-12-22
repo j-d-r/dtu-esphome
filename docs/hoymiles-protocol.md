@@ -27,6 +27,7 @@ real hardware.
 - [Discovery](#discovery)
 - [Reading realtime data](#reading-realtime-data)
 - [The realtime record](#the-realtime-record)
+- [Device info](#device-info)
 - [Device control](#device-control)
 - [HMS channel change](#hms-channel-change)
 - [Exchange timing](#exchange-timing)
@@ -497,6 +498,46 @@ The dummy HM-1200 record above, decoded with the HM 4-input offsets:
 
 Totals: yield today 5935 Wh, yield total 4805.317 kWh.
 
+## Device info
+
+Two more data types of opcode `15` tell which hardware and firmware the
+inverter has. The request is the [realtime one](#request-opcode-15-data-type-0b)
+with another `[10]`, and the reply is a single fragment (index `81`) with a
+14-byte record and its CRC16. Offsets below are in the record, and all numbers
+are big-endian. The examples are from OpenDTU's `DevInfoParser.cpp`.
+
+Data type `01` (`InverterDevInform_All`), firmware:
+
+```
+27 1C 07 E5 04 01 07 2D 00 01 00 00 00 00 │DF DD│
+```
+
+| Offset | Example | Meaning |
+| --- | --- | --- |
+| 0 | `27 1C` = 10012 | firmware version, 1.0.12 (major × 10000 + minor × 100 + patch) |
+| 2 | `07 E5` = 2021 | build year |
+| 4 | `04 01` = 1025 | build month and day, October 25 |
+| 6 | `07 2D` = 1837 | build time, 18:37 |
+| 8 | `00 01` = 1 | bootloader version, 0.0.1 |
+| 10 | `00 00 00 00` | unknown |
+
+Data type `00` (`InverterDevInform_Simple`), hardware:
+
+```
+27 1C 10 12 71 01 01 00 0A 00 20 01 00 00 │E5 F8│
+```
+
+| Offset | Example | Meaning |
+| --- | --- | --- |
+| 0 | `27 1C` = 10012 | firmware version, as above |
+| 2 | `10 12 71 01` | hardware part number; the first three bytes give the model, here HMS-2000-4T |
+| 6 | `01 00` | hardware version, 01.00 |
+| 8 | `0A 00 20 01 00 00` | unknown |
+
+An inverter that does not know its data yet can send a build year of 2016 or
+earlier, or part number 124097. OpenDTU then asks again, and so does this
+component.
+
 ## Device control
 
 ### Request: opcode `51`
@@ -640,13 +681,13 @@ again.
 ## Other data types
 
 Opcode `15` can ask for other data types in `[10]`. This component only uses
-`0B`. The rest are listed here from Ahoy `hmDefines.h` for reference; their
+`0B`, `00` and `01`. The rest are listed here from Ahoy `hmDefines.h` for reference; their
 replies are not described in this document.
 
 | `[10]` | Name | Content |
 | --- | --- | --- |
-| `00` | InverterDevInform_Simple | firmware version, simple |
-| `01` | InverterDevInform_All | firmware and hardware versions |
+| `00` | InverterDevInform_Simple | hardware part number and version ([device info](#device-info)) |
+| `01` | InverterDevInform_All | firmware and bootloader versions ([device info](#device-info)) |
 | `02` | GridOnProFilePara | grid profile |
 | `05` | SystemConfigPara | current power limit, among others |
 | `0B` | RealTimeRunData_Debug | live measurements (this document) |
@@ -661,6 +702,7 @@ replies are not described in this document.
 | --- | --- |
 | HM serial → address, request framing, CRC8/CRC16, fragments, HM 4-input record | checked against a real HM-1200 |
 | Power limit and confirmation on HM | checked on a real HM-1200 |
+| Device info | from OpenDTU, tested with its two documented replies; not checked on hardware |
 | Discovery requests | byte layout from the CCC report captures; not used by this component |
 | HMS (whole CMT2300A path) | implemented from Ahoy and OpenDTU, **not checked on hardware** |
 | HM 1-/2-input, HMS, HERF record layouts | from Ahoy/OpenDTU, which agree; not checked on hardware |

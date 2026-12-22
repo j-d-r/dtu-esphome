@@ -69,6 +69,14 @@ void HoymilesDtuBase::finish_request_(bool success, const char *error, uint32_t 
     } else {
       publish_radio_error_(error);
     }
+  } else if (exchange_kind_ == ExchangeKind::DEV_INFO) {
+    // Not an inverter error: telemetry works, and the request is repeated after the next poll.
+    if (success) {
+      log_exchange_summary(success, error, now);
+    } else {
+      ESP_LOGD(TAG, "No device info 0x%02X from %012llX: %s", request_data_type_, active_inverter_->get_serial(),
+               error);
+    }
   } else {
     // An inverter that is off for the night logs one warning rather than one per poll.
     if (!success && strcmp(active_inverter_->get_last_error(), error) == 0) {
@@ -103,11 +111,19 @@ void HoymilesDtuBase::run_idle_(uint32_t now) {
 }
 
 void HoymilesDtuBase::start_request_(HoymilesInverter *inverter, uint32_t now) {
-  begin_exchange(ExchangeKind::TELEMETRY, inverter);
-  inverter->mark_poll_started();
+  // Device info first: it is only pending after good telemetry, and polls that take longer than the
+  // update interval would otherwise hold it back forever.
+  if (inverter->dev_info_pending()) {
+    begin_exchange(ExchangeKind::DEV_INFO, inverter);
+    request_data_type_ = inverter->take_dev_info_request();
+  } else {
+    begin_exchange(ExchangeKind::TELEMETRY, inverter);
+    request_data_type_ = HM_REAL_TIME_RUN_DATA_DEBUG;
+    inverter->mark_poll_started();
+  }
   const std::time_t epoch = std::time(nullptr);
   const uint32_t timestamp = hm_clock_is_set(epoch) ? static_cast<uint32_t>(epoch) : now / 1000;
-  request_ = hm_build_realtime_request(inverter->get_radio_id(), dtu_serial_, timestamp);
+  request_ = hm_build_info_request(inverter->get_radio_id(), dtu_serial_, request_data_type_, timestamp);
   transmit_first_request(now);
 }
 
@@ -192,10 +208,33 @@ bool HoymilesDtuBase::process_response_(uint32_t now) {
     frames_.reset();
     return false;
   }
-  HmTelemetry telemetry;
   const uint8_t record_len = payload_len - 2;  // without the CRC16
-  if (!hm_parse_realtime_payload(active_inverter_->get_layout(), payload, record_len, &telemetry)) {
-    ESP_LOGD(TAG, "Record of %u bytes is not a %s record", record_len, active_inverter_->get_model_name());
+  return exchange_kind_ == ExchangeKind::DEV_INFO ? publish_dev_info_record_(payload, record_len)
+                                                  : publish_telemetry_record_(payload, record_len, now);
+}
+
+bool HoymilesDtuBase::publish_dev_info_record_(const uint8_t *record, uint8_t len) {
+  if (request_data_type_ == HM_DEV_INFO_ALL) {
+    HmFirmwareInfo info;
+    if (hm_parse_firmware_info(record, len, &info)) {
+      active_inverter_->publish_firmware_info(info);
+      return true;
+    }
+  } else {
+    HmHardwareInfo info;
+    if (hm_parse_hardware_info(record, len, &info)) {
+      active_inverter_->publish_hardware_info(info);
+      return true;
+    }
+  }
+  record_error_ = "no valid device info";
+  return false;
+}
+
+bool HoymilesDtuBase::publish_telemetry_record_(const uint8_t *record, uint8_t len, uint32_t now) {
+  HmTelemetry telemetry;
+  if (!hm_parse_realtime_payload(active_inverter_->get_layout(), record, len, &telemetry)) {
+    ESP_LOGD(TAG, "Record of %u bytes is not a %s record", len, active_inverter_->get_model_name());
     record_error_ = "record does not match model";
     return false;
   }
@@ -210,6 +249,7 @@ bool HoymilesDtuBase::process_response_(uint32_t now) {
            telemetry.ac_current, telemetry.reactive_power, telemetry.power_factor, dc_power, telemetry.temperature,
            telemetry.yield_today, telemetry.yield_total, telemetry.event_code);
   active_inverter_->publish_telemetry(telemetry, now);
+  active_inverter_->queue_missing_dev_info();
   record_published();
   return true;
 }
@@ -235,7 +275,7 @@ HoymilesInverter *HoymilesDtuBase::next_due_inverter_() {
   for (size_t i = 0; i < inverters_.size(); i++) {
     HoymilesInverter *inverter = inverters_[next_inverter_];
     next_inverter_ = (next_inverter_ + 1) % inverters_.size();
-    if (inverter->poll_pending()) {
+    if (inverter->poll_pending() || inverter->dev_info_pending()) {
       return inverter;
     }
   }

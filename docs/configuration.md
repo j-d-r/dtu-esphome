@@ -151,6 +151,12 @@ text_sensor:
     inverter_id: hm1200
     status: {name: "HM1200 Status"}       # "offline" / "online"
     last_seen: {name: "HM1200 Last Seen"} # time of the last good telemetry
+    hardware_model: {name: "HM1200 Hardware Model"}             # HM-1200-4T
+    hardware_part_number: {name: "HM1200 Hardware Part Number"} # 269619201
+    hardware_version: {name: "HM1200 Hardware Version"}         # 01.00
+    firmware_version: {name: "HM1200 Firmware Version"}         # 1.0.12
+    firmware_build_date: {name: "HM1200 Firmware Build Date"}   # 2021-10-25 18:37:00
+    bootloader_version: {name: "HM1200 Bootloader Version"}     # 0.0.1
 
   - platform: hoymiles_dtu_base
     dtu_id: dtu_rf24
@@ -158,7 +164,7 @@ text_sensor:
     last_radio_error: {name: "DTU Last Radio Error"} # diagnostic
 ```
 
-`status`/`last_seen` require `inverter_id`; `last_rx_payload`/
+The first group requires `inverter_id`; `last_rx_payload`/
 `last_radio_error` are hub-level radio diagnostics and require `dtu_id`. At
 least one of `inverter_id`/`dtu_id` is required per block. `last_radio_error`
 reports why the last power limit failed, and is empty again once one is
@@ -169,6 +175,14 @@ for an inverter that has not answered since the ESP started. `last_seen` is
 the UTC time of the last good telemetry (timestamp device class, so Home
 Assistant shows how long ago it was). It stays empty while the ESP's clock is
 not set, which only happens with `poll_without_time`.
+
+The `hardware_*`, `firmware_*` and `bootloader_version` values are the device
+info OpenDTU shows, in the same format. The inverter is asked for them after
+its first good telemetry, once per start of the ESP, so at night they stay
+empty until the inverter wakes up. Without an answer they are asked for again
+after each poll. `hardware_model` is looked up from the part number. It is
+`unknown` for a part number that OpenDTU does not list either, and the log then
+shows the number. The time zone of `firmware_build_date` is not known.
 
 ## `binary_sensor:` platform
 

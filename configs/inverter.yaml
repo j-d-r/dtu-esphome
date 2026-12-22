@@ -45,6 +45,12 @@ text_sensor:
     inverter_id: ${id}
     status: {name: '${name} Status'}
     last_seen: {name: '${name} Last Seen'}
+    hardware_model: {name: '${name} Hardware Model'}
+    hardware_part_number: {name: '${name} Hardware Part Number'}
+    hardware_version: {name: '${name} Hardware Version'}
+    firmware_version: {name: '${name} Firmware Version'}
+    firmware_build_date: {name: '${name} Firmware Build Date'}
+    bootloader_version: {name: '${name} Bootloader Version'}
 binary_sensor:
   - platform: hoymiles_dtu_base
     inverter_id: ${id}

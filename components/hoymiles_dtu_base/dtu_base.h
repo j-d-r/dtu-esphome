@@ -39,10 +39,12 @@ class HoymilesDtuBase : public PollingComponent {
   };
   enum class ExchangeKind : uint8_t {
     TELEMETRY,
+    DEV_INFO,
     DEV_CONTROL,
   };
 
   void run_idle_(uint32_t now);
+  // The inverter's pending device info request if it has one, otherwise a telemetry poll.
   void start_request_(HoymilesInverter *inverter, uint32_t now);
   void start_power_limit_request_(uint32_t now);
   void finish_request_(bool success, const char *error, uint32_t now);
@@ -65,6 +67,9 @@ class HoymilesDtuBase : public PollingComponent {
   // True once a record was published. A CRC16 failure sets record_crc_error_ (re-request); an
   // unusable record sets record_error_ (end the exchange, asking again would not help).
   bool process_response_(uint32_t now);
+  // `len` excludes the CRC16. Both return false if the record is not usable.
+  bool publish_telemetry_record_(const uint8_t *record, uint8_t len, uint32_t now);
+  bool publish_dev_info_record_(const uint8_t *record, uint8_t len);
   // Finishes the exchange if it succeeded or cannot succeed; true when it did.
   bool finish_if_settled_(uint32_t now);
   bool record_needs_retry_() const { return record_crc_error_ || (frames_.received() > 0 && !frames_.complete()); }
@@ -106,6 +111,7 @@ class HoymilesDtuBase : public PollingComponent {
   const char *tx_result_{"not sent"};
   HighFrequencyLoopRequester high_freq_;
   HmPacket request_;
+  uint8_t request_data_type_{HM_REAL_TIME_RUN_DATA_DEBUG};
   bool power_limit_pending_{false};
   uint16_t power_limit_percent_{100};
   bool power_limit_persistent_{true};

@@ -122,7 +122,7 @@ static void test_documented_requests() {
 
   const uint8_t realtime[27] = {0x15, 0x00, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x80, 0x0B, 0x00, 0x6A, 0xDF,
                                 0x40, 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x54, 0xF3, 0x8C};
-  p = hm_build_realtime_request(radio_id, dtu, 0x6ADF40C0UL);
+  p = hm_build_info_request(radio_id, dtu, HM_REAL_TIME_RUN_DATA_DEBUG, 0x6ADF40C0UL);
   CHECK(p.len == 27);
   CHECK(memcmp(pkt, realtime, 27) == 0);
 
@@ -152,7 +152,7 @@ static void test_realtime_request_byte_order() {
   const uint64_t radio_id = hm_radio_id_from_serial(0x116182806989ULL);
   HmPacket p;
   const uint8_t *req = p.data.data();
-  p = hm_build_realtime_request(radio_id, 0x83915460UL, 0x12345678UL);
+  p = hm_build_info_request(radio_id, 0x83915460UL, HM_REAL_TIME_RUN_DATA_DEBUG, 0x12345678UL);
   CHECK(p.len == 27);
   CHECK(req[0] == 0x15);
   // [1..4] = LSB-first of (radio_id>>8); [5..8] = big-endian dtu_serial (Ahoy wire order).
@@ -792,6 +792,50 @@ static void test_decode_4ch_golden_capture() {
   CHECK_NEAR(dc_power, 16.0f);
 }
 
+// The replies documented in OpenDTU's DevInfoParser.cpp, with their CRC16.
+static void test_firmware_info() {
+  uint8_t reply[16] = {0x27, 0x1C, 0x07, 0xE5, 0x04, 0x01, 0x07, 0x2D, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0xDF, 0xDD};
+  CHECK(hm_payload_crc_valid(reply, 16));
+  HmFirmwareInfo info;
+  CHECK(hm_parse_firmware_info(reply, 14, &info));
+  CHECK(info.version == 10012);
+  CHECK(info.bootloader_version == 1);
+  CHECK(info.build_year == 2021 && info.build_month == 10 && info.build_day == 25);
+  CHECK(info.build_hour == 18 && info.build_minute == 37);
+
+  CHECK(!hm_parse_firmware_info(reply, 13, &info));
+  CHECK(!hm_parse_firmware_info(reply, 30, &info));  // a realtime record
+  put16(reply, 4, 1325);                             // month 13
+  CHECK(!hm_parse_firmware_info(reply, 14, &info));
+  const uint8_t empty[14] = {};
+  CHECK(!hm_parse_firmware_info(empty, 14, &info));
+}
+
+static void test_hardware_info() {
+  uint8_t reply[16] = {0x27, 0x1C, 0x10, 0x12, 0x71, 0x01, 0x01, 0x00, 0x0A, 0x00, 0x20, 0x01, 0x00, 0x00, 0xE5, 0xF8};
+  CHECK(hm_payload_crc_valid(reply, 16));
+  HmHardwareInfo info;
+  CHECK(hm_parse_hardware_info(reply, 14, &info));
+  CHECK(info.part_number == 0x10127101);
+  CHECK(info.version_major == 1 && info.version_minor == 0);
+
+  CHECK(!hm_parse_hardware_info(reply, 13, &info));
+  CHECK(!hm_parse_hardware_info(reply, 30, &info));
+  put32(reply, 2, 124097);  // the placeholder
+  CHECK(!hm_parse_hardware_info(reply, 14, &info));
+}
+
+static void test_hardware_model() {
+  char model[HM_HARDWARE_MODEL_SIZE] = "untouched";
+  CHECK(!hm_hardware_model(0x10999901, model));
+  CHECK(strcmp(model, "untouched") == 0);
+  // The last byte does not matter.
+  CHECK(hm_hardware_model(0x10121000, model) && strcmp(model, "HM-1200-4T") == 0);
+  CHECK(hm_hardware_model(0x101210FF, model) && strcmp(model, "HM-1200-4T") == 0);
+  CHECK(hm_hardware_model(0x10127101, model) && strcmp(model, "HMS-2000-4T") == 0);
+  CHECK(hm_hardware_model(0xF1012200, model) && strcmp(model, "HERF-1800") == 0);
+}
+
 int main() {
   test_dtu_serial();
   test_crc_vectors();
@@ -816,6 +860,9 @@ int main() {
   test_decode_hms_2ch();
   test_decode_hms_4ch();
   test_decode_herf_1ch();
+  test_firmware_info();
+  test_hardware_info();
+  test_hardware_model();
   if (g_failures == 0) {
     std::printf("OK: all native protocol tests passed\n");
     return 0;

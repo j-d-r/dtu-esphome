@@ -431,3 +431,25 @@ The pin stays at 2026.11.1. Next check due 2027-01-22.
 - Sources: esphome.io/changelog/2026.12.0/,
   esphome.io/blog/2026/12/16/esphome-2026-12/, developers.esphome.io/blog/, the
   GitHub release notes, and the source diff between tags 2026.11.1 and 2026.12.2.
+
+## Device info, 2026-12-22
+
+From OpenDTU `9ea7f065`: `parser/DevInfoParser.{h,cpp}`,
+`commands/DevInfo{All,Simple}Command.cpp`, `Hoymiles.cpp` (when it asks),
+`WebApi_devinfo.cpp` and `webapp/src/components/DevInfo.vue` (how it shows them).
+The record layouts are in docs/hoymiles-protocol.md.
+
+- Followed: asked for after the first good telemetry, `01` then `00`, and again
+  after each poll until the data is valid (build year after 2016, part number not
+  124097). Same text formats, part number in decimal.
+- Different: a record that is not valid is not published (OpenDTU shows it), and
+  one that only has unused fields is not asked for.
+- Both documented replies are 14 bytes. OpenDTU's buffer takes 20, so 14 to 20
+  bytes are accepted.
+- `HARDWARE_MODELS` leaves out the HMT models (out of scope) and the entry for a
+  HM-300 limited to 70 %, which only differs in maximum power. Compare the table
+  when reviewing OpenDTU: a new model there is `unknown` here.
+- Left out: maximum power (a number, not a text), production year and week (from
+  the serial), power distribution logic support, and the RF module versions
+  (another command, `RfInfoCommand`).
+- Ahoy `hmDefines.h` names the same fields and data types.

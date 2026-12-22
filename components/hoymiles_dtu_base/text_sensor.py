@@ -9,7 +9,13 @@ from esphome.const import (
 
 from . import HoymilesDtuBase, HoymilesInverter
 from .const import (
+    CONF_BOOTLOADER_VERSION,
     CONF_DTU_ID,
+    CONF_FIRMWARE_BUILD_DATE,
+    CONF_FIRMWARE_VERSION,
+    CONF_HARDWARE_MODEL,
+    CONF_HARDWARE_PART_NUMBER,
+    CONF_HARDWARE_VERSION,
     CONF_INVERTER_ID,
     CONF_LAST_RADIO_ERROR,
     CONF_LAST_RX_PAYLOAD,
@@ -18,7 +24,16 @@ from .const import (
 
 # Text sensors by the id they need.
 TEXT_SENSOR_TYPES = {
-    CONF_INVERTER_ID: (CONF_STATUS, CONF_LAST_SEEN),
+    CONF_INVERTER_ID: (
+        CONF_STATUS,
+        CONF_LAST_SEEN,
+        CONF_HARDWARE_MODEL,
+        CONF_HARDWARE_PART_NUMBER,
+        CONF_HARDWARE_VERSION,
+        CONF_FIRMWARE_VERSION,
+        CONF_FIRMWARE_BUILD_DATE,
+        CONF_BOOTLOADER_VERSION,
+    ),
     CONF_DTU_ID: (CONF_LAST_RX_PAYLOAD, CONF_LAST_RADIO_ERROR),
 }
 

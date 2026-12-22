@@ -19,6 +19,9 @@ static constexpr uint8_t HM_TX_REQ_INFO = 0x15;
 static constexpr uint8_t HM_TX_REQ_DEVCONTROL = 0x51;
 static constexpr uint8_t HM_ALL_FRAMES = 0x80;
 static constexpr uint8_t HM_SINGLE_FRAME = 0x81;
+// Data types of an HM_TX_REQ_INFO request.
+static constexpr uint8_t HM_DEV_INFO_SIMPLE = 0x00;  // hardware
+static constexpr uint8_t HM_DEV_INFO_ALL = 0x01;     // firmware
 static constexpr uint8_t HM_REAL_TIME_RUN_DATA_DEBUG = 0x0B;
 static constexpr uint8_t HM_DEV_CTRL_ACTIVE_POWER = 0x0B;
 static constexpr uint8_t HM_TX_CHANNEL_CHANGE = 0x56;
@@ -92,6 +95,25 @@ struct HmTelemetry {
   std::array<HmChannelData, HM_MAX_CHANNELS> channels{};
 };
 
+// Version numbers read as major * 10000 + minor * 100 + patch.
+struct HmFirmwareInfo {
+  uint16_t version{0};
+  uint16_t bootloader_version{0};
+  uint16_t build_year{0};
+  uint8_t build_month{0};
+  uint8_t build_day{0};
+  uint8_t build_hour{0};
+  uint8_t build_minute{0};
+};
+
+struct HmHardwareInfo {
+  uint32_t part_number{0};
+  uint8_t version_major{0};
+  uint8_t version_minor{0};
+};
+
+static constexpr size_t HM_HARDWARE_MODEL_SIZE = 16;  // with the terminator
+
 struct HmPacket {
   std::array<uint8_t, HM_MAX_PACKET_SIZE> data{};
   uint8_t len{0};  // 0: the request could not be built
@@ -137,7 +159,8 @@ uint16_t hm_crc16(const uint8_t *data, size_t len);
 uint64_t hm_radio_id_from_serial(uint64_t serial);
 void hm_radio_id_to_address(uint64_t radio_id, uint8_t *address);
 uint32_t hm_generate_dtu_serial();
-HmPacket hm_build_realtime_request(uint64_t inverter_radio_id, uint32_t dtu_serial, uint32_t timestamp);
+// `data_type`: HM_REAL_TIME_RUN_DATA_DEBUG or one of the HM_DEV_INFO_*.
+HmPacket hm_build_info_request(uint64_t inverter_radio_id, uint32_t dtu_serial, uint8_t data_type, uint32_t timestamp);
 // `persistent` survives an inverter restart. An empty packet if percent > 100.
 HmPacket hm_build_power_limit_request(uint64_t inverter_radio_id, uint32_t dtu_serial, uint16_t percent,
                                       bool persistent, bool hms);
@@ -155,5 +178,11 @@ bool hm_payload_crc_valid(const uint8_t *payload, uint8_t len);
 // `len` excludes the trailing CRC16.
 bool hm_parse_realtime_payload(const HmModelLayout &layout, const uint8_t *payload, uint8_t len,
                                HmTelemetry *telemetry);
+// Replies to HM_DEV_INFO_ALL and HM_DEV_INFO_SIMPLE. False for another record, or for the placeholder
+// values an inverter sends while it does not know them yet.
+bool hm_parse_firmware_info(const uint8_t *payload, uint8_t len, HmFirmwareInfo *info);
+bool hm_parse_hardware_info(const uint8_t *payload, uint8_t len, HmHardwareInfo *info);
+// Copies the model name of a part number to `model`. False if the part number is not known.
+bool hm_hardware_model(uint32_t part_number, char (&model)[HM_HARDWARE_MODEL_SIZE]);
 
 }  // namespace esphome::hoymiles_dtu
