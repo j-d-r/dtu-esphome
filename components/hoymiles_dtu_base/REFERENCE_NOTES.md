@@ -172,6 +172,10 @@ Cross-checked between Ahoy and OpenDTU; where they disagree it is called out.
   Since 2026.11.0 (#20455) `InternalGPIOPin` is an alias for the platform pin
   class (`esp32::ESP32InternalGPIOPin`, ...) declared in `esphome/core/gpio.h`,
   not a virtual base; the typed `attach_interrupt<T>` template is unchanged.
+  2026.12.0 adds `attach_wake_interrupt(pin, component, type)` and
+  `setup_wake_interrupt()` in the same header, which do what
+  `HoymilesDtuBase::irq_handler` does by hand. Not usable while the pin is
+  2026.11.1. Checked at 2026.12.2 on 2026-12-22.
 - ISR handlers must not perform SPI, logging, parsing, publishing, or
   `HighFrequencyLoopRequester` state changes. The nRF IRQ handler should only
   set an ISR-safe flag and call `enable_loop_soon_any_context()`.
@@ -180,7 +184,8 @@ Cross-checked between Ahoy and OpenDTU; where they disagree it is called out.
   automatically when `CONF_UPDATE_INTERVAL` is present in config, so
   `PollingComponent` subclasses don't need to wire it by hand.
 - SPI host ownership (checked 2026-10-25 against 2026.10.0 and 2026.6.3, and
-  again 2026-11-28 against 2026.11.1, the version CI now uses). On ESP32,
+  again 2026-11-28 against 2026.11.1, the version CI now uses, and 2026-12-22
+  against 2026.12.2). On ESP32,
   `spi:` uses the ESP-IDF SPI master driver under both Arduino and ESP-IDF (`get_spi_interface()` returns
   `SPI2_HOST`/`SPI3_HOST`). It assigns hosts while the `spi` config is
   validated and stores each one as `interface_index` on the bus, so a
@@ -194,7 +199,11 @@ Cross-checked between Ahoy and OpenDTU; where they disagree it is called out.
   re-enable with `include_builtin_idf_component()`). `esp_driver_spi` is not
   excluded, but the legacy `driver` shim is. So include
   `driver/spi_master.h`, which lives in `esp_driver_spi`, and nothing else
-  from `driver/`.
+  from `driver/`. Still so at 2026.12.2 (2026-12-22).
+- From 2026.12.0, `YESNO()`/`ONOFF()`/`TRUEFALSE()` return a flash pointer on
+  ESP8266, so use them only as a log `%s` argument. The one use here
+  (`log_dtu_config_()`) is. Checked at 2026.12.2 on 2026-12-22
+  (`esphome/core/log.h`).
 
 ## HM model families and realtime payload layout, 2026-07-01
 
@@ -299,7 +308,7 @@ No new models, serial prefixes, commands or record layouts. Library changes:
 ## ESPHome 2026.10.0 -> 2026.11.1 review, 2026-11-28
 
 Checked against the `../esphome` checkout at tag 2026.11.1 (1731 commits after
-2026.10.0). Next check due 2026-12-28.
+2026.10.0).
 
 - Builds as-is. All 15 `tests/components/hoymiles_dtu/` fixtures compile with no
   compiler or deprecation warnings, and `pytest tests/unit` passes (38/38).
@@ -376,3 +385,49 @@ Checked against the `../esphome` checkout at tag 2026.11.1 (1731 commits after
   `components/esp32/__init__.py`, `components/esp32/gpio.h`, `core/gpio.h`,
   `core/component.{h,cpp}`, `core/helpers.h`, `config_validation.py`,
   `cpp_helpers.py`, `requirements_dev.txt`).
+
+## ESPHome 2026.11.1 -> 2026.12.2 review, 2026-12-22
+
+Covers 2026.11.2, 2026.11.3 and 2026.12.0 to 2026.12.2 (released 2026-12-20).
+The pin stays at 2026.11.1. Next check due 2027-01-22.
+
+- Components work as-is, no source change needed. In a scratch copy with esphome 2026.12.2,
+  all 16 `tests/components/hoymiles_dtu/` fixtures compile without compiler or
+  deprecation warnings, and `pytest tests/unit` passes (79/79). Not run on hardware.
+- **Default ESP32 framework moves** from ESP-IDF 5.5.6 / Arduino 3.3.12 to
+  ESP-IDF 6.1.1 / Arduino 4.0.0 (`components/esp32/__init__.py`). No config here
+  pins a version. The CMT2300A calls the IDF SPI master driver directly: in
+  `driver/spi_master.h` only wait arguments changed type (`TickType_t` to
+  `uint32_t`), and `SPI_DEVICE_3WIRE` is still there. `spi_common.c` changed a lot
+  in 6.x, but still connects the MOSI input for 3-wire masters. It builds, but
+  3-wire transfers on IDF 6 have not been tried on a real chip. Open upstream
+  report of a quad-SPI display that gets no data on 6.1.1 and works on 5.5.x:
+  esphome #24474. Retest both radios on hardware before relying on a bump.
+- **`scripts/clang-tidy.py` breaks**: passes at 2026.11.1, fails at 2026.12.2 with
+  `unknown type name '__FILE'`. ESP-IDF 6 builds against picolibc through a
+  `-specs=.../picolibc.specs` flag, which the script passes to clang and leaves out
+  of its include-path query (`gcc_include_dirs`). Fix to make with the bump: drop
+  `-specs=` flags from the clang arguments and add them to `machine`. Tried in the
+  scratch copy: clang-tidy is then clean on every source.
+- Entity keys now hash the raw name (#23400). Nothing here uses
+  `get_object_id_hash()` (deprecated, removed in 2027.6.0) or preferences.
+  Devices need Home Assistant 2026.9.0 or newer before the update, otherwise it
+  removes and recreates their entities.
+- `spi::SPIBus` and `SPIComponent::get_bus()` are removed (#22376). Not used here:
+  the nRF24 driver only uses `spi::SPIDevice`, whose existing methods are unchanged.
+- `register_apply_action`, `SUB_*`, `PUBLISH_STATE`, `setup_check()`,
+  `HighFrequencyLoopRequester`, `enable_loop_soon_any_context()` and the `cv`/`fv`
+  helpers used here keep their behaviour.
+- Patch releases: nothing here is affected. 2026.11.3 makes ESP8266 `delay()` wait
+  the full time (#23382), which only lengthens the radio setup delays.
+- **Security:** 2026.11.3 fixes critical vulnerabilities in orjson, used by the
+  Device Builder (dashboard). Move any dashboard, Docker or desktop install to
+  2026.11.3 or newer, and Home Assistant to 2026.12.2. Device firmware is not
+  affected
+  (esphome.io/blog/2026/12/11/critical-security-update-in-esphome-2026-11-3/).
+- Tooling on dev (5fb9335): `.clang-format`, `.clang-tidy`, `.editorconfig`,
+  `.yamllint` and the ruff rules still match. ruff moved to 0.17.8, against v0.17.7
+  in `.pre-commit-config.yaml`; not synced.
+- Sources: esphome.io/changelog/2026.12.0/,
+  esphome.io/blog/2026/12/16/esphome-2026-12/, developers.esphome.io/blog/, the
+  GitHub release notes, and the source diff between tags 2026.11.1 and 2026.12.2.
