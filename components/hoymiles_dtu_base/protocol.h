@@ -8,8 +8,9 @@
 namespace esphome::hoymiles_dtu {
 
 static constexpr uint8_t HM_MAX_CHANNELS = 4;
-static constexpr uint8_t HM_MAX_FRAME_COUNT = 8;
-static constexpr uint8_t HM_MAX_PAYLOAD_SIZE = 96;
+// The longest record is the grid profile: 141 bytes with its CRC16 in OpenDTU, nine fragments of 16.
+static constexpr uint8_t HM_MAX_FRAME_COUNT = 10;
+static constexpr uint8_t HM_MAX_PAYLOAD_SIZE = 160;
 static constexpr uint8_t HM_MAX_PACKET_SIZE = 32;
 // A packet minus its 10-byte header and CRC8.
 static constexpr uint8_t HM_MAX_FRAME_DATA = HM_MAX_PACKET_SIZE - 11;
@@ -22,6 +23,7 @@ static constexpr uint8_t HM_SINGLE_FRAME = 0x81;
 // Data types of an HM_TX_REQ_INFO request.
 static constexpr uint8_t HM_DEV_INFO_SIMPLE = 0x00;  // hardware
 static constexpr uint8_t HM_DEV_INFO_ALL = 0x01;     // firmware
+static constexpr uint8_t HM_GRID_PROFILE = 0x02;
 static constexpr uint8_t HM_REAL_TIME_RUN_DATA_DEBUG = 0x0B;
 static constexpr uint8_t HM_DEV_CTRL_ACTIVE_POWER = 0x0B;
 static constexpr uint8_t HM_TX_CHANNEL_CHANGE = 0x56;
@@ -159,7 +161,7 @@ uint16_t hm_crc16(const uint8_t *data, size_t len);
 uint64_t hm_radio_id_from_serial(uint64_t serial);
 void hm_radio_id_to_address(uint64_t radio_id, uint8_t *address);
 uint32_t hm_generate_dtu_serial();
-// `data_type`: HM_REAL_TIME_RUN_DATA_DEBUG or one of the HM_DEV_INFO_*.
+// `data_type`: one of the HM_TX_REQ_INFO data types above.
 HmPacket hm_build_info_request(uint64_t inverter_radio_id, uint32_t dtu_serial, uint8_t data_type, uint32_t timestamp);
 // `persistent` survives an inverter restart. An empty packet if percent > 100.
 HmPacket hm_build_power_limit_request(uint64_t inverter_radio_id, uint32_t dtu_serial, uint16_t percent,

@@ -69,13 +69,12 @@ void HoymilesDtuBase::finish_request_(bool success, const char *error, uint32_t 
     } else {
       publish_radio_error_(error);
     }
-  } else if (exchange_kind_ == ExchangeKind::DEV_INFO) {
+  } else if (exchange_kind_ == ExchangeKind::INFO) {
     // Not an inverter error: telemetry works, and the request is repeated after the next poll.
     if (success) {
       log_exchange_summary(success, error, now);
     } else {
-      ESP_LOGD(TAG, "No device info 0x%02X from %012llX: %s", request_data_type_, active_inverter_->get_serial(),
-               error);
+      ESP_LOGD(TAG, "No info 0x%02X from %012llX: %s", request_data_type_, active_inverter_->get_serial(), error);
     }
   } else {
     // An inverter that is off for the night logs one warning rather than one per poll.
@@ -95,6 +94,9 @@ void HoymilesDtuBase::finish_request_(bool success, const char *error, uint32_t 
 }
 
 void HoymilesDtuBase::run_idle_(uint32_t now) {
+  if (log_grid_profile_()) {
+    return;
+  }
   // Power limits go first, but alternate with polls so a stream of limits cannot block them.
   if (!power_limit_pending_ || exchange_kind_ == ExchangeKind::DEV_CONTROL) {
     if (HoymilesInverter *inverter = next_due_inverter_()) {
@@ -111,11 +113,11 @@ void HoymilesDtuBase::run_idle_(uint32_t now) {
 }
 
 void HoymilesDtuBase::start_request_(HoymilesInverter *inverter, uint32_t now) {
-  // Device info first: it is only pending after good telemetry, and polls that take longer than the
-  // update interval would otherwise hold it back forever.
-  if (inverter->dev_info_pending()) {
-    begin_exchange(ExchangeKind::DEV_INFO, inverter);
-    request_data_type_ = inverter->take_dev_info_request();
+  // Device info and grid profile first: they are only pending after good telemetry, and polls that take longer than the
+  // update interval would otherwise hold them back forever.
+  if (inverter->info_pending()) {
+    begin_exchange(ExchangeKind::INFO, inverter);
+    request_data_type_ = inverter->take_info_request();
   } else {
     begin_exchange(ExchangeKind::TELEMETRY, inverter);
     request_data_type_ = HM_REAL_TIME_RUN_DATA_DEBUG;
@@ -209,25 +211,27 @@ bool HoymilesDtuBase::process_response_(uint32_t now) {
     return false;
   }
   const uint8_t record_len = payload_len - 2;  // without the CRC16
-  return exchange_kind_ == ExchangeKind::DEV_INFO ? publish_dev_info_record_(payload, record_len)
-                                                  : publish_telemetry_record_(payload, record_len, now);
+  return exchange_kind_ == ExchangeKind::INFO ? publish_info_record_(payload, record_len)
+                                              : publish_telemetry_record_(payload, record_len, now);
 }
 
-bool HoymilesDtuBase::publish_dev_info_record_(const uint8_t *record, uint8_t len) {
+bool HoymilesDtuBase::publish_info_record_(const uint8_t *record, uint8_t len) {
   if (request_data_type_ == HM_DEV_INFO_ALL) {
     HmFirmwareInfo info;
     if (hm_parse_firmware_info(record, len, &info)) {
       active_inverter_->publish_firmware_info(info);
       return true;
     }
-  } else {
+  } else if (request_data_type_ == HM_DEV_INFO_SIMPLE) {
     HmHardwareInfo info;
     if (hm_parse_hardware_info(record, len, &info)) {
       active_inverter_->publish_hardware_info(info);
       return true;
     }
+  } else if (active_inverter_->publish_grid_profile(record, len)) {
+    return true;
   }
-  record_error_ = "no valid device info";
+  record_error_ = "no valid data";
   return false;
 }
 
@@ -249,7 +253,7 @@ bool HoymilesDtuBase::publish_telemetry_record_(const uint8_t *record, uint8_t l
            telemetry.ac_current, telemetry.reactive_power, telemetry.power_factor, dc_power, telemetry.temperature,
            telemetry.yield_today, telemetry.yield_total, telemetry.event_code);
   active_inverter_->publish_telemetry(telemetry, now);
-  active_inverter_->queue_missing_dev_info();
+  active_inverter_->queue_missing_info();
   record_published();
   return true;
 }
@@ -275,7 +279,7 @@ HoymilesInverter *HoymilesDtuBase::next_due_inverter_() {
   for (size_t i = 0; i < inverters_.size(); i++) {
     HoymilesInverter *inverter = inverters_[next_inverter_];
     next_inverter_ = (next_inverter_ + 1) % inverters_.size();
-    if (inverter->poll_pending() || inverter->dev_info_pending()) {
+    if (inverter->poll_pending() || inverter->info_pending()) {
       return inverter;
     }
   }
@@ -313,7 +317,43 @@ void HoymilesDtuBase::log_dtu_config_(const char *radio) {
                   inverter->get_serial(), inverter->get_model_name(), inverter->is_online() ? "online" : "offline",
                   YESNO(inverter->is_producing()), static_cast<unsigned>(inverter->get_last_seen() / 1000),
                   inverter->get_last_error());
+    inverter->queue_grid_profile_log();
   }
+  this->enable_loop();
+}
+
+bool HoymilesDtuBase::log_grid_profile_() {
+  if (!grid_profile_logging_) {
+    for (auto *inverter : inverters_) {
+      if (inverter->take_grid_profile_log()) {
+        grid_profile_reader_ = inverter->read_grid_profile();
+        grid_profile_logging_ = true;
+        ESP_LOGCONFIG(TAG, "Grid profile of %012llX:", inverter->get_serial());
+        return true;
+      }
+    }
+    return false;
+  }
+  char section[HM_GRID_SECTION_NAME_SIZE];
+  if (!grid_profile_reader_.next_section(section)) {
+    if (grid_profile_reader_.remaining() != 0) {
+      ESP_LOGCONFIG(TAG, "  %u more bytes that are not known", grid_profile_reader_.remaining());
+    }
+    grid_profile_logging_ = false;
+    return true;
+  }
+  ESP_LOGCONFIG(TAG, "  %s:", section);
+  HmGridProfileItem item;
+  int16_t value;
+  while (grid_profile_reader_.next_item(&item, &value)) {
+    if (strcmp(item.unit, "bool") == 0) {
+      ESP_LOGCONFIG(TAG, "    %s: %s", item.name, YESNO(value == 1));
+    } else {
+      const int decimals = item.divider == 100 ? 2 : (item.divider == 10 ? 1 : 0);
+      ESP_LOGCONFIG(TAG, "    %s: %.*f %s", item.name, decimals, value / static_cast<float>(item.divider), item.unit);
+    }
+  }
+  return true;
 }
 
 }  // namespace esphome::hoymiles_dtu

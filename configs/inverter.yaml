@@ -51,6 +51,8 @@ text_sensor:
     firmware_version: {name: '${name} Firmware Version'}
     firmware_build_date: {name: '${name} Firmware Build Date'}
     bootloader_version: {name: '${name} Bootloader Version'}
+    grid_profile: {name: '${name} Grid Profile'}
+    grid_profile_version: {name: '${name} Grid Profile Version'}
 binary_sensor:
   - platform: hoymiles_dtu_base
     inverter_id: ${id}

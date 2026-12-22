@@ -1,5 +1,6 @@
 #pragma once
 
+#include "grid_profile.h"
 #include "protocol.h"
 #include "esphome/components/binary_sensor/binary_sensor.h"
 #include "esphome/components/sensor/sensor.h"
@@ -42,6 +43,8 @@ class HoymilesInverter {
   SUB_TEXT_SENSOR(firmware_version)
   SUB_TEXT_SENSOR(firmware_build_date)
   SUB_TEXT_SENSOR(bootloader_version)
+  SUB_TEXT_SENSOR(grid_profile)
+  SUB_TEXT_SENSOR(grid_profile_version)
   SUB_BINARY_SENSOR(producing)
   // `channel` counts from 1.
   void set_channel_dc_voltage_sensor(uint8_t channel, sensor::Sensor *sensor) {
@@ -70,14 +73,20 @@ class HoymilesInverter {
   void queue_poll() { poll_pending_ = true; }
   void mark_poll_started() { poll_pending_ = false; }
   void publish_telemetry(const HmTelemetry &telemetry, uint32_t now);
-  // Device info is asked for after a good telemetry record, until each part has arrived once. Only
-  // the parts that have a sensor are.
-  void queue_missing_dev_info();
-  bool dev_info_pending() const { return firmware_info_pending_ || hardware_info_pending_; }
-  // Data type of the next device info request, which is then no longer pending.
-  uint8_t take_dev_info_request();
+  // Device info and the grid profile are asked for after a good telemetry record, until each part has
+  // arrived once. Only the parts that have a sensor are.
+  void queue_missing_info();
+  bool info_pending() const { return firmware_info_pending_ || hardware_info_pending_ || grid_profile_pending_; }
+  // Data type of the next of these requests, which is then no longer pending.
+  uint8_t take_info_request();
   void publish_firmware_info(const HmFirmwareInfo &info);
   void publish_hardware_info(const HmHardwareInfo &info);
+  // Keeps a copy of the record, for the log. False if it is not valid.
+  bool publish_grid_profile(const uint8_t *record, uint8_t len);
+  // The hub logs the grid profile when it is idle. Does nothing before the profile was received.
+  void queue_grid_profile_log() { grid_profile_log_pending_ = grid_profile_len_ != 0; }
+  bool take_grid_profile_log();
+  HmGridProfileReader read_grid_profile() const { return {grid_profile_.data(), grid_profile_len_}; }
   void mark_offline_if_expired(uint32_t now, uint32_t timeout_ms);
   void set_last_error(const char *error) { last_error_ = error; }
   // Only the CMT2300A reports RSSI.
@@ -96,6 +105,10 @@ class HoymilesInverter {
   bool firmware_info_received_{false};
   bool hardware_info_pending_{false};
   bool hardware_info_received_{false};
+  bool grid_profile_pending_{false};
+  bool grid_profile_log_pending_{false};
+  uint8_t grid_profile_len_{0};  // 0: not received
+  std::array<uint8_t, HM_MAX_PAYLOAD_SIZE - 2> grid_profile_{};
   uint32_t last_seen_ms_{0};
   const char *last_error_{"never polled"};
   std::array<HmChannelSensors, HM_MAX_CHANNELS> channels_{};

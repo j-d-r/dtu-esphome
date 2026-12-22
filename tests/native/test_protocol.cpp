@@ -5,6 +5,7 @@
 // re-implementation to drift out of sync). Run via `pytest tests/unit/test_native_protocol.py`,
 // which compiles this file together with protocol.cpp.
 
+#include "grid_profile.h"
 #include "protocol.h"
 
 #include <cmath>
@@ -420,11 +421,11 @@ static void test_assembly_limits() {
   CHECK(len == 4 * HM_MAX_FRAME_DATA);
   CHECK(payload[0] == 1 && payload[len - 1] == 4);
   CHECK(!assembler.assemble(payload, 4 * HM_MAX_FRAME_DATA - 1, &len));
-  // Five overflow the hub's buffer: refused, and nothing is written behind it.
-  static_assert(5 * HM_MAX_FRAME_DATA > HM_MAX_PAYLOAD_SIZE);
+  // Eight overflow the hub's buffer: refused, and nothing is written behind it.
+  static_assert(8 * HM_MAX_FRAME_DATA > HM_MAX_PAYLOAD_SIZE);
   assembler.reset();
-  for (uint8_t id = 1; id <= 5; id++) {
-    assembler.add(make_frame(id, id == 5, HM_MAX_FRAME_DATA, id));
+  for (uint8_t id = 1; id <= 8; id++) {
+    assembler.add(make_frame(id, id == 8, HM_MAX_FRAME_DATA, id));
   }
   CHECK(assembler.complete());
   memset(payload, 0xEE, sizeof(payload));
@@ -836,6 +837,58 @@ static void test_hardware_model() {
   CHECK(hm_hardware_model(0xF1012200, model) && strcmp(model, "HERF-1800") == 0);
 }
 
+static void test_grid_profile() {
+  // The start of OpenDTU's documented reply (EN 50549-1, 230 V, 195.5 V, 1.5 s, 253 V, 3 s), then a
+  // section with a function flag and one with a negative value.
+  uint8_t record[] = {0x0A, 0x00, 0x20, 0x01,                                                  // profile, version
+                      0x00, 0x00, 0x08, 0xFC, 0x07, 0xA3, 0x00, 0x0F, 0x09, 0xE2, 0x00, 0x1E,  // voltage v0
+                      0x20, 0x00, 0x00, 0x01,                                                  // island detection
+                      0x90, 0x00, 0x00, 0x00, 0xFF, 0xA1};                                     // power factor
+  const uint8_t len = sizeof(record);
+  CHECK(hm_grid_profile_valid(record, len));
+  char name[HM_GRID_PROFILE_NAME_SIZE] = "untouched";
+  CHECK(hm_grid_profile_name(record, name) && strcmp(name, "XX - EN 50549-1:2019") == 0);
+  char version[HM_GRID_PROFILE_VERSION_SIZE];
+  hm_grid_profile_version(record, version);
+  CHECK(strcmp(version, "2.0.1") == 0);
+
+  HmGridProfileReader reader(record, len);
+  char section[HM_GRID_SECTION_NAME_SIZE];
+  HmGridProfileItem item;
+  int16_t value = 0;
+  CHECK(reader.next_section(section) && strcmp(section, "Voltage (H/LVRT)") == 0);
+  const int16_t voltages[] = {2300, 1955, 15, 2530, 30};
+  for (int16_t expected : voltages) {
+    CHECK(reader.next_item(&item, &value) && value == expected && item.divider == 10);
+  }
+  CHECK(strcmp(item.name, "HV1 Maximum Trip Time (MTT)") == 0 && strcmp(item.unit, "s") == 0);
+  CHECK(!reader.next_item(&item, &value));
+  CHECK(reader.next_section(section) && strcmp(section, "Island Detection (ID)") == 0);
+  CHECK(reader.next_item(&item, &value) && value == 1 && strcmp(item.unit, "bool") == 0);
+  CHECK(reader.next_section(section) && strcmp(section, "Specified Power Factor (SPF)") == 0);
+  CHECK(reader.next_item(&item, &value) && reader.next_item(&item, &value) && value == -95 && item.divider == 100);
+  CHECK(!reader.next_section(section) && reader.remaining() == 0);
+
+  // A section cut short, with an unknown version or with an unknown id is not read.
+  reader = HmGridProfileReader(record, 15);
+  CHECK(!reader.next_section(section) && reader.remaining() == 11);
+  record[5] = 0x77;
+  reader = HmGridProfileReader(record, len);
+  CHECK(!reader.next_section(section) && reader.remaining() == len - 4);
+  record[4] = 0xF0;
+  reader = HmGridProfileReader(record, len);
+  CHECK(!reader.next_section(section));
+  reader = HmGridProfileReader(record, 5);
+  CHECK(!reader.next_section(section) && reader.remaining() == 1);
+
+  strcpy(name, "untouched");
+  record[1] = 0x99;
+  CHECK(!hm_grid_profile_name(record, name) && strcmp(name, "untouched") == 0);
+  CHECK(!hm_grid_profile_valid(record, 6));
+  memset(record, 0, 4);
+  CHECK(!hm_grid_profile_valid(record, len));
+}
+
 int main() {
   test_dtu_serial();
   test_crc_vectors();
@@ -863,6 +916,7 @@ int main() {
   test_firmware_info();
   test_hardware_info();
   test_hardware_model();
+  test_grid_profile();
   if (g_failures == 0) {
     std::printf("OK: all native protocol tests passed\n");
     return 0;

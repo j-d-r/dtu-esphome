@@ -39,12 +39,12 @@ class HoymilesDtuBase : public PollingComponent {
   };
   enum class ExchangeKind : uint8_t {
     TELEMETRY,
-    DEV_INFO,
+    INFO,  // device info or grid profile
     DEV_CONTROL,
   };
 
   void run_idle_(uint32_t now);
-  // The inverter's pending device info request if it has one, otherwise a telemetry poll.
+  // The inverter's pending device info or grid profile request if it has one, otherwise a telemetry poll.
   void start_request_(HoymilesInverter *inverter, uint32_t now);
   void start_power_limit_request_(uint32_t now);
   void finish_request_(bool success, const char *error, uint32_t now);
@@ -69,7 +69,7 @@ class HoymilesDtuBase : public PollingComponent {
   bool process_response_(uint32_t now);
   // `len` excludes the CRC16. Both return false if the record is not usable.
   bool publish_telemetry_record_(const uint8_t *record, uint8_t len, uint32_t now);
-  bool publish_dev_info_record_(const uint8_t *record, uint8_t len);
+  bool publish_info_record_(const uint8_t *record, uint8_t len);
   // Finishes the exchange if it succeeded or cannot succeed; true when it did.
   bool finish_if_settled_(uint32_t now);
   bool record_needs_retry_() const { return record_crc_error_ || (frames_.received() > 0 && !frames_.complete()); }
@@ -90,9 +90,14 @@ class HoymilesDtuBase : public PollingComponent {
   // Round-robin, so a slow inverter cannot starve the others.
   HoymilesInverter *next_due_inverter_();
   void log_dtu_config_(const char *radio);
+  // Logs the next section of a queued grid profile. One per loop, so that the dozens of lines do not
+  // block the loop or overflow the log connection. False if there is nothing to log.
+  bool log_grid_profile_();
 
   std::vector<HoymilesInverter *> inverters_;
   size_t next_inverter_{0};
+  bool grid_profile_logging_{false};
+  HmGridProfileReader grid_profile_reader_;
   bool poll_without_time_{false};
   GPIOPin *irq_pin_{nullptr};
   uint32_t dtu_serial_{hm_generate_dtu_serial()};

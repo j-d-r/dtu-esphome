@@ -28,6 +28,7 @@ real hardware.
 - [Reading realtime data](#reading-realtime-data)
 - [The realtime record](#the-realtime-record)
 - [Device info](#device-info)
+- [Grid profile](#grid-profile)
 - [Device control](#device-control)
 - [HMS channel change](#hms-channel-change)
 - [Exchange timing](#exchange-timing)
@@ -538,6 +539,28 @@ An inverter that does not know its data yet can send a build year of 2016 or
 earlier, or part number 124097. OpenDTU then asks again, and so does this
 component.
 
+## Grid profile
+
+Data type `02` (`GridOnProFilePara`) returns the grid code the inverter follows.
+The reply has up to nine fragments, 141 bytes with the CRC16:
+
+```
+0A 00 20 01  00 0C 08 FC 07 A3 00 0F 09 E2 00 1E ...
+```
+
+| Offset | Example | Meaning |
+| --- | --- | --- |
+| 0 | `0A 00` | profile, here EN 50549-1:2019 |
+| 2 | `20 01` | profile version, 2.0.1 (two 4-bit digits and a byte) |
+| 4 | `00` | section ID, here voltage limits |
+| 5 | `0C` | section version |
+| 6 | `08 FC` = 2300 | first value of the section, 230.0 V |
+
+The values are signed 16-bit numbers. The section ID and version together decide
+how many there are and what they mean, and the next section follows directly.
+An unknown section therefore makes the rest unreadable. The tables are in
+`components/hoymiles_dtu_base/grid_profile.cpp`.
+
 ## Device control
 
 ### Request: opcode `51`
@@ -681,14 +704,14 @@ again.
 ## Other data types
 
 Opcode `15` can ask for other data types in `[10]`. This component only uses
-`0B`, `00` and `01`. The rest are listed here from Ahoy `hmDefines.h` for reference; their
+`0B`, `00`, `01` and `02`. The rest are listed here from Ahoy `hmDefines.h` for reference; their
 replies are not described in this document.
 
 | `[10]` | Name | Content |
 | --- | --- | --- |
 | `00` | InverterDevInform_Simple | hardware part number and version ([device info](#device-info)) |
 | `01` | InverterDevInform_All | firmware and bootloader versions ([device info](#device-info)) |
-| `02` | GridOnProFilePara | grid profile |
+| `02` | GridOnProFilePara | [grid profile](#grid-profile) |
 | `05` | SystemConfigPara | current power limit, among others |
 | `0B` | RealTimeRunData_Debug | live measurements (this document) |
 | `0C` | RealTimeRunData_Reality | |
@@ -702,7 +725,8 @@ replies are not described in this document.
 | --- | --- |
 | HM serial → address, request framing, CRC8/CRC16, fragments, HM 4-input record | checked against a real HM-1200 |
 | Power limit and confirmation on HM | checked on a real HM-1200 |
-| Device info | from OpenDTU, tested with its two documented replies; not checked on hardware |
+| Device info | from OpenDTU; works on a real HMS-1000 and HMS-2000, not checked on HM or HERF |
+| Grid profile | from OpenDTU; works on a real HMS-1000 and HMS-2000, not checked on HM or HERF |
 | Discovery requests | byte layout from the CCC report captures; not used by this component |
 | HMS telemetry over the CMT2300A | works on a real HMS-1000 and HMS-2000 (EU, 865 MHz); values not compared with another DTU |
 | HMS power limit | from Ahoy and OpenDTU, **not checked on hardware** |

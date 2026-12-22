@@ -66,11 +66,12 @@ Changed 2026-10-25:
   `hoymiles_dtu_rf24/dtu_rf24.{h,cpp}`, and `cmt_hub.{h,cpp}` is now
   `hoymiles_dtu_cmt/dtu_cmt.{h,cpp}`.
 
-Added 2026-12-22 (unit-tested, not yet run against an inverter):
+Added 2026-12-22 (tested on an HMS-1000 and an HMS-2000):
 
 - `text_sensor` keys for OpenDTU's device info: `hardware_model`,
   `hardware_part_number`, `hardware_version`, `firmware_version`,
   `firmware_build_date` and `bootloader_version`.
+- Grid profile: `grid_profile` and `grid_profile_version`, with its limits in the log.
 
 ## Scope
 
