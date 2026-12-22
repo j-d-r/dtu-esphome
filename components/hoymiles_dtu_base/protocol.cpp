@@ -284,16 +284,4 @@ bool hm_parse_realtime_payload(const HmModelLayout &layout, const uint8_t *paylo
   return true;
 }
 
-const char *hm_status_to_string(HmStatus status) {
-  switch (status) {
-    case OFFLINE:
-      return "offline";
-    case ONLINE:
-      return "online";
-    case PRODUCING:
-      return "producing";
-  }
-  return "unknown";
-}
-
 }  // namespace esphome::hoymiles_dtu

@@ -70,12 +70,6 @@ extern const HmModelLayout HERF_1CH_LAYOUT;
 extern const HmModelLayout HERF_2CH_LAYOUT;
 extern const HmModelLayout HERF_4CH_LAYOUT;
 
-enum HmStatus : uint8_t {
-  OFFLINE,
-  ONLINE,
-  PRODUCING,
-};
-
 struct HmChannelData {
   float dc_voltage{0.0f};
   float dc_current{0.0f};
@@ -161,6 +155,5 @@ bool hm_payload_crc_valid(const uint8_t *payload, uint8_t len);
 // `len` excludes the trailing CRC16.
 bool hm_parse_realtime_payload(const HmModelLayout &layout, const uint8_t *payload, uint8_t len,
                                HmTelemetry *telemetry);
-const char *hm_status_to_string(HmStatus status);
 
 }  // namespace esphome::hoymiles_dtu

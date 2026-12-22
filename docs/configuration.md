@@ -149,7 +149,7 @@ Two independent groups, selected by which ID you key the block on:
 text_sensor:
   - platform: hoymiles_dtu_base
     inverter_id: hm1200
-    status: {name: "HM1200 Status"}       # "offline" / "online" / "producing"
+    status: {name: "HM1200 Status"}       # "offline" / "online"
     last_seen: {name: "HM1200 Last Seen"} # time of the last good telemetry
 
   - platform: hoymiles_dtu_base
@@ -169,6 +169,18 @@ for an inverter that has not answered since the ESP started. `last_seen` is
 the UTC time of the last good telemetry (timestamp device class, so Home
 Assistant shows how long ago it was). It stays empty while the ESP's clock is
 not set, which only happens with `poll_without_time`.
+
+## `binary_sensor:` platform
+
+```yaml
+binary_sensor:
+  - platform: hoymiles_dtu_base
+    inverter_id: hm1200
+    producing: {name: "HM1200 Producing"}
+```
+
+`producing` is on while the inverter outputs AC power (power device class). It
+turns off when the inverter is idle, and when it goes offline.
 
 ## Actions
 

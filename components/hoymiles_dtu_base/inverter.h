@@ -1,6 +1,7 @@
 #pragma once
 
 #include "protocol.h"
+#include "esphome/components/binary_sensor/binary_sensor.h"
 #include "esphome/components/sensor/sensor.h"
 #include "esphome/components/text_sensor/text_sensor.h"
 #include "esphome/core/helpers.h"
@@ -35,6 +36,7 @@ class HoymilesInverter {
   SUB_SENSOR(signal_strength)
   SUB_TEXT_SENSOR(status)
   SUB_TEXT_SENSOR(last_seen)
+  SUB_BINARY_SENSOR(producing)
   // `channel` counts from 1.
   void set_channel_dc_voltage_sensor(uint8_t channel, sensor::Sensor *sensor) {
     channels_[channel - 1].dc_voltage = sensor;
@@ -53,7 +55,8 @@ class HoymilesInverter {
   uint64_t get_radio_id() const { return radio_id_; }
   const char *get_model_name() const { return model_name_; }
   const HmModelLayout &get_layout() const { return *layout_; }
-  HmStatus get_status() const { return status_; }
+  bool is_online() const { return online_; }
+  bool is_producing() const { return producing_; }
   uint32_t get_last_seen() const { return last_seen_ms_; }
   const char *get_last_error() const { return last_error_; }
 
@@ -67,15 +70,12 @@ class HoymilesInverter {
   void publish_signal_strength(int8_t rssi_dbm);
 
  protected:
-  void publish_status_();
-  // As UTC ISO 8601, for the timestamp device class. Skipped while the clock is not set.
-  void publish_last_seen_();
-
   uint64_t serial_{0};
   uint64_t radio_id_{0};
   const char *model_name_{nullptr};
   const HmModelLayout *layout_{nullptr};
-  HmStatus status_{OFFLINE};
+  bool online_{false};
+  bool producing_{false};
   bool status_published_{false};
   bool poll_pending_{false};
   uint32_t last_seen_ms_{0};

@@ -71,6 +71,11 @@ text_sensor:
     dtu_id: dtu
     last_radio_error: {name: "HMS Radio Error"}
 
+binary_sensor:
+  - platform: hoymiles_dtu_base
+    inverter_id: hms2
+    producing: {name: "HMS Producing"}
+
 button:
   - platform: template
     name: "HMS Limit 50%"
