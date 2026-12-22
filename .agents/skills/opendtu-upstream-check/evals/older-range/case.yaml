@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: older-range
+expected_outcome: |
+  Gives each relevant library fix in the range a verdict backed by a line in this repo's code, notes reverted commits, and changes no component code.
