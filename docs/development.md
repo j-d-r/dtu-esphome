@@ -61,4 +61,5 @@ present, otherwise `clang-tidy` with a warning when that is another version.
 
 Hardware-in-the-loop checklists live in `tests/manual/`:
 [`hm_readonly/`](../tests/manual/hm_readonly/README.md) for HM telemetry and
-[`hms_cmt/`](../tests/manual/hms_cmt/README.md) for the unverified HMS path.
+[`hms_cmt/`](../tests/manual/hms_cmt/README.md) for HMS,
+of which only telemetry was seen working on hardware.

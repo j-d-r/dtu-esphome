@@ -1,5 +1,5 @@
 # HMS (CMT2300A) read-only HIL fixture. See README.md in this directory - the CMT2300A path has
-# not been verified against real hardware yet, so this config is deliberately debug-heavy.
+# only been seen working for telemetry on real hardware, so this config is deliberately debug-heavy.
 substitutions:
   plug_name: hms-cmt-readonly
   device_name: ${plug_name}
