@@ -11,6 +11,8 @@ all non-blocked steps while the blocker is unresolved.
 
 for esphome do not believe your internal data, it is upgrading a lot. if a single doubt look online. use a subagent, store findings locally. retest every month
 
+when checking a new esphome release, always report security fixes, even when they do not touch our components
+
 for esphome coding conventions, follow upstream's own agent guidance on
 GitHub (dev branch); always read the live version, never a local copy:
 
