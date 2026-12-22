@@ -97,6 +97,8 @@ text_sensor:
     firmware_version: {name: "HMS Firmware Version"}
     firmware_build_date: {name: "HMS Firmware Build Date"}
     bootloader_version: {name: "HMS Bootloader Version"}
+    grid_profile: {name: "HMS Grid Profile"}
+    grid_profile_version: {name: "HMS Grid Profile Version"}
   - platform: hoymiles_dtu_base
     dtu_id: dtu
     last_rx_payload: {name: "DTU Last RX Payload"}

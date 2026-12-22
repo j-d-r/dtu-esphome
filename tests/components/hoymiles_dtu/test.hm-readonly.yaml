@@ -114,6 +114,10 @@ text_sensor:
       name: "HM Firmware Build Date"
     bootloader_version:
       name: "HM Bootloader Version"
+    grid_profile:
+      name: "HM Grid Profile"
+    grid_profile_version:
+      name: "HM Grid Profile Version"
   - platform: hoymiles_dtu_base
     dtu_id: dtu
     last_rx_payload:

@@ -29,6 +29,8 @@ OpenDTU - https://github.com/tbnobody/OpenDTU
   - The part number to model name table (HARDWARE_MODELS) and the device info
     record layouts in components/hoymiles_dtu_base/protocol.cpp, from OpenDTU
     lib/Hoymiles/src/parser/DevInfoParser.cpp (commit 9ea7f065).
+  - The grid profile tables in components/hoymiles_dtu_base/grid_profile.cpp, from
+    OpenDTU lib/Hoymiles/src/parser/GridProfileParser.cpp (commit 9ea7f065).
 
 ESPHome - https://github.com/esphome/esphome
   License: MIT (all files other than ESPHome's C++ runtime sources)

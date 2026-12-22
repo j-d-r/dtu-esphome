@@ -4,6 +4,7 @@
 #include "esphome/core/log.h"
 
 #include <cmath>
+#include <cstring>
 #include <ctime>
 
 namespace esphome::hoymiles_dtu {
@@ -55,22 +56,28 @@ void HoymilesInverter::publish_telemetry(const HmTelemetry &telemetry, uint32_t 
   }
 }
 
-void HoymilesInverter::queue_missing_dev_info() {
+void HoymilesInverter::queue_missing_info() {
   firmware_info_pending_ = !firmware_info_received_ &&
                            (firmware_version_text_sensor_ != nullptr || firmware_build_date_text_sensor_ != nullptr ||
                             bootloader_version_text_sensor_ != nullptr);
   hardware_info_pending_ = !hardware_info_received_ &&
                            (hardware_model_text_sensor_ != nullptr || hardware_part_number_text_sensor_ != nullptr ||
                             hardware_version_text_sensor_ != nullptr);
+  grid_profile_pending_ =
+      grid_profile_len_ == 0 && (grid_profile_text_sensor_ != nullptr || grid_profile_version_text_sensor_ != nullptr);
 }
 
-uint8_t HoymilesInverter::take_dev_info_request() {
+uint8_t HoymilesInverter::take_info_request() {
   if (firmware_info_pending_) {
     firmware_info_pending_ = false;
     return HM_DEV_INFO_ALL;
   }
-  hardware_info_pending_ = false;
-  return HM_DEV_INFO_SIMPLE;
+  if (hardware_info_pending_) {
+    hardware_info_pending_ = false;
+    return HM_DEV_INFO_SIMPLE;
+  }
+  grid_profile_pending_ = false;
+  return HM_GRID_PROFILE;
 }
 
 // 10012 is 1.0.12.
@@ -113,6 +120,32 @@ void HoymilesInverter::publish_hardware_info(const HmHardwareInfo &info) {
     buf_append_printf(buffer, sizeof(buffer), 0, "%02u.%02u", info.version_major, info.version_minor);
     hardware_version_text_sensor_->publish_state(buffer);
   }
+}
+
+bool HoymilesInverter::publish_grid_profile(const uint8_t *record, uint8_t len) {
+  if (len > grid_profile_.size() || !hm_grid_profile_valid(record, len)) {
+    return false;
+  }
+  memcpy(grid_profile_.data(), record, len);
+  grid_profile_len_ = len;
+  char name[HM_GRID_PROFILE_NAME_SIZE] = "unknown";
+  if (!hm_grid_profile_name(record, name)) {
+    ESP_LOGW(TAG, "Inverter %012llX has an unknown grid profile: %02X %02X", serial_, record[0], record[1]);
+  }
+  PUBLISH_STATE(grid_profile_text_sensor_, name);
+  if (grid_profile_version_text_sensor_ != nullptr) {
+    char version[HM_GRID_PROFILE_VERSION_SIZE];
+    hm_grid_profile_version(record, version);
+    grid_profile_version_text_sensor_->publish_state(version);
+  }
+  queue_grid_profile_log();
+  return true;
+}
+
+bool HoymilesInverter::take_grid_profile_log() {
+  const bool pending = grid_profile_log_pending_;
+  grid_profile_log_pending_ = false;
+  return pending;
 }
 
 void HoymilesInverter::publish_signal_strength(int8_t rssi_dbm) { PUBLISH_STATE(signal_strength_sensor_, rssi_dbm); }

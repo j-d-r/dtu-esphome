@@ -157,6 +157,8 @@ text_sensor:
     firmware_version: {name: "HM1200 Firmware Version"}         # 1.0.12
     firmware_build_date: {name: "HM1200 Firmware Build Date"}   # 2021-10-25 18:37:00
     bootloader_version: {name: "HM1200 Bootloader Version"}     # 0.0.1
+    grid_profile: {name: "HM1200 Grid Profile"}                 # DE - DE_VDE4105_2018
+    grid_profile_version: {name: "HM1200 Grid Profile Version"} # 2.0.0
 
   - platform: hoymiles_dtu_base
     dtu_id: dtu_rf24
@@ -183,6 +185,12 @@ empty until the inverter wakes up. Without an answer they are asked for again
 after each poll. `hardware_model` is looked up from the part number. It is
 `unknown` for a part number that OpenDTU does not list either, and the log then
 shows the number. The time zone of `firmware_build_date` is not known.
+
+`grid_profile` is the grid code the inverter follows, read at the same time and
+also named as in OpenDTU. Its voltage and frequency limits, trip times and other
+settings are not entities. With one of the two sensors configured, the hub writes
+them to the log when it receives them and each time a log client connects
+(`esphome logs`), at level `CONFIG`. The profile is only read, never changed.
 
 ## `binary_sensor:` platform
 
