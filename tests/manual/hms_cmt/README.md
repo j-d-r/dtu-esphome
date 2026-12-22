@@ -104,7 +104,7 @@ been seen with a non-zero value.
 
 ## Step 5 — steady state
 
-- `status` becomes `producing`, and `signal_strength` publishes a plausible
+- `status` becomes `online`, `producing` turns on, and `signal_strength` publishes a plausible
   RSSI.
 - Covering the panels makes `status` fall back to `offline` after the timeout,
   and uncovering them recovers without a reboot (this exercises the

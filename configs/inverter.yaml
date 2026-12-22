@@ -45,3 +45,7 @@ text_sensor:
     inverter_id: ${id}
     status: {name: '${name} Status'}
     last_seen: {name: '${name} Last Seen'}
+binary_sensor:
+  - platform: hoymiles_dtu_base
+    inverter_id: ${id}
+    producing: {name: '${name} Producing'}

@@ -95,3 +95,8 @@ text_sensor:
     dtu_id: dtu
     last_rx_payload: {name: "DTU Last RX Payload"}
     last_radio_error: {name: "DTU Last Radio Error"}
+
+binary_sensor:
+  - platform: hoymiles_dtu_base
+    inverter_id: hms
+    producing: {name: "HMS Producing"}

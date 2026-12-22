@@ -17,7 +17,8 @@ void HoymilesInverter::set_serial(uint64_t serial) {
 void HoymilesInverter::publish_telemetry(const HmTelemetry &telemetry, uint32_t now) {
   last_seen_ms_ = now;
   last_error_ = "";
-  status_ = telemetry.ac_power > 0.1f ? PRODUCING : ONLINE;
+  online_ = true;
+  producing_ = telemetry.ac_power > 0.1f;
 
   PUBLISH_STATE(ac_power_sensor_, telemetry.ac_power);
   PUBLISH_STATE(ac_voltage_sensor_, telemetry.ac_voltage);
@@ -38,38 +39,35 @@ void HoymilesInverter::publish_telemetry(const HmTelemetry &telemetry, uint32_t 
     PUBLISH_STATE(sensors.dc_power, in_range ? data.dc_power : NAN);
     PUBLISH_STATE(sensors.yield_today, in_range ? data.yield_today : NAN);
   }
-  publish_status_();
-  publish_last_seen_();
+  status_published_ = true;
+  PUBLISH_STATE(status_text_sensor_, "online");
+  PUBLISH_STATE(producing_binary_sensor_, producing_);
+
+  // As UTC ISO 8601, for the timestamp device class. Skipped while the clock is not set.
+  const std::time_t epoch = std::time(nullptr);
+  if (last_seen_text_sensor_ != nullptr && hm_clock_is_set(epoch)) {
+    std::tm utc;
+    gmtime_r(&epoch, &utc);
+    char buffer[sizeof("2026-01-01T00:00:00Z")];
+    strftime(buffer, sizeof(buffer), "%Y-%m-%dT%H:%M:%SZ", &utc);
+    last_seen_text_sensor_->publish_state(buffer);
+  }
 }
 
 void HoymilesInverter::publish_signal_strength(int8_t rssi_dbm) { PUBLISH_STATE(signal_strength_sensor_, rssi_dbm); }
 
 void HoymilesInverter::mark_offline_if_expired(uint32_t now, uint32_t timeout_ms) {
   // A never-seen inverter (last_seen_ms_ 0) times out counted from boot.
-  if ((status_ == OFFLINE && status_published_) || now - last_seen_ms_ < timeout_ms) {
+  if ((!online_ && status_published_) || now - last_seen_ms_ < timeout_ms) {
     return;
   }
-  status_ = OFFLINE;
+  online_ = false;
+  producing_ = false;
   ESP_LOGI(TAG, "Inverter %012llX offline: no reply for %us (%s)", serial_, static_cast<unsigned>(timeout_ms / 1000),
            last_error_);
-  publish_status_();
-}
-
-void HoymilesInverter::publish_status_() {
   status_published_ = true;
-  PUBLISH_STATE(status_text_sensor_, hm_status_to_string(status_));
-}
-
-void HoymilesInverter::publish_last_seen_() {
-  const std::time_t epoch = std::time(nullptr);
-  if (last_seen_text_sensor_ == nullptr || !hm_clock_is_set(epoch)) {
-    return;
-  }
-  std::tm utc;
-  gmtime_r(&epoch, &utc);
-  char buffer[sizeof("2026-01-01T00:00:00Z")];
-  strftime(buffer, sizeof(buffer), "%Y-%m-%dT%H:%M:%SZ", &utc);
-  last_seen_text_sensor_->publish_state(buffer);
+  PUBLISH_STATE(status_text_sensor_, "offline");
+  PUBLISH_STATE(producing_binary_sensor_, false);
 }
 
 }  // namespace esphome::hoymiles_dtu

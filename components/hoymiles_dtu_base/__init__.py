@@ -18,7 +18,7 @@ from .const import (
 
 # No YAML block of its own: auto-loaded by hoymiles_dtu_rf24 and hoymiles_dtu_cmt.
 CODEOWNERS = ["@j-d-r"]  # Based on @swifty99 work
-AUTO_LOAD = ["sensor", "text_sensor"]
+AUTO_LOAD = ["binary_sensor", "sensor", "text_sensor"]
 
 hoymiles_dtu_ns = cg.esphome_ns.namespace("hoymiles_dtu")
 HoymilesDtuBase = hoymiles_dtu_ns.class_("HoymilesDtuBase", cg.PollingComponent)

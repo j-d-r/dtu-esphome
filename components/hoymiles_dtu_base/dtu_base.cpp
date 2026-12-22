@@ -269,9 +269,10 @@ void HoymilesDtuBase::log_dtu_config_(const char *radio) {
   LOG_UPDATE_INTERVAL(this);
   ESP_LOGCONFIG(TAG, "  DTU serial: 0x%08X", static_cast<unsigned>(dtu_serial_));
   for (auto *inverter : inverters_) {
-    ESP_LOGCONFIG(TAG, "  Inverter serial=%012llX model=%s status=%s last_seen=%us error=%s", inverter->get_serial(),
-                  inverter->get_model_name(), hm_status_to_string(inverter->get_status()),
-                  static_cast<unsigned>(inverter->get_last_seen() / 1000), inverter->get_last_error());
+    ESP_LOGCONFIG(TAG, "  Inverter serial=%012llX model=%s status=%s producing=%s last_seen=%us error=%s",
+                  inverter->get_serial(), inverter->get_model_name(), inverter->is_online() ? "online" : "offline",
+                  YESNO(inverter->is_producing()), static_cast<unsigned>(inverter->get_last_seen() / 1000),
+                  inverter->get_last_error());
   }
 }
 

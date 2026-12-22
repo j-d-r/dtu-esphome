@@ -58,7 +58,7 @@ void HoymilesDtuCmt::dump_config() {
 
 void HoymilesDtuCmt::transmit_first_request(uint32_t now) {
   // An offline inverter may have fallen back to its boot frequency.
-  if (active_inverter_->get_status() == OFFLINE) {
+  if (!active_inverter_->is_online()) {
     transmit_channel_change_(now);
   } else {
     transmit_request(now);

@@ -341,6 +341,7 @@ struct Entities {
   sensor::Sensor signal_strength;
   text_sensor::TextSensor status;
   text_sensor::TextSensor last_seen;
+  binary_sensor::BinarySensor producing;
 };
 
 // One hub with its inverters, driven like ESPHome does: update() every interval, loop() while enabled.
@@ -361,6 +362,7 @@ template<typename Hub> struct Bench {
       inverters[i].set_signal_strength_sensor(&entities[i].signal_strength);
       inverters[i].set_status_text_sensor(&entities[i].status);
       inverters[i].set_last_seen_text_sensor(&entities[i].last_seen);
+      inverters[i].set_producing_binary_sensor(&entities[i].producing);
       hub.add_inverter(&inverters[i]);
     }
     hub.setup();
@@ -409,7 +411,8 @@ static void test_hms_poll_moves_offline_inverter() {
   CHECK_EQ(g_air.sent[1].data[0], OP_TELEMETRY);
   CHECK_EQ(g_air.sent[1].channel, WORK_CHANNEL);
   CHECK(bench.entities[0].ac_power.states == std::vector<float>{330.0f});
-  CHECK(bench.entities[0].status.states == States{"producing"});
+  CHECK(bench.entities[0].status.states == States{"online"});
+  CHECK(bench.entities[0].producing.states == std::vector<bool>{true});
   CHECK(bench.entities[0].signal_strength.states == std::vector<float>{-70.0f});
   CHECK(!g_air.listening);
   CHECK(!bench.hub.test_loop_enabled());
@@ -683,6 +686,7 @@ static void test_inverter_that_never_answers_goes_offline_once() {
   CHECK(bench.entities[0].status.states.empty());
   bench.run(120000);
   CHECK(bench.entities[0].status.states == States{"offline"});
+  CHECK(bench.entities[0].producing.states == std::vector<bool>{false});
   CHECK(bench.entities[0].last_seen.states.empty());
 }
 
@@ -693,9 +697,10 @@ static void test_status_follows_the_inverter() {
   bench.run(35000);  // answers at 15 s (producing) and 30 s (no output)
   fake.powered = false;
   bench.run(50000);
-  CHECK((bench.entities[0].status.states == States{"producing", "online"}));
+  CHECK((bench.entities[0].status.states == States{"online", "online"}));
   bench.run(60000);
-  CHECK((bench.entities[0].status.states == States{"producing", "online", "offline"}));
+  CHECK((bench.entities[0].status.states == States{"online", "online", "offline"}));
+  CHECK((bench.entities[0].producing.states == std::vector<bool>{true, false, false}));
   // EPOCH is 2027-01-15 08:00:00 UTC. Going offline does not move it.
   CHECK((bench.entities[0].last_seen.states == States{"2027-01-15T08:00:15Z", "2027-01-15T08:00:30Z"}));
 
@@ -703,7 +708,7 @@ static void test_status_follows_the_inverter() {
   const int channel_changes = g_air.count(OP_CHANNEL_CHANGE);
   fake.powered = true;
   bench.run(15000);
-  CHECK((bench.entities[0].status.states == States{"producing", "online", "offline", "online"}));
+  CHECK((bench.entities[0].status.states == States{"online", "online", "offline", "online"}));
   CHECK_EQ(g_air.count(OP_CHANNEL_CHANGE), channel_changes + 1);
 }
 
@@ -719,7 +724,7 @@ static void test_offline_timeout_survives_the_clock_rollover() {
   };
   g_now_ms = 0U - 100000;  // millis() restarts from 0 after 49.7 days
   bench.run(40000);
-  CHECK(bench.entities[0].status.states.back() == "producing");
+  CHECK(bench.entities[0].status.states.back() == "online");
   const int before = offline_count();
   bench.run(100000);
   CHECK(g_now_ms < 100000);

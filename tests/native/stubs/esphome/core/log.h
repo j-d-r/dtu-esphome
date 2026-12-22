@@ -23,5 +23,6 @@ void test_log(char level, const char *format, ...);
     ESP_LOGD(tag, format, __VA_ARGS__ __VA_OPT__(, )::esphome::format_hex_pretty_to(hex_buf, data, len)); \
   } while (0)
 #define ESP_LOGCONFIG(tag, ...) ::esphome::test_log('C', __VA_ARGS__)
+#define YESNO(b) ((b) ? "YES" : "NO")
 #define LOG_PIN(prefix, pin) (void) (pin)
 #define LOG_UPDATE_INTERVAL(component) (void) (component)
