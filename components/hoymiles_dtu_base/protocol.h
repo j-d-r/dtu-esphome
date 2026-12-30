@@ -92,6 +92,7 @@ struct HmTelemetry {
   float ac_voltage{0.0f};
   float ac_current{0.0f};
   float ac_power{0.0f};
+  float dc_power{0.0f};  // of all inputs
   float ac_frequency{0.0f};
   float reactive_power{0.0f};
   float power_factor{0.0f};

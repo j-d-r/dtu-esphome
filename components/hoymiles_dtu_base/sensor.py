@@ -48,6 +48,7 @@ from .const import (
     CONF_DC_CURRENT,
     CONF_DC_POWER,
     CONF_DC_VOLTAGE,
+    CONF_EFFICIENCY,
     CONF_INVERTER_ID,
     CONF_POWER_LIMIT,
     CONF_YIELD_TODAY,
@@ -89,6 +90,11 @@ SENSOR_TYPES = {
         unit_of_measurement=UNIT_EMPTY,
         accuracy_decimals=2,
         device_class=DEVICE_CLASS_POWER_FACTOR,
+        state_class=STATE_CLASS_MEASUREMENT,
+    ),
+    CONF_EFFICIENCY: sensor.sensor_schema(
+        unit_of_measurement=UNIT_PERCENT,
+        accuracy_decimals=1,
         state_class=STATE_CLASS_MEASUREMENT,
     ),
     CONF_TEMPERATURE: sensor.sensor_schema(

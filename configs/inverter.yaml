@@ -45,6 +45,7 @@ sensor:
     ac_frequency: {name: '${name} AC Frequency'}
     reactive_power: {name: '${name} Reactive Power'}
     power_factor: {name: '${name} Power Factor'}
+    efficiency: {name: '${name} Efficiency'}
     temperature: {name: '${name} Temperature'}
     yield_today: {name: '${name} Yield Today'}
     yield_total: {name: '${name} Yield Total'}

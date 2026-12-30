@@ -69,6 +69,7 @@ sensor:
     ac_frequency: {name: "HMS AC Frequency"}
     reactive_power: {name: "HMS Reactive Power"}
     power_factor: {name: "HMS Power Factor"}
+    efficiency: {name: "HMS Efficiency"}
     temperature: {name: "HMS Temperature"}
     yield_today: {name: "HMS Yield Today"}
     yield_total: {name: "HMS Yield Total"}

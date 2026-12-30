@@ -278,16 +278,12 @@ bool HoymilesDtuBase::publish_telemetry_record_(const uint8_t *record, uint8_t l
     record_error_ = "record does not match model";
     return false;
   }
-  float dc_power = 0.0f;
-  for (uint8_t c = 0; c < active_inverter_->get_layout().channel_count; c++) {
-    dc_power += telemetry.channels[c].dc_power;
-  }
   ESP_LOGI(TAG,
            "Telemetry %012llX: AC %.1fV %.2fHz %.1fW %.2fA %.1fvar pf=%.2f | DC %.1fW | %.1f°C | "
            "YieldToday %.0fWh YieldTotal %.3fkWh | evt=%u",
            active_inverter_->get_serial(), telemetry.ac_voltage, telemetry.ac_frequency, telemetry.ac_power,
-           telemetry.ac_current, telemetry.reactive_power, telemetry.power_factor, dc_power, telemetry.temperature,
-           telemetry.yield_today, telemetry.yield_total, telemetry.event_code);
+           telemetry.ac_current, telemetry.reactive_power, telemetry.power_factor, telemetry.dc_power,
+           telemetry.temperature, telemetry.yield_today, telemetry.yield_total, telemetry.event_code);
   active_inverter_->publish_telemetry(telemetry, now);
   active_inverter_->queue_missing_info(now);
   record_published();

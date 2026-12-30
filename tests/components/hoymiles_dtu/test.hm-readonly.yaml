@@ -51,6 +51,8 @@ sensor:
       name: "HM AC Current"
     ac_frequency:
       name: "HM AC Frequency"
+    efficiency:
+      name: "HM Efficiency"
     temperature:
       name: "HM Temperature"
     yield_today:

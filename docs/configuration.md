@@ -111,6 +111,7 @@ sensor:
     ac_frequency: {name: "HM1200 AC Frequency"}
     reactive_power: {name: "HM1200 Reactive Power"}
     power_factor: {name: "HM1200 Power Factor"}
+    efficiency: {name: "HM1200 Efficiency"}
     temperature: {name: "HM1200 Temperature"}
     yield_today: {name: "HM1200 Yield Today"}
     yield_total: {name: "HM1200 Yield Total"}
@@ -137,6 +138,9 @@ per model). The build warns, without failing, when they don't match:
 Channels may be spread over several `sensor:` entries for the same
 `inverter_id` (the `configs/` packages do that); the check looks at all of them
 together and reports once per inverter.
+
+`efficiency` is the AC power in percent of the power of all DC inputs, as OpenDTU
+calculates it. It is 0 while there is no DC power.
 
 `power_limit` is the limit the inverter uses, in percent of its rated power. It is
 read after the first good telemetry and then every two minutes. A limit set with

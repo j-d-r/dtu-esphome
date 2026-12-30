@@ -291,6 +291,7 @@ bool hm_parse_realtime_payload(const HmModelLayout &layout, const uint8_t *paylo
     out.channels[c].dc_power = encode_value<uint16_t>(&payload[ch.dc_power]) / 10.0f;
     out.channels[c].yield_today = encode_value<uint16_t>(&payload[ch.yield_today]);
     out.channels[c].yield_total = encode_value<uint32_t>(&payload[ch.yield_total]) / 1000.0f;
+    out.dc_power += out.channels[c].dc_power;
     out.yield_today += out.channels[c].yield_today;
     out.yield_total += out.channels[c].yield_total;
   }

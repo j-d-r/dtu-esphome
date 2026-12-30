@@ -750,6 +750,29 @@ static void test_offline_timeout_survives_the_clock_rollover() {
   CHECK_EQ(offline_count(), before + 1);
 }
 
+// AC over DC power in percent, and 0 without DC power.
+static void test_efficiency() {
+  Bytes record(HMS_2CH_LAYOUT.record_len);
+  const auto put = [&record](uint8_t offset, uint16_t value) {
+    record[offset] = value >> 8;
+    record[offset + 1] = value & 0xFF;
+  };
+  FakeInverter fake(HMS_SERIAL);
+  fake.fragments = make_fragments(HMS_SERIAL, record);
+  HmsBench bench(HMS_2CH_LAYOUT, {&fake});
+  sensor::Sensor efficiency;
+  bench.inverters[0].set_efficiency_sensor(&efficiency);
+  bench.run_poll();
+  CHECK(efficiency.states == std::vector<float>{0.0f});
+  put(HMS_2CH_LAYOUT.channels[0].dc_power, 1200);
+  put(HMS_2CH_LAYOUT.channels[1].dc_power, 800);
+  put(HMS_2CH_LAYOUT.ac_power, 1900);
+  fake.fragments = make_fragments(HMS_SERIAL, record);
+  bench.run_poll();
+  CHECK_EQ(efficiency.states.size(), 2);
+  CHECK(std::fabs(efficiency.states.back() - 95.0f) < 0.01f);
+}
+
 // A sensor for an input the model does not have reports unknown, not the 0 it decodes to.
 static void test_missing_inputs_report_unknown() {
   FakeInverter fake(HMS_SERIAL);
@@ -1438,6 +1461,7 @@ int main(int argc, char **argv) {
   RUN(test_inverter_that_never_answers_goes_offline_once);
   RUN(test_status_follows_the_inverter);
   RUN(test_offline_timeout_survives_the_clock_rollover);
+  RUN(test_efficiency);
   RUN(test_missing_inputs_report_unknown);
   RUN(test_every_value_reaches_its_sensor);
   RUN(test_hms_dev_info_is_read_once);

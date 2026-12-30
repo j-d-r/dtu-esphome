@@ -31,6 +31,7 @@ class HoymilesInverter {
   SUB_SENSOR(ac_frequency)
   SUB_SENSOR(reactive_power)
   SUB_SENSOR(power_factor)
+  SUB_SENSOR(efficiency)
   SUB_SENSOR(temperature)
   SUB_SENSOR(yield_today)
   SUB_SENSOR(yield_total)

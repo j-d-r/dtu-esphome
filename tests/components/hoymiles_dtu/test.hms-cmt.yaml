@@ -50,6 +50,7 @@ sensor:
     ac_power: {name: "HMS AC Power"}
     ac_voltage: {name: "HMS AC Voltage"}
     ac_frequency: {name: "HMS AC Frequency"}
+    efficiency: {name: "HMS Efficiency"}
     temperature: {name: "HMS Temperature"}
     yield_today: {name: "HMS Yield Today"}
     yield_total: {name: "HMS Yield Total"}

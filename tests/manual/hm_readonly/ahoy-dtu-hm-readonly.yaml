@@ -64,6 +64,7 @@ sensor:
     ac_frequency: {name: "HM AC Frequency"}
     reactive_power: {name: "HM Reactive Power"}
     power_factor: {name: "HM Power Factor"}
+    efficiency: {name: "HM Efficiency"}
     temperature: {name: "HM Temperature"}
     yield_today: {name: "HM Yield Today"}
     yield_total: {name: "HM Yield Total"}

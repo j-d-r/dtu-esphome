@@ -81,6 +81,7 @@ Added 2026-12-30 (unit-tested, not yet run against an inverter):
   radio module.
 - `sensor` key `power_limit`: the limit the inverter uses, read back from it.
 - `sensor` key `yield_total` for each DC input.
+- `sensor` key `efficiency`: AC power over the power of all DC inputs.
 
 ## Scope
 

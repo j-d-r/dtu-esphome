@@ -32,6 +32,8 @@ void HoymilesInverter::publish_telemetry(const HmTelemetry &telemetry, uint32_t 
   PUBLISH_STATE(ac_frequency_sensor_, telemetry.ac_frequency);
   PUBLISH_STATE(reactive_power_sensor_, telemetry.reactive_power);
   PUBLISH_STATE(power_factor_sensor_, telemetry.power_factor);
+  PUBLISH_STATE(efficiency_sensor_,
+                telemetry.dc_power > 0.0f ? telemetry.ac_power / telemetry.dc_power * 100.0f : 0.0f);
   PUBLISH_STATE(temperature_sensor_, telemetry.temperature);
   PUBLISH_STATE(yield_today_sensor_, telemetry.yield_today);
   PUBLISH_STATE(yield_total_sensor_, telemetry.yield_total);
