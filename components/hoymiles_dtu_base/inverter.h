@@ -41,7 +41,9 @@ class HoymilesInverter {
   SUB_SENSOR(signal_strength)
   SUB_TEXT_SENSOR(status)
   SUB_TEXT_SENSOR(last_seen)
+#ifdef USE_HOYMILES_LAST_ALARM
   SUB_TEXT_SENSOR(last_alarm)
+#endif
   SUB_TEXT_SENSOR(hardware_model)
   SUB_TEXT_SENSOR(hardware_part_number)
   SUB_TEXT_SENSOR(hardware_version)
@@ -104,8 +106,10 @@ class HoymilesInverter {
   void publish_power_limit(float percent, uint32_t now);
   // The inverter accepted a new power limit.
   void power_limit_accepted(uint16_t percent, uint32_t now);
+#ifdef USE_HOYMILES_LAST_ALARM
   // False if the record is not valid.
   bool publish_alarm_log(const uint8_t *record, uint8_t len);
+#endif
   // Takes a valid record.
   void publish_grid_profile(const uint8_t *record);
   // Asks for it once more, with or without a sensor, so that the hub logs it.
@@ -136,9 +140,11 @@ class HoymilesInverter {
   bool grid_profile_pending_{false};
   bool grid_profile_received_{false};
   uint16_t event_count_{0};
+#ifdef USE_HOYMILES_LAST_ALARM
   uint32_t alarm_log_event_count_{UINT32_MAX};  // event_count_ when the log was read, UINT32_MAX before
-  uint32_t power_limit_ms_{0};                  // when it was last read or set
-  uint32_t power_limit_wait_ms_{0};             // from then until it is read again
+#endif
+  uint32_t power_limit_ms_{0};       // when it was last read or set
+  uint32_t power_limit_wait_ms_{0};  // from then until it is read again
   uint32_t last_seen_ms_{0};
   const char *last_error_{"never polled"};
   std::array<HmChannelSensors, HM_MAX_CHANNELS> channels_{};

@@ -207,7 +207,8 @@ empty when the log holds no alarm; inverter starts and time calibrations do not
 count. The log is read after the first good telemetry and each time the inverter's
 event count changes. Its times are not decoded: the whole log goes to the ESP's log
 in hex, at level `DEBUG`. See
-[the protocol notes](hoymiles-protocol.md#alarm-log) for the layout.
+[the protocol notes](hoymiles-protocol.md#alarm-log) for the layout. The code and
+texts for it are only in the firmware when an inverter has this sensor.
 
 The `hardware_*`, `firmware_*` and `bootloader_version` values are the device
 info OpenDTU shows, in the same format. The inverter is asked for them after

@@ -74,6 +74,8 @@ CLANG_FLAGS = [
     "-DCLANG_TIDY",
     "-D_GLIBCXX_HAVE_TLS",
     "-Ddeprecated(x)=",
+    # Written like in ESPHome's defines.h, which may define it as well.
+    "-DUSE_HOYMILES_LAST_ALARM=",
 ]
 
 

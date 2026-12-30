@@ -34,7 +34,7 @@ def test_extra_informations_are_optional(esphome):
         stderr=subprocess.STDOUT,
         check=False,
     )
-    for name in ("Hardware Model", "Firmware Version"):
+    for name in ("Last Alarm", "Hardware Model", "Firmware Version"):
         assert f"name: HM1200 {name}" in result.stdout
         assert f"name: HM400 {name}" not in result.stdout
         assert f"name: HMS800 {name}" not in result.stdout

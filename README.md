@@ -186,9 +186,10 @@ entities. Its `channels:` must be the model's DC-input count (1, 2 or 4, the
 how many DC channel entities are created. Its `name:` prefixes the entity names
 and is the model name in the logs.
 
-Add `extra_informations: true` to an inverter's `vars:` to also get its hardware
-model and part number, its firmware build date, and the versions of its hardware,
-firmware, bootloader, radio module and grid profile. They are left out by default.
+Add `extra_informations: true` to an inverter's `vars:` to also get its last alarm,
+its hardware model and part number, its firmware build date, and the versions of its
+hardware, firmware, bootloader, radio module and grid profile. They are left out by
+default.
 
 Add `panel_power: 440` to get an irradiation sensor for each DC input: its power in
 percent of that of its panels, here 440 Wp. For an input with other panels, add

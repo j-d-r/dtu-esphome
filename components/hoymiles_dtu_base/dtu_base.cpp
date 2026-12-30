@@ -248,11 +248,13 @@ bool HoymilesDtuBase::publish_info_record_(const uint8_t *record, uint8_t len, u
       active_inverter_->publish_power_limit(percent, now);
       return true;
     }
+#ifdef USE_HOYMILES_LAST_ALARM
   } else if (request_data_type_ == HM_ALARM_LOG) {
     if (active_inverter_->publish_alarm_log(record, len)) {
       log_record_("Alarm log", record, len);
       return true;
     }
+#endif
   } else if (hm_grid_profile_valid(record, len)) {
     active_inverter_->publish_grid_profile(record);
     log_record_("Grid profile", record, len);

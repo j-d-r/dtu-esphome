@@ -1,5 +1,7 @@
 #pragma once
 
+#include "esphome/core/defines.h"
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -211,10 +213,12 @@ bool hm_grid_profile_valid(const uint8_t *record, uint8_t len);
 // The next two take a valid record. False if the profile is not known.
 bool hm_grid_profile_name(const uint8_t *record, char (&name)[HM_GRID_PROFILE_NAME_SIZE]);
 void hm_grid_profile_version(const uint8_t *record, char (&version)[HM_GRID_PROFILE_VERSION_SIZE]);
+#ifdef USE_HOYMILES_LAST_ALARM
 // Id of the newest alarm in an HM_ALARM_LOG reply, 0 if there is none. Inverter starts and time
 // calibrations do not count. `len` excludes the CRC16. False for a record that is too short.
 bool hm_parse_last_alarm(const uint8_t *record, uint8_t len, uint16_t *id);
 // "Unknown alarm <id>" if the id is not known.
 void hm_alarm_text(uint16_t id, char (&text)[HM_ALARM_TEXT_SIZE]);
+#endif
 
 }  // namespace esphome::hoymiles_dtu

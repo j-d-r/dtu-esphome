@@ -74,7 +74,9 @@ void HoymilesInverter::queue_missing_info(uint32_t now) {
                             hardware_version_text_sensor_ != nullptr);
   rf_info_pending_ = rf_info_tries_left_ != 0 &&
                      (rf_hardware_version_text_sensor_ != nullptr || rf_firmware_version_text_sensor_ != nullptr);
+#ifdef USE_HOYMILES_LAST_ALARM
   alarm_log_pending_ = last_alarm_text_sensor_ != nullptr && event_count_ != alarm_log_event_count_;
+#endif
   power_limit_pending_ = power_limit_sensor_ != nullptr && now - power_limit_ms_ >= power_limit_wait_ms_;
   grid_profile_pending_ = grid_profile_requested_ ||
                           (!grid_profile_received_ &&
@@ -96,10 +98,12 @@ uint8_t HoymilesInverter::take_info_request() {
     rf_info_tries_left_--;
     return HM_RF_INFO;
   }
+#ifdef USE_HOYMILES_LAST_ALARM
   if (alarm_log_pending_) {
     alarm_log_pending_ = false;
     return HM_ALARM_LOG;
   }
+#endif
   if (power_limit_pending_) {
     power_limit_pending_ = false;
     return HM_SYSTEM_CONFIG;
@@ -177,6 +181,7 @@ void HoymilesInverter::power_limit_accepted(uint16_t percent, uint32_t now) {
   power_limit_pending_ = false;
 }
 
+#ifdef USE_HOYMILES_LAST_ALARM
 bool HoymilesInverter::publish_alarm_log(const uint8_t *record, uint8_t len) {
   uint16_t id;
   if (!hm_parse_last_alarm(record, len, &id)) {
@@ -190,6 +195,7 @@ bool HoymilesInverter::publish_alarm_log(const uint8_t *record, uint8_t len) {
   PUBLISH_STATE(last_alarm_text_sensor_, text);
   return true;
 }
+#endif
 
 void HoymilesInverter::publish_grid_profile(const uint8_t *record) {
   grid_profile_received_ = true;

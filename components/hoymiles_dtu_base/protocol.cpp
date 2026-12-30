@@ -431,6 +431,7 @@ void hm_grid_profile_version(const uint8_t *record, char (&version)[HM_GRID_PROF
   buf_append_printf(version, sizeof(version), 0, "%u.%u.%u", record[2] >> 4, record[2] & 0x0F, record[3]);
 }
 
+#ifdef USE_HOYMILES_LAST_ALARM
 static constexpr uint8_t ALARM_LOG_HEADER_LEN = 2;
 static constexpr uint8_t ALARM_LOG_ENTRY_LEN = 12;
 static constexpr uint16_t ALARM_ID_MASK = 0x0FFF;  // the other bits are flags
@@ -571,5 +572,6 @@ void hm_alarm_text(uint16_t id, char (&text)[HM_ALARM_TEXT_SIZE]) {
   }
   buf_append_printf(text, sizeof(text), 0, "Unknown alarm %u", id);
 }
+#endif
 
 }  // namespace esphome::hoymiles_dtu

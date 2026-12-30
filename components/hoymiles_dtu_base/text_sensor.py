@@ -90,5 +90,8 @@ async def to_code(config):
         for key in keys:
             if key not in config:
                 continue
+            if key == CONF_LAST_ALARM:
+                # The alarm texts take about 3 KB of flash.
+                cg.add_define("USE_HOYMILES_LAST_ALARM")
             sens = await text_sensor.new_text_sensor(config[key])
             cg.add(getattr(parent, f"set_{key}_text_sensor")(sens))
