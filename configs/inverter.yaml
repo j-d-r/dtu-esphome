@@ -9,6 +9,8 @@
 #   serial:   printed serial number (12 digits), which tells the model family
 #   name:     entity name prefix and model name in the logs, e.g. HM1200
 #   channels: number of DC inputs of the model: 1, 2 or 4
+#   extra_informations: optional, true adds the hardware model and part number, the
+#             firmware build date and all version sensors
 hoymiles_dtu_${type}:
   id: !extend ${dtu_id}
   inverters:
@@ -25,6 +27,12 @@ packages:
   signal_strength: !include
     file: include/signal_strength.inc.yaml
     condition: ${type == 'cmt'}
+    vars:
+      id: ${id}
+      name: ${name}
+  extra_informations: !include
+    file: include/extra_informations.inc.yaml
+    condition: ${extra_informations | default(false)}
     vars:
       id: ${id}
       name: ${name}
@@ -47,16 +55,7 @@ text_sensor:
     status: {name: '${name} Status'}
     last_seen: {name: '${name} Last Seen'}
     last_alarm: {name: '${name} Last Alarm'}
-    hardware_model: {name: '${name} Hardware Model'}
-    hardware_part_number: {name: '${name} Hardware Part Number'}
-    hardware_version: {name: '${name} Hardware Version'}
-    firmware_version: {name: '${name} Firmware Version'}
-    firmware_build_date: {name: '${name} Firmware Build Date'}
-    bootloader_version: {name: '${name} Bootloader Version'}
-    rf_hardware_version: {name: '${name} RF Hardware Version'}
-    rf_firmware_version: {name: '${name} RF Firmware Version'}
     grid_profile: {name: '${name} Grid Profile'}
-    grid_profile_version: {name: '${name} Grid Profile Version'}
 binary_sensor:
   - platform: hoymiles_dtu_base
     inverter_id: ${id}

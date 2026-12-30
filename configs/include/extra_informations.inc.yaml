@@ -1,0 +1,19 @@
+---
+# Hardware, firmware and version sensors of an inverter. Included by configs/inverter.yaml with
+# extra_informations: true; not meant to be included directly.
+#
+# vars:
+#   id:       id of the inverter
+#   name:     entity name prefix
+text_sensor:
+  - platform: hoymiles_dtu_base
+    inverter_id: ${id}
+    hardware_model: {name: '${name} Hardware Model'}
+    hardware_part_number: {name: '${name} Hardware Part Number'}
+    hardware_version: {name: '${name} Hardware Version'}
+    firmware_version: {name: '${name} Firmware Version'}
+    firmware_build_date: {name: '${name} Firmware Build Date'}
+    bootloader_version: {name: '${name} Bootloader Version'}
+    rf_hardware_version: {name: '${name} RF Hardware Version'}
+    rf_firmware_version: {name: '${name} RF Firmware Version'}
+    grid_profile_version: {name: '${name} Grid Profile Version'}
