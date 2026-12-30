@@ -17,6 +17,7 @@ static constexpr uint32_t RX_INITIAL_PENDULUM_MS = 85;
 static constexpr uint32_t RX_CHANNEL_DWELL_MS = 5;
 
 void HoymilesDtuRf24::setup() {
+  HoymilesDtuBase::setup();
   setup_irq_pin_(gpio::INTERRUPT_FALLING_EDGE);
   if (!irq_attached_()) {
     ESP_LOGW(TAG, "IRQ pin is %s; using high-frequency polling fallback during exchanges",

@@ -19,6 +19,12 @@ void HoymilesDtuBase::set_inverter_power_limit(HoymilesInverter *inverter, HmPow
   this->enable_loop();
 }
 
+void HoymilesDtuBase::setup() {
+  for (auto *inverter : inverters_) {
+    inverter->publish_default_power_limit();
+  }
+}
+
 void HoymilesDtuBase::update() {
   const uint32_t now = millis();
   const uint32_t offline_timeout_ms = this->get_update_interval() * 4;

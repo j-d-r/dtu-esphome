@@ -15,6 +15,7 @@ static constexpr uint8_t MAX_TX_ATTEMPTS = 3;
 static constexpr uint8_t MAX_RECORD_ATTEMPTS = 2;
 
 void HoymilesDtuCmt::setup() {
+  HoymilesDtuBase::setup();
   // The codegen has checked the frequency against the region's band.
   const HmCmtRegion region = radio_.get_region();
   work_channel_ = Cmt2300a::channel_from_frequency(

@@ -261,7 +261,9 @@ steps of 1%, at runtime. Each inverter of a hub can have one.
   restarts, which may be every night.
 
 It shows the limit the inverter uses, like the `power_limit` sensor, which it does
-not need: a new value only shows once the inverter has accepted it. A limit that
+not need: a new value only shows once the inverter has accepted it. After a start of
+the ESP it shows 100% until the inverter has answered; this is not sent, and the
+sensor stays unknown until then. A limit that
 fails, e.g. because the inverter is off at night, is not sent again later;
 `last_radio_error` and the log give the reason.
 

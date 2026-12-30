@@ -32,6 +32,8 @@ class HoymilesDtuBase : public PollingComponent {
   }
   void set_inverter_power_limit(HoymilesInverter *inverter, HmPowerLimit limit);
 
+  // Overrides must call the base.
+  void setup() override;
   // Queues a poll of every inverter; loop() runs them one exchange at a time and disables itself
   // when idle, so anything that queues work must enable it.
   void update() override;

@@ -1258,6 +1258,26 @@ static void test_power_limit_number_shows_the_limit_in_use() {
   CHECK_EQ(limit.states.size(), 1);
 }
 
+static void test_power_limit_number_defaults_to_100() {
+  FakeInverter fake(HMS_SERIAL);
+  fake.powered = false;
+  fake.dev_info[HM_SYSTEM_CONFIG] = make_fragments(HMS_SERIAL, power_limit_record(400));
+  HmsBench bench(HMS_2CH_LAYOUT, {&fake});
+  number::Number limit;
+  sensor::Sensor sensor;
+  bench.inverters[0].set_power_limit_number(&limit);
+  bench.inverters[0].set_power_limit_sensor(&sensor);
+  bench.hub.setup();
+  bench.run_poll();
+  CHECK(limit.states == std::vector<float>{100.0f});
+  CHECK(sensor.states.empty());
+  CHECK_EQ(g_air.count(OP_POWER_LIMIT), 0);  // only shown, not sent
+  fake.powered = true;
+  bench.run_poll();
+  CHECK((limit.states == std::vector<float>{100.0f, 40.0f}));
+  CHECK(sensor.states == std::vector<float>{40.0f});
+}
+
 // --- Record assembly ----------------------------------------------------------------------------
 
 static void test_fragments_in_any_order_and_twice() {
@@ -1555,6 +1575,7 @@ int main(int argc, char **argv) {
   RUN(test_rf_info_is_given_up);
   RUN(test_power_limit_is_read);
   RUN(test_power_limit_number_shows_the_limit_in_use);
+  RUN(test_power_limit_number_defaults_to_100);
   RUN(test_fragments_in_any_order_and_twice);
   RUN(test_missing_fragment_is_requested_again);
   RUN(test_incomplete_record_gives_up);

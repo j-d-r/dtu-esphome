@@ -120,6 +120,12 @@ class HoymilesInverter {
   void publish_hardware_info(const HmHardwareInfo &info);
   void publish_rf_info(const HmRfInfo &info);
   void publish_power_limit(float percent, uint32_t now);
+  // Shows 100% on the number until the limit is known: without a state it looks like 0%.
+  void publish_default_power_limit() {
+#ifdef USE_NUMBER
+    PUBLISH_STATE(power_limit_number_, 100.0f);
+#endif
+  }
   // Has the hub send it as soon as the radio is free. A newer limit replaces one that still waits.
   void set_power_limit(uint16_t percent, bool persistent);
   void queue_power_limit(HmPowerLimit limit) {
