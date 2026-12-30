@@ -24,6 +24,7 @@ static constexpr uint8_t HM_SINGLE_FRAME = 0x81;
 static constexpr uint8_t HM_DEV_INFO_SIMPLE = 0x00;  // hardware
 static constexpr uint8_t HM_DEV_INFO_ALL = 0x01;     // firmware
 static constexpr uint8_t HM_GRID_PROFILE = 0x02;
+static constexpr uint8_t HM_SYSTEM_CONFIG = 0x05;  // power limit
 static constexpr uint8_t HM_REAL_TIME_RUN_DATA_DEBUG = 0x0B;
 static constexpr uint8_t HM_ALARM_LOG = 0x11;
 static constexpr uint8_t HM_DEV_CTRL_ACTIVE_POWER = 0x0B;
@@ -188,6 +189,8 @@ bool hm_parse_realtime_payload(const HmModelLayout &layout, const uint8_t *paylo
 // values an inverter sends while it does not know them yet.
 bool hm_parse_firmware_info(const uint8_t *payload, uint8_t len, HmFirmwareInfo *info);
 bool hm_parse_hardware_info(const uint8_t *payload, uint8_t len, HmHardwareInfo *info);
+// Reply to HM_SYSTEM_CONFIG. False for another record.
+bool hm_parse_power_limit(const uint8_t *payload, uint8_t len, float *percent);
 // Copies the model name of a part number to `model`. False if the part number is not known.
 bool hm_hardware_model(uint32_t part_number, char (&model)[HM_HARDWARE_MODEL_SIZE]);
 // `len` excludes the CRC16. False for a record without any section or without a profile.

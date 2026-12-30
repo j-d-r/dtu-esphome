@@ -40,6 +40,7 @@ sensor:
     temperature: {name: '${name} Temperature'}
     yield_today: {name: '${name} Yield Today'}
     yield_total: {name: '${name} Yield Total'}
+    power_limit: {name: '${name} Power Limit'}
 text_sensor:
   - platform: hoymiles_dtu_base
     inverter_id: ${id}

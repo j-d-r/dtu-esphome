@@ -10,6 +10,10 @@ namespace esphome::hoymiles_dtu {
 
 static const char *const TAG = "hoymiles_dtu";
 
+// Both as in OpenDTU. Reading a new limit earlier adds an entry to the inverter's event log.
+static constexpr uint32_t POWER_LIMIT_READ_INTERVAL_MS = 2 * 60 * 1000;
+static constexpr uint32_t POWER_LIMIT_READ_AFTER_SET_MS = 4 * 60 * 1000;
+
 void HoymilesInverter::set_serial(uint64_t serial) {
   serial_ = serial;
   radio_id_ = hm_radio_id_from_serial(serial);
@@ -40,6 +44,7 @@ void HoymilesInverter::publish_telemetry(const HmTelemetry &telemetry, uint32_t 
     PUBLISH_STATE(sensors.dc_current, in_range ? data.dc_current : NAN);
     PUBLISH_STATE(sensors.dc_power, in_range ? data.dc_power : NAN);
     PUBLISH_STATE(sensors.yield_today, in_range ? data.yield_today : NAN);
+    PUBLISH_STATE(sensors.yield_total, in_range ? data.yield_total : NAN);
   }
   status_published_ = true;
   PUBLISH_STATE(status_text_sensor_, "online");
@@ -57,7 +62,7 @@ void HoymilesInverter::publish_telemetry(const HmTelemetry &telemetry, uint32_t 
   }
 }
 
-void HoymilesInverter::queue_missing_info() {
+void HoymilesInverter::queue_missing_info(uint32_t now) {
   firmware_info_pending_ = !firmware_info_received_ &&
                            (firmware_version_text_sensor_ != nullptr || firmware_build_date_text_sensor_ != nullptr ||
                             bootloader_version_text_sensor_ != nullptr);
@@ -65,6 +70,7 @@ void HoymilesInverter::queue_missing_info() {
                            (hardware_model_text_sensor_ != nullptr || hardware_part_number_text_sensor_ != nullptr ||
                             hardware_version_text_sensor_ != nullptr);
   alarm_log_pending_ = last_alarm_text_sensor_ != nullptr && event_count_ != alarm_log_event_count_;
+  power_limit_pending_ = power_limit_sensor_ != nullptr && now - power_limit_ms_ >= power_limit_wait_ms_;
   grid_profile_pending_ = grid_profile_requested_ ||
                           (!grid_profile_received_ &&
                            (grid_profile_text_sensor_ != nullptr || grid_profile_version_text_sensor_ != nullptr));
@@ -83,6 +89,10 @@ uint8_t HoymilesInverter::take_info_request() {
   if (alarm_log_pending_) {
     alarm_log_pending_ = false;
     return HM_ALARM_LOG;
+  }
+  if (power_limit_pending_) {
+    power_limit_pending_ = false;
+    return HM_SYSTEM_CONFIG;
   }
   grid_profile_pending_ = false;
   return HM_GRID_PROFILE;
@@ -128,6 +138,18 @@ void HoymilesInverter::publish_hardware_info(const HmHardwareInfo &info) {
     buf_append_printf(buffer, sizeof(buffer), 0, "%02u.%02u", info.version_major, info.version_minor);
     hardware_version_text_sensor_->publish_state(buffer);
   }
+}
+
+void HoymilesInverter::publish_power_limit(float percent, uint32_t now) {
+  power_limit_ms_ = now;
+  power_limit_wait_ms_ = POWER_LIMIT_READ_INTERVAL_MS;
+  PUBLISH_STATE(power_limit_sensor_, percent);
+}
+
+void HoymilesInverter::power_limit_accepted(uint16_t percent, uint32_t now) {
+  publish_power_limit(percent, now);
+  power_limit_wait_ms_ = POWER_LIMIT_READ_AFTER_SET_MS;
+  power_limit_pending_ = false;
 }
 
 bool HoymilesInverter::publish_alarm_log(const uint8_t *record, uint8_t len) {

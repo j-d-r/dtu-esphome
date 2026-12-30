@@ -30,6 +30,7 @@ from esphome.const import (
     UNIT_EMPTY,
     UNIT_HERTZ,
     UNIT_KILOWATT_HOURS,
+    UNIT_PERCENT,
     UNIT_VOLT,
     UNIT_VOLT_AMPS_REACTIVE,
     UNIT_WATT,
@@ -48,6 +49,7 @@ from .const import (
     CONF_DC_POWER,
     CONF_DC_VOLTAGE,
     CONF_INVERTER_ID,
+    CONF_POWER_LIMIT,
     CONF_YIELD_TODAY,
     CONF_YIELD_TOTAL,
 )
@@ -107,6 +109,12 @@ SENSOR_TYPES = {
         device_class=DEVICE_CLASS_ENERGY,
         state_class=STATE_CLASS_TOTAL_INCREASING,
     ),
+    CONF_POWER_LIMIT: sensor.sensor_schema(
+        unit_of_measurement=UNIT_PERCENT,
+        accuracy_decimals=1,
+        state_class=STATE_CLASS_MEASUREMENT,
+        entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
+    ),
     # Only the CMT2300A reports RSSI.
     CONF_SIGNAL_STRENGTH: sensor.sensor_schema(
         unit_of_measurement=UNIT_DECIBEL_MILLIWATT,
@@ -123,6 +131,7 @@ CHANNEL_SENSOR_TYPES = {
     CONF_DC_CURRENT: SENSOR_TYPES[CONF_AC_CURRENT],
     CONF_DC_POWER: SENSOR_TYPES[CONF_AC_POWER],
     CONF_YIELD_TODAY: SENSOR_TYPES[CONF_YIELD_TODAY],
+    CONF_YIELD_TOTAL: SENSOR_TYPES[CONF_YIELD_TOTAL],
 }
 
 CHANNEL_SCHEMA = cv.Schema(

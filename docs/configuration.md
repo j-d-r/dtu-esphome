@@ -114,6 +114,7 @@ sensor:
     temperature: {name: "HM1200 Temperature"}
     yield_today: {name: "HM1200 Yield Today"}
     yield_total: {name: "HM1200 Yield Total"}
+    power_limit: {name: "HM1200 Power Limit"}
     signal_strength: {name: "HM1200 Signal"}   # HMS/CMT2300A only, see below
     channels:
       - number: 1
@@ -121,6 +122,7 @@ sensor:
         dc_current: {name: "HM1200 CH1 DC Current"}
         dc_power: {name: "HM1200 CH1 DC Power"}
         yield_today: {name: "HM1200 CH1 Yield Today"}
+        yield_total: {name: "HM1200 CH1 Yield Total"}
 ```
 
 `channels` is a list of per-DC-input entries; `number` (1-4, **Required**)
@@ -135,6 +137,11 @@ per model). The build warns, without failing, when they don't match:
 Channels may be spread over several `sensor:` entries for the same
 `inverter_id` (the `configs/` packages do that); the check looks at all of them
 together and reports once per inverter.
+
+`power_limit` is the limit the inverter uses, in percent of its rated power. It is
+read after the first good telemetry and then every two minutes. A limit set with
+[the action](#actions) shows as soon as the inverter accepts it, and is checked four
+minutes later: read earlier, it would add an entry to the inverter's event log.
 
 `signal_strength` is the RSSI (dBm) of the last accepted reply. Only the
 CMT2300A reports per-packet RSSI, so on an nRF24 (HM) hub the sensor is created

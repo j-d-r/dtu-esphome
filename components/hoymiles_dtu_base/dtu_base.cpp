@@ -65,6 +65,7 @@ void HoymilesDtuBase::finish_request_(bool success, const char *error, uint32_t 
              power_limit_persistent_ ? "persistent" : "non-persistent", tx_result_,
              success ? "ACCEPTED by inverter" : error);
     if (success) {
+      active_inverter_->power_limit_accepted(power_limit_percent_, now);
       PUBLISH_STATE(last_radio_error_text_sensor_, "");
     } else {
       publish_radio_error_(error);
@@ -208,11 +209,11 @@ bool HoymilesDtuBase::process_response_(uint32_t now) {
     return false;
   }
   const uint8_t record_len = payload_len - 2;  // without the CRC16
-  return exchange_kind_ == ExchangeKind::INFO ? publish_info_record_(payload, record_len)
+  return exchange_kind_ == ExchangeKind::INFO ? publish_info_record_(payload, record_len, now)
                                               : publish_telemetry_record_(payload, record_len, now);
 }
 
-bool HoymilesDtuBase::publish_info_record_(const uint8_t *record, uint8_t len) {
+bool HoymilesDtuBase::publish_info_record_(const uint8_t *record, uint8_t len, uint32_t now) {
   if (request_data_type_ == HM_DEV_INFO_ALL) {
     HmFirmwareInfo info;
     if (hm_parse_firmware_info(record, len, &info)) {
@@ -223,6 +224,12 @@ bool HoymilesDtuBase::publish_info_record_(const uint8_t *record, uint8_t len) {
     HmHardwareInfo info;
     if (hm_parse_hardware_info(record, len, &info)) {
       active_inverter_->publish_hardware_info(info);
+      return true;
+    }
+  } else if (request_data_type_ == HM_SYSTEM_CONFIG) {
+    float percent;
+    if (hm_parse_power_limit(record, len, &percent)) {
+      active_inverter_->publish_power_limit(percent, now);
       return true;
     }
   } else if (request_data_type_ == HM_ALARM_LOG) {
@@ -266,7 +273,7 @@ bool HoymilesDtuBase::publish_telemetry_record_(const uint8_t *record, uint8_t l
            telemetry.ac_current, telemetry.reactive_power, telemetry.power_factor, dc_power, telemetry.temperature,
            telemetry.yield_today, telemetry.yield_total, telemetry.event_code);
   active_inverter_->publish_telemetry(telemetry, now);
-  active_inverter_->queue_missing_info();
+  active_inverter_->queue_missing_info(now);
   record_published();
   return true;
 }

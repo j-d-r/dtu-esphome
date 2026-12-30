@@ -746,12 +746,13 @@ static void test_offline_timeout_survives_the_clock_rollover() {
 static void test_missing_inputs_report_unknown() {
   FakeInverter fake(HMS_SERIAL);
   HmsBench bench(HMS_2CH_LAYOUT, {&fake});
-  sensor::Sensor inputs[HM_MAX_CHANNELS][4];
+  sensor::Sensor inputs[HM_MAX_CHANNELS][5];
   for (uint8_t i = 0; i < HM_MAX_CHANNELS; i++) {
     bench.inverters[0].set_channel_dc_voltage_sensor(i + 1, &inputs[i][0]);
     bench.inverters[0].set_channel_dc_current_sensor(i + 1, &inputs[i][1]);
     bench.inverters[0].set_channel_dc_power_sensor(i + 1, &inputs[i][2]);
     bench.inverters[0].set_channel_yield_today_sensor(i + 1, &inputs[i][3]);
+    bench.inverters[0].set_channel_yield_total_sensor(i + 1, &inputs[i][4]);
   }
   bench.run_poll();
   for (uint8_t i = 0; i < HM_MAX_CHANNELS; i++) {
@@ -792,12 +793,13 @@ static void test_every_value_reaches_its_sensor() {
   inverter.set_temperature_sensor(&temperature);
   inverter.set_yield_today_sensor(&yield_today);
   inverter.set_yield_total_sensor(&yield_total);
-  sensor::Sensor inputs[HM_MAX_CHANNELS][4];
+  sensor::Sensor inputs[HM_MAX_CHANNELS][5];
   for (uint8_t i = 0; i < HM_MAX_CHANNELS; i++) {
     inverter.set_channel_dc_voltage_sensor(i + 1, &inputs[i][0]);
     inverter.set_channel_dc_current_sensor(i + 1, &inputs[i][1]);
     inverter.set_channel_dc_power_sensor(i + 1, &inputs[i][2]);
     inverter.set_channel_yield_today_sensor(i + 1, &inputs[i][3]);
+    inverter.set_channel_yield_total_sensor(i + 1, &inputs[i][4]);
   }
   bench.run_poll();
   check_state("ac_power", bench.entities[0].ac_power, expected.ac_power);
@@ -815,6 +817,7 @@ static void test_every_value_reaches_its_sensor() {
     check_state("dc_current", inputs[i][1], data.dc_current);
     check_state("dc_power", inputs[i][2], data.dc_power);
     check_state("channel yield_today", inputs[i][3], data.yield_today);
+    check_state("channel yield_total", inputs[i][4], data.yield_total);
   }
 }
 
@@ -1055,6 +1058,54 @@ template<typename Hub> static void check_last_alarm(uint64_t serial, const HmMod
 
 static void test_hms_last_alarm() { check_last_alarm<HoymilesDtuCmt>(HMS_SERIAL, HMS_2CH_LAYOUT); }
 static void test_hm_last_alarm() { check_last_alarm<HoymilesDtuRf24>(HM_SERIAL, HM_4CH_LAYOUT); }
+
+// --- Power limit in use -------------------------------------------------------------------------
+
+static Bytes power_limit_record(uint16_t permille) {
+  Bytes record(14);
+  record[2] = permille >> 8;
+  record[3] = permille & 0xFF;
+  return record;
+}
+
+static void test_power_limit_is_read() {
+  FakeInverter fake(HMS_SERIAL);
+  HmsBench bench(HMS_2CH_LAYOUT, {&fake});
+  sensor::Sensor limit;
+  bench.inverters[0].set_power_limit_sensor(&limit);
+  // Without an answer it is asked for again.
+  bench.run_poll();
+  CHECK(limit.states.empty());
+  fake.dev_info[HM_SYSTEM_CONFIG] = make_fragments(HMS_SERIAL, power_limit_record(1000));
+  fake.dev_info_requests.clear();
+  bench.run_poll();
+  CHECK_EQ(limit.states.size(), 1);
+  CHECK(limit.states.back() == 100.0f);
+  // Then every two minutes.
+  bench.run(110000);
+  CHECK_EQ(fake.dev_info_requests.size(), 1);
+  bench.run(20000);
+  CHECK(fake.dev_info_requests == std::vector<uint8_t>(2, HM_SYSTEM_CONFIG));
+
+  // An accepted limit shows at once, and is read four minutes later.
+  bench.hub.radio_set_power_limit(50, false);
+  bench.run(6000);
+  CHECK_EQ(fake.limit_requests, 1);
+  CHECK_EQ(limit.states.size(), 3);
+  CHECK(limit.states.back() == 50.0f);
+  fake.dev_info[HM_SYSTEM_CONFIG] = make_fragments(HMS_SERIAL, power_limit_record(505));
+  bench.run(230000);
+  CHECK_EQ(fake.dev_info_requests.size(), 2);
+  bench.run(25000);
+  CHECK_EQ(fake.dev_info_requests.size(), 3);
+  CHECK(limit.states.back() == 50.5f);
+
+  // A rejected one does not show.
+  fake.limit_status = 1;
+  bench.hub.radio_set_power_limit(20, false);
+  bench.run(6000);
+  CHECK_EQ(limit.states.size(), 4);
+}
 
 // --- Record assembly ----------------------------------------------------------------------------
 
@@ -1344,6 +1395,7 @@ int main(int argc, char **argv) {
   RUN(test_unknown_grid_profile);
   RUN(test_hms_last_alarm);
   RUN(test_hm_last_alarm);
+  RUN(test_power_limit_is_read);
   RUN(test_fragments_in_any_order_and_twice);
   RUN(test_missing_fragment_is_requested_again);
   RUN(test_incomplete_record_gives_up);

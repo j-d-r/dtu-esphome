@@ -67,27 +67,32 @@ sensor:
     temperature: {name: "HM Temperature"}
     yield_today: {name: "HM Yield Today"}
     yield_total: {name: "HM Yield Total"}
+    power_limit: {name: "HM Power Limit"}
     channels:
       - number: 1
         dc_voltage: {name: "HM CH1 DC Voltage"}
         dc_current: {name: "HM CH1 DC Current"}
         dc_power: {name: "HM CH1 DC Power"}
         yield_today: {name: "HM CH1 Yield Today"}
+        yield_total: {name: "HM CH1 Yield Total"}
       - number: 2
         dc_voltage: {name: "HM CH2 DC Voltage"}
         dc_current: {name: "HM CH2 DC Current"}
         dc_power: {name: "HM CH2 DC Power"}
         yield_today: {name: "HM CH2 Yield Today"}
+        yield_total: {name: "HM CH2 Yield Total"}
       - number: 3
         dc_voltage: {name: "HM CH3 DC Voltage"}
         dc_current: {name: "HM CH3 DC Current"}
         dc_power: {name: "HM CH3 DC Power"}
         yield_today: {name: "HM CH3 Yield Today"}
+        yield_total: {name: "HM CH3 Yield Total"}
       - number: 4
         dc_voltage: {name: "HM CH4 DC Voltage"}
         dc_current: {name: "HM CH4 DC Current"}
         dc_power: {name: "HM CH4 DC Power"}
         yield_today: {name: "HM CH4 Yield Today"}
+        yield_total: {name: "HM CH4 Yield Total"}
 
 text_sensor:
   - platform: hoymiles_dtu_base

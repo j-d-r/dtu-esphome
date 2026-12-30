@@ -72,6 +72,7 @@ sensor:
     temperature: {name: "HMS Temperature"}
     yield_today: {name: "HMS Yield Today"}
     yield_total: {name: "HMS Yield Total"}
+    power_limit: {name: "HMS Power Limit"}
     # CMT2300A-only: RSSI of the last accepted reply. The quickest signal-quality read-out.
     signal_strength: {name: "HMS Signal Strength"}
     channels:
@@ -80,11 +81,13 @@ sensor:
         dc_current: {name: "HMS CH1 DC Current"}
         dc_power: {name: "HMS CH1 DC Power"}
         yield_today: {name: "HMS CH1 Yield Today"}
+        yield_total: {name: "HMS CH1 Yield Total"}
       - number: 2
         dc_voltage: {name: "HMS CH2 DC Voltage"}
         dc_current: {name: "HMS CH2 DC Current"}
         dc_power: {name: "HMS CH2 DC Power"}
         yield_today: {name: "HMS CH2 Yield Today"}
+        yield_total: {name: "HMS CH2 Yield Total"}
 
 text_sensor:
   - platform: hoymiles_dtu_base

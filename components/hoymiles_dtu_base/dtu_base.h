@@ -39,7 +39,7 @@ class HoymilesDtuBase : public PollingComponent {
   };
   enum class ExchangeKind : uint8_t {
     TELEMETRY,
-    INFO,  // device info, alarm log or grid profile
+    INFO,  // device info, alarm log, power limit or grid profile
     DEV_CONTROL,
   };
 
@@ -69,7 +69,7 @@ class HoymilesDtuBase : public PollingComponent {
   bool process_response_(uint32_t now);
   // `len` excludes the CRC16. Both return false if the record is not usable.
   bool publish_telemetry_record_(const uint8_t *record, uint8_t len, uint32_t now);
-  bool publish_info_record_(const uint8_t *record, uint8_t len);
+  bool publish_info_record_(const uint8_t *record, uint8_t len, uint32_t now);
   // In hex, at level DEBUG.
   void log_record_(const char *name, const uint8_t *record, uint8_t len);
   // Finishes the exchange if it succeeded or cannot succeed; true when it did.

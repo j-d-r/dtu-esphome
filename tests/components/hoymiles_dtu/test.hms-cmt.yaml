@@ -53,6 +53,7 @@ sensor:
     temperature: {name: "HMS Temperature"}
     yield_today: {name: "HMS Yield Today"}
     yield_total: {name: "HMS Yield Total"}
+    power_limit: {name: "HMS Power Limit"}
     signal_strength: {name: "HMS Signal"}
     channels:
       - number: 1

@@ -16,3 +16,4 @@ sensor:
         dc_current: {name: '${name} CH1 DC Current'}
         dc_power: {name: '${name} CH1 DC Power'}
         yield_today: {name: '${name} CH1 Yield Today'}
+        yield_total: {name: '${name} CH1 Yield Total'}

@@ -28,6 +28,7 @@ real hardware.
 - [Reading realtime data](#reading-realtime-data)
 - [The realtime record](#the-realtime-record)
 - [Device info](#device-info)
+- [Power limit in use](#power-limit-in-use)
 - [Grid profile](#grid-profile)
 - [Alarm log](#alarm-log)
 - [Device control](#device-control)
@@ -540,6 +541,25 @@ An inverter that does not know its data yet can send a build year of 2016 or
 earlier, or part number 124097. OpenDTU then asks again, and so does this
 component.
 
+## Power limit in use
+
+Data type `05` (`SystemConfigPara`) returns the limit that the inverter uses. The
+example is from OpenDTU's `SystemConfigParaParser.cpp`:
+
+```
+00 01 03 E8 00 00 03 E8 00 00 00 00 00 00 │3C F8│
+```
+
+| Offset | Example | Meaning |
+| --- | --- | --- |
+| 0 | `00 01` | unknown |
+| 2 | `03 E8` = 1000 | power limit, 100.0 % |
+| 4 | `00 00 03 E8 00 00 00 00 00 00` | unknown |
+
+The inverter also stores limits above 100 %, which have no effect. According to
+OpenDTU, reading the limit less than four minutes after setting it adds an entry to
+the inverter's event log.
+
 ## Grid profile
 
 Data type `02` (`GridOnProFilePara`) returns the grid code the inverter follows.
@@ -668,7 +688,7 @@ inverter's id (Ahoy checks the id, OpenDTU both).
 
 This reply is a single packet that is not repeated. It can be lost even when
 the command was carried out. To see the limit the inverter actually uses,
-read it back.
+[read it back](#power-limit-in-use).
 
 ## HMS channel change
 
@@ -727,7 +747,7 @@ again.
 ## Other data types
 
 Opcode `15` can ask for other data types in `[10]`. This component only uses
-`0B`, `00`, `01`, `02` and `11`. The rest are listed here from Ahoy `hmDefines.h` for reference; their
+`0B`, `00`, `01`, `02`, `05` and `11`. The rest are listed here from Ahoy `hmDefines.h` for reference; their
 replies are not described in this document.
 
 | `[10]` | Name | Content |
@@ -735,7 +755,7 @@ replies are not described in this document.
 | `00` | InverterDevInform_Simple | hardware part number and version ([device info](#device-info)) |
 | `01` | InverterDevInform_All | firmware and bootloader versions ([device info](#device-info)) |
 | `02` | GridOnProFilePara | [grid profile](#grid-profile) |
-| `05` | SystemConfigPara | current power limit, among others |
+| `05` | SystemConfigPara | [power limit in use](#power-limit-in-use), among others |
 | `0B` | RealTimeRunData_Debug | live measurements (this document) |
 | `0C` | RealTimeRunData_Reality | |
 | `0D`/`0E`/`0F` | RealTimeRunData_A/B/C_Phase | three-phase models |
@@ -750,6 +770,7 @@ replies are not described in this document.
 | Power limit and confirmation on HM | checked on a real HM-1200 |
 | Device info | from OpenDTU; works on a real HMS-1000 and HMS-2000, not checked on HM or HERF |
 | Grid profile | from OpenDTU; works on a real HMS-1000 and HMS-2000, not checked on HM or HERF |
+| Power limit in use | from OpenDTU, **not checked on hardware** |
 | Alarm log | from OpenDTU and the Ahoy wiki, **not checked on hardware** |
 | Discovery requests | byte layout from the CCC report captures; not used by this component |
 | HMS telemetry over the CMT2300A | works on a real HMS-1000 and HMS-2000 (EU, 865 MHz); values not compared with another DTU |

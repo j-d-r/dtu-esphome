@@ -16,18 +16,22 @@ sensor:
         dc_current: {name: '${name} CH1 DC Current'}
         dc_power: {name: '${name} CH1 DC Power'}
         yield_today: {name: '${name} CH1 Yield Today'}
+        yield_total: {name: '${name} CH1 Yield Total'}
       - number: 2
         dc_voltage: {name: '${name} CH2 DC Voltage'}
         dc_current: {name: '${name} CH2 DC Current'}
         dc_power: {name: '${name} CH2 DC Power'}
         yield_today: {name: '${name} CH2 Yield Today'}
+        yield_total: {name: '${name} CH2 Yield Total'}
       - number: 3
         dc_voltage: {name: '${name} CH3 DC Voltage'}
         dc_current: {name: '${name} CH3 DC Current'}
         dc_power: {name: '${name} CH3 DC Power'}
         yield_today: {name: '${name} CH3 Yield Today'}
+        yield_total: {name: '${name} CH3 Yield Total'}
       - number: 4
         dc_voltage: {name: '${name} CH4 DC Voltage'}
         dc_current: {name: '${name} CH4 DC Current'}
         dc_power: {name: '${name} CH4 DC Power'}
         yield_today: {name: '${name} CH4 Yield Today'}
+        yield_total: {name: '${name} CH4 Yield Total'}

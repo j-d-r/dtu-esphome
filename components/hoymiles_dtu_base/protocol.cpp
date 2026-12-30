@@ -3,6 +3,7 @@
 #include "esphome/core/hal.h"
 #include "esphome/core/helpers.h"
 
+#include <algorithm>
 #include <cstring>
 
 #ifdef USE_RP2
@@ -330,6 +331,17 @@ bool hm_parse_hardware_info(const uint8_t *payload, uint8_t len, HmHardwareInfo 
   info->part_number = part_number;
   info->version_major = payload[6];
   info->version_minor = payload[7];
+  return true;
+}
+
+static constexpr uint8_t SYSTEM_CONFIG_LEN = 14;
+
+bool hm_parse_power_limit(const uint8_t *payload, uint8_t len, float *percent) {
+  if (len != SYSTEM_CONFIG_LEN) {
+    return false;
+  }
+  // The inverter also keeps limits above its rated power, which have no effect.
+  *percent = std::min(encode_value<uint16_t>(&payload[2]) / 10.0f, 100.0f);
   return true;
 }
 

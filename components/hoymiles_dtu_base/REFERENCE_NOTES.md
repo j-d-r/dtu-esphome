@@ -502,3 +502,14 @@ The entry number is from the Ahoy wiki, page Protocol.
   may be read after every poll in which that changes.
 - The log is longer than any other record, so `HM_MAX_FRAME_COUNT` went from 10 to 12
   and `HM_MAX_PAYLOAD_SIZE` from 160 to 192.
+
+## Power limit in use, 2026-12-30
+
+From OpenDTU `9ea7f065`: `parser/SystemConfigParaParser.{h,cpp}`,
+`commands/{SystemConfigPara,ActivePowerControl}Command.cpp`, `Hoymiles.{h,cpp}` (when
+it asks).
+
+- Followed: read every two minutes and at least four after an accepted limit, whose
+  value is shown at once; capped at 100 %; a reply of 14 bytes without the CRC16
+  (OpenDTU refuses shorter ones, and cannot store longer ones).
+- Different: only asked for after good telemetry, like the other data here.

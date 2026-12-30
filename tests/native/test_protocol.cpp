@@ -848,6 +848,19 @@ static void test_grid_profile_name() {
   CHECK(hm_grid_profile_name(swiss, name) && strcmp(name, "CH - NA/EEA-NE7 - CH 2020") == 0);
 }
 
+static void test_power_limit_record() {
+  // OpenDTU's documented reply.
+  uint8_t record[] = {0x00, 0x01, 0x03, 0xE8, 0x00, 0x00, 0x03, 0xE8, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+  float percent = -1.0f;
+  CHECK(hm_parse_power_limit(record, sizeof(record), &percent) && percent == 100.0f);
+  put16(record, 2, 705);
+  CHECK(hm_parse_power_limit(record, sizeof(record), &percent) && percent == 70.5f);
+  put16(record, 2, 1200);
+  CHECK(hm_parse_power_limit(record, sizeof(record), &percent) && percent == 100.0f);
+  percent = -1.0f;
+  CHECK(!hm_parse_power_limit(record, sizeof(record) - 1, &percent) && percent == -1.0f);
+}
+
 static void test_last_alarm() {
   // From the Ahoy wiki: a start and two time calibrations. Then alarms: 308 at 09:34:22 from OpenDTU
   // #3218, and 147 with both PM flags, which has the highest number but is not the last entry.
@@ -912,6 +925,7 @@ int main() {
   test_hardware_info();
   test_hardware_model();
   test_grid_profile_name();
+  test_power_limit_record();
   test_last_alarm();
   if (g_failures == 0) {
     std::printf("OK: all native protocol tests passed\n");

@@ -31,6 +31,8 @@ OpenDTU - https://github.com/tbnobody/OpenDTU
     lib/Hoymiles/src/parser/DevInfoParser.cpp (commit 9ea7f065).
   - The grid profile ids (GRID_PROFILE_NAMES) in the same file, from OpenDTU
     lib/Hoymiles/src/parser/GridProfileParser.cpp (commit 9ea7f065).
+  - The power limit record layout in the same file, from OpenDTU
+    lib/Hoymiles/src/parser/SystemConfigParaParser.cpp (commit 9ea7f065).
   - The alarm texts (ALARM_TEXTS) and the alarm log layout in the same file, from
     OpenDTU lib/Hoymiles/src/parser/AlarmLogParser.cpp (commit 9ea7f065).
 
