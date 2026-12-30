@@ -1,6 +1,7 @@
 CONF_DTU_ID = "dtu_id"
 CONF_INVERTER_ID = "inverter_id"
 CONF_INVERTERS = "inverters"
+CONF_LAST_ALARM = "last_alarm"
 CONF_LAST_RADIO_ERROR = "last_radio_error"
 CONF_LAST_RX_PAYLOAD = "last_rx_payload"
 CONF_PERCENT = "percent"

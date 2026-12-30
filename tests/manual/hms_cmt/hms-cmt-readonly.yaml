@@ -99,6 +99,7 @@ text_sensor:
     bootloader_version: {name: "HMS Bootloader Version"}
     grid_profile: {name: "HMS Grid Profile"}
     grid_profile_version: {name: "HMS Grid Profile Version"}
+    last_alarm: {name: "HMS Last Alarm"}
   - platform: hoymiles_dtu_base
     dtu_id: dtu
     last_rx_payload: {name: "DTU Last RX Payload"}

@@ -18,6 +18,7 @@ void HoymilesInverter::set_serial(uint64_t serial) {
 void HoymilesInverter::publish_telemetry(const HmTelemetry &telemetry, uint32_t now) {
   last_seen_ms_ = now;
   last_error_ = "";
+  event_count_ = telemetry.event_code;
   online_ = true;
   producing_ = telemetry.ac_power > 0.1f;
 
@@ -63,6 +64,7 @@ void HoymilesInverter::queue_missing_info() {
   hardware_info_pending_ = !hardware_info_received_ &&
                            (hardware_model_text_sensor_ != nullptr || hardware_part_number_text_sensor_ != nullptr ||
                             hardware_version_text_sensor_ != nullptr);
+  alarm_log_pending_ = last_alarm_text_sensor_ != nullptr && event_count_ != alarm_log_event_count_;
   grid_profile_pending_ = grid_profile_requested_ ||
                           (!grid_profile_received_ &&
                            (grid_profile_text_sensor_ != nullptr || grid_profile_version_text_sensor_ != nullptr));
@@ -77,6 +79,10 @@ uint8_t HoymilesInverter::take_info_request() {
   if (hardware_info_pending_) {
     hardware_info_pending_ = false;
     return HM_DEV_INFO_SIMPLE;
+  }
+  if (alarm_log_pending_) {
+    alarm_log_pending_ = false;
+    return HM_ALARM_LOG;
   }
   grid_profile_pending_ = false;
   return HM_GRID_PROFILE;
@@ -122,6 +128,20 @@ void HoymilesInverter::publish_hardware_info(const HmHardwareInfo &info) {
     buf_append_printf(buffer, sizeof(buffer), 0, "%02u.%02u", info.version_major, info.version_minor);
     hardware_version_text_sensor_->publish_state(buffer);
   }
+}
+
+bool HoymilesInverter::publish_alarm_log(const uint8_t *record, uint8_t len) {
+  uint16_t id;
+  if (!hm_parse_last_alarm(record, len, &id)) {
+    return false;
+  }
+  alarm_log_event_count_ = event_count_;
+  char text[HM_ALARM_TEXT_SIZE] = "";
+  if (id != 0) {
+    hm_alarm_text(id, text);
+  }
+  PUBLISH_STATE(last_alarm_text_sensor_, text);
+  return true;
 }
 
 void HoymilesInverter::publish_grid_profile(const uint8_t *record) {

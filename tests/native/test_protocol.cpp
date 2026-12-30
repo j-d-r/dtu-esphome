@@ -420,11 +420,11 @@ static void test_assembly_limits() {
   CHECK(len == 4 * HM_MAX_FRAME_DATA);
   CHECK(payload[0] == 1 && payload[len - 1] == 4);
   CHECK(!assembler.assemble(payload, 4 * HM_MAX_FRAME_DATA - 1, &len));
-  // Eight overflow the hub's buffer: refused, and nothing is written behind it.
-  static_assert(8 * HM_MAX_FRAME_DATA > HM_MAX_PAYLOAD_SIZE);
+  // Ten overflow the hub's buffer: refused, and nothing is written behind it.
+  static_assert(10 * HM_MAX_FRAME_DATA > HM_MAX_PAYLOAD_SIZE);
   assembler.reset();
-  for (uint8_t id = 1; id <= 8; id++) {
-    assembler.add(make_frame(id, id == 8, HM_MAX_FRAME_DATA, id));
+  for (uint8_t id = 1; id <= 10; id++) {
+    assembler.add(make_frame(id, id == 10, HM_MAX_FRAME_DATA, id));
   }
   CHECK(assembler.complete());
   memset(payload, 0xEE, sizeof(payload));
@@ -848,6 +848,42 @@ static void test_grid_profile_name() {
   CHECK(hm_grid_profile_name(swiss, name) && strcmp(name, "CH - NA/EEA-NE7 - CH 2020") == 0);
 }
 
+static void test_last_alarm() {
+  // From the Ahoy wiki: a start and two time calibrations. Then alarms: 308 at 09:34:22 from OpenDTU
+  // #3218, and 147 with both PM flags, which has the highest number but is not the last entry.
+  const uint8_t record[] = {0x00, 0x01,                                                               // header
+                            0x80, 0x01, 0x00, 0x06, 0x16, 0x98, 0x16, 0x98, 0x00, 0x00, 0x00, 0x00,   // 1
+                            0x80, 0x02, 0x00, 0x07, 0x4F, 0x16, 0x4F, 0x16, 0xFF, 0xFF, 0xFF, 0xDF,   // 2
+                            0xB0, 0x93, 0x00, 0x0A, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00,   // 147
+                            0x01, 0x34, 0x00, 0x09, 0x6A, 0x7E, 0xEB, 0x74, 0x04, 0xC5, 0x0A, 0xD1,   // 308
+                            0x80, 0x02, 0x00, 0x0B, 0x5C, 0xC9, 0x5C, 0xC9, 0xFF, 0xFF, 0xF2, 0x61};  // 2
+  uint16_t id = 99;
+  CHECK(hm_parse_last_alarm(record, sizeof(record), &id) && id == 147);
+  CHECK(hm_parse_last_alarm(record, 2 + 2 * 12, &id) && id == 0);
+  CHECK(hm_parse_last_alarm(record, 2 + 3 * 12 - 1, &id) && id == 0);  // cut short
+  CHECK(hm_parse_last_alarm(&record[24 + 12], 2 + 12, &id) && id == 308);
+  CHECK(hm_parse_last_alarm(record, 2, &id) && id == 0);
+  CHECK(!hm_parse_last_alarm(record, 1, &id));
+
+  char text[HM_ALARM_TEXT_SIZE];
+  const auto check_text = [&text](uint16_t alarm, const char *expected) {
+    memset(text, 'x', sizeof(text));
+    hm_alarm_text(alarm, text);
+    CHECK(strcmp(text, expected) == 0);
+  };
+  check_text(3, "EEPROM reading and writing error during operation");  // first
+  check_text(147, "Grid: Power grid outage");
+  check_text(152, "Grid: Phase angle difference between two phases exceeded 5° >10 times");  // longest
+  check_text(215, "PV-1: Input overvoltage");
+  check_text(308, "INV overcurrent or overvoltage protection failure");
+  check_text(126, "Software error code 126");
+  check_text(309, "Hardware error code 309");
+  check_text(314, "Hardware error code 314");
+  check_text(3004, "Reset");  // last
+  check_text(50, "Unknown alarm 50");
+  check_text(4095, "Unknown alarm 4095");
+}
+
 int main() {
   test_dtu_serial();
   test_crc_vectors();
@@ -876,6 +912,7 @@ int main() {
   test_hardware_info();
   test_hardware_model();
   test_grid_profile_name();
+  test_last_alarm();
   if (g_failures == 0) {
     std::printf("OK: all native protocol tests passed\n");
     return 0;

@@ -39,12 +39,12 @@ class HoymilesDtuBase : public PollingComponent {
   };
   enum class ExchangeKind : uint8_t {
     TELEMETRY,
-    INFO,  // device info or grid profile
+    INFO,  // device info, alarm log or grid profile
     DEV_CONTROL,
   };
 
   void run_idle_(uint32_t now);
-  // The inverter's pending device info or grid profile request if it has one, otherwise a telemetry poll.
+  // The inverter's pending INFO request if it has one, otherwise a telemetry poll.
   void start_request_(HoymilesInverter *inverter, uint32_t now);
   void start_power_limit_request_(uint32_t now);
   void finish_request_(bool success, const char *error, uint32_t now);
@@ -70,6 +70,8 @@ class HoymilesDtuBase : public PollingComponent {
   // `len` excludes the CRC16. Both return false if the record is not usable.
   bool publish_telemetry_record_(const uint8_t *record, uint8_t len, uint32_t now);
   bool publish_info_record_(const uint8_t *record, uint8_t len);
+  // In hex, at level DEBUG.
+  void log_record_(const char *name, const uint8_t *record, uint8_t len);
   // Finishes the exchange if it succeeded or cannot succeed; true when it did.
   bool finish_if_settled_(uint32_t now);
   bool record_needs_retry_() const { return record_crc_error_ || (frames_.received() > 0 && !frames_.complete()); }

@@ -74,6 +74,10 @@ Added 2026-12-22 (tested on an HMS-1000 and an HMS-2000):
 - Grid profile: `grid_profile` and `grid_profile_version`, with the record in hex in the log.
   Decoding its limits took about 6 KB of flash and was removed on 2026-12-30.
 
+Added 2026-12-30 (unit-tested, not yet run against an inverter):
+
+- `text_sensor` key `last_alarm`: the newest alarm in the inverter's event log.
+
 ## Scope
 
 In scope:

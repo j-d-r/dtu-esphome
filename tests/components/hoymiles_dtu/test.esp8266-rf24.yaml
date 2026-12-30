@@ -67,3 +67,4 @@ text_sensor:
     bootloader_version: {name: "HM Bootloader Version"}
     grid_profile: {name: "HM Grid Profile"}
     grid_profile_version: {name: "HM Grid Profile Version"}
+    last_alarm: {name: "HM Last Alarm"}

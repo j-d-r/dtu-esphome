@@ -118,6 +118,8 @@ text_sensor:
       name: "HM Grid Profile"
     grid_profile_version:
       name: "HM Grid Profile Version"
+    last_alarm:
+      name: "HM Last Alarm"
   - platform: hoymiles_dtu_base
     dtu_id: dtu
     last_rx_payload:

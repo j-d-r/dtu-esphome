@@ -397,4 +397,145 @@ void hm_grid_profile_version(const uint8_t *record, char (&version)[HM_GRID_PROF
   buf_append_printf(version, sizeof(version), 0, "%u.%u.%u", record[2] >> 4, record[2] & 0x0F, record[3]);
 }
 
+static constexpr uint8_t ALARM_LOG_HEADER_LEN = 2;
+static constexpr uint8_t ALARM_LOG_ENTRY_LEN = 12;
+static constexpr uint16_t ALARM_ID_MASK = 0x0FFF;  // the other bits are flags
+static constexpr uint16_t ALARM_INVERTER_START = 1;
+static constexpr uint16_t ALARM_TIME_CALIBRATION = 2;
+
+bool hm_parse_last_alarm(const uint8_t *record, uint8_t len, uint16_t *id) {
+  if (len < ALARM_LOG_HEADER_LEN) {
+    return false;
+  }
+  *id = 0;
+  uint16_t newest = 0;
+  for (size_t pos = ALARM_LOG_HEADER_LEN; pos + ALARM_LOG_ENTRY_LEN <= len; pos += ALARM_LOG_ENTRY_LEN) {
+    const uint16_t entry_id = encode_value<uint16_t>(&record[pos]) & ALARM_ID_MASK;
+    const uint16_t number = encode_value<uint16_t>(&record[pos + 2]);  // counts up
+    if (entry_id != 0 && entry_id != ALARM_INVERTER_START && entry_id != ALARM_TIME_CALIBRATION && number >= newest) {
+      *id = entry_id;
+      newest = number;
+    }
+  }
+  return true;
+}
+
+// From OpenDTU's AlarmLogParser.cpp, without the HMT texts and the ids that do not fit ALARM_ID_MASK.
+// One string, "<id> <text>" per alarm, which takes less flash than an array. An empty entry ends it.
+// clang-format off
+static const char ALARM_TEXTS[] PROGMEM =
+    "3 EEPROM reading and writing error during operation\0"
+    "4 Offline\0"
+    "11 Grid voltage surge\0"
+    "12 Grid voltage sharp drop\0"
+    "13 Grid frequency mutation\0"
+    "14 Grid phase mutation\0"
+    "15 Grid transient fluctuation\0"
+    "36 INV overvoltage or overcurrent\0"
+    "46 FB overvoltage\0"
+    "47 FB overcurrent\0"
+    "48 FB clamp overvoltage\0"
+    "49 FB clamp overvoltage\0"
+    "61 Calibration parameter error\0"
+    "62 System configuration parameter error\0"
+    "63 Abnormal power generation data\0"
+    "71 Grid overvoltage load reduction (VW) function enable\0"
+    "72 Power grid over-frequency load reduction (FW) function enable\0"
+    "73 Over-temperature load reduction (TW) function enable\0"
+    "95 PV-1: Module in suspected shadow\0"
+    "96 PV-2: Module in suspected shadow\0"
+    "97 PV-3: Module in suspected shadow\0"
+    "98 PV-4: Module in suspected shadow\0"
+    "121 Over temperature protection\0"
+    "122 Microinverter is suspected of being stolen\0"
+    "123 Locked by remote control\0"
+    "124 Shut down by remote control\0"
+    "125 Grid configuration parameter error\0"
+    "126 Software error code 126\0"
+    "127 Firmware error\0"
+    "128 Hardware configuration error\0"
+    "129 Abnormal bias\0"
+    "130 Offline\0"
+    "141 Grid: Grid overvoltage\0"
+    "142 Grid: 10 min value grid overvoltage\0"
+    "143 Grid: Grid undervoltage\0"
+    "144 Grid: Grid overfrequency\0"
+    "145 Grid: Grid underfrequency\0"
+    "146 Grid: Rapid grid frequency change rate\0"
+    "147 Grid: Power grid outage\0"
+    "148 Grid: Grid disconnection\0"
+    "149 Grid: Island detected\0"
+    "150 DCI exceeded\0"
+    "151 Grid: Severe grid wave distortion\0"
+    "152 Grid: Phase angle difference between two phases exceeded 5° >10 times\0"
+    "181 Abnormal insulation impedance\0"
+    "182 Abnormal grounding\0"
+    "205 MPPT-A: Input overvoltage\0"
+    "206 MPPT-B: Input overvoltage\0"
+    "207 MPPT-A: Input undervoltage\0"
+    "208 MPPT-B: Input undervoltage\0"
+    "209 PV-1: No input\0"
+    "210 PV-2: No input\0"
+    "211 PV-3: No input\0"
+    "212 PV-4: No input\0"
+    "213 MPPT-A: PV-1 & PV-2 abnormal wiring\0"
+    "214 MPPT-B: PV-3 & PV-4 abnormal wiring\0"
+    "215 PV-1: Input overvoltage\0"
+    "216 PV-1: Input undervoltage\0"
+    "217 PV-2: Input overvoltage\0"
+    "218 PV-2: Input undervoltage\0"
+    "219 PV-3: Input overvoltage\0"
+    "220 PV-3: Input undervoltage\0"
+    "221 PV-4: Input overvoltage\0"
+    "222 PV-4: Input undervoltage\0"
+    "223 Grid: Connection attempt failed\0"
+    "301 FB-A: internal short circuit failure\0"
+    "302 FB-B: internal short circuit failure\0"
+    "303 FB-A: overcurrent protection failure\0"
+    "304 FB-B: overcurrent protection failure\0"
+    "305 FB-A: clamp circuit failure\0"
+    "306 FB-B: clamp circuit failure\0"
+    "307 INV power device failure\0"
+    "308 INV overcurrent or overvoltage protection failure\0"
+    "309 Hardware error code 309\0"
+    "310 Hardware error code 310\0"
+    "311 Hardware error code 311\0"
+    "312 Hardware error code 312\0"
+    "313 Hardware error code 313\0"
+    "314 Hardware error code 314\0"
+    "1111 Repeater\0"
+    "2000 Standby\0"
+    "2001 Standby\0"
+    "2002 Standby\0"
+    "2003 Standby\0"
+    "2004 Standby\0"
+    "3001 Reset\0"
+    "3002 Reset\0"
+    "3003 Reset\0"
+    "3004 Reset\0";
+// clang-format on
+
+void hm_alarm_text(uint16_t id, char (&text)[HM_ALARM_TEXT_SIZE]) {
+  const auto *pos = reinterpret_cast<const uint8_t *>(ALARM_TEXTS);
+  uint8_t c = progmem_read_byte(pos++);
+  while (c != '\0') {
+    uint16_t entry_id = 0;
+    for (; c != ' '; c = progmem_read_byte(pos++)) {
+      entry_id = entry_id * 10 + (c - '0');
+    }
+    size_t len = 0;
+    while ((c = progmem_read_byte(pos++)) != '\0') {
+      if (entry_id == id && len < sizeof(text) - 1) {
+        text[len++] = static_cast<char>(c);
+      }
+    }
+    if (entry_id == id) {
+      text[len] = '\0';
+      return;
+    }
+    c = progmem_read_byte(pos++);
+  }
+  buf_append_printf(text, sizeof(text), 0, "Unknown alarm %u", id);
+}
+
 }  // namespace esphome::hoymiles_dtu

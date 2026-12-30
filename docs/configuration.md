@@ -151,6 +151,7 @@ text_sensor:
     inverter_id: hm1200
     status: {name: "HM1200 Status"}       # "offline" / "online"
     last_seen: {name: "HM1200 Last Seen"} # time of the last good telemetry
+    last_alarm: {name: "HM1200 Last Alarm"} # Grid: Grid overvoltage
     hardware_model: {name: "HM1200 Hardware Model"}             # HM-1200-4T
     hardware_part_number: {name: "HM1200 Hardware Part Number"} # 269619201
     hardware_version: {name: "HM1200 Hardware Version"}         # 01.00
@@ -177,6 +178,14 @@ for an inverter that has not answered since the ESP started. `last_seen` is
 the UTC time of the last good telemetry (timestamp device class, so Home
 Assistant shows how long ago it was). It stays empty while the ESP's clock is
 not set, which only happens with `poll_without_time`.
+
+`last_alarm` is the newest alarm in the inverter's event log, with OpenDTU's English
+text, or `Unknown alarm` and its number. It stays after the alarm has ended, and is
+empty when the log holds no alarm; inverter starts and time calibrations do not
+count. The log is read after the first good telemetry and each time the inverter's
+event count changes. Its times are not decoded: the whole log goes to the ESP's log
+in hex, at level `DEBUG`. See
+[the protocol notes](hoymiles-protocol.md#alarm-log) for the layout.
 
 The `hardware_*`, `firmware_*` and `bootloader_version` values are the device
 info OpenDTU shows, in the same format. The inverter is asked for them after

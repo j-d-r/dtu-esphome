@@ -1012,6 +1012,50 @@ static void test_unknown_grid_profile() {
 static void test_hms_grid_profile() { check_grid_profile<HoymilesDtuCmt>(HMS_SERIAL, HMS_2CH_LAYOUT); }
 static void test_hm_grid_profile() { check_grid_profile<HoymilesDtuRf24>(HM_SERIAL, HM_4CH_LAYOUT); }
 
+// --- Alarm log ----------------------------------------------------------------------------------
+
+static void add_alarm(Bytes &log, uint16_t id, uint8_t number) {
+  log.insert(log.end(),
+             {static_cast<uint8_t>(id >> 8), static_cast<uint8_t>(id), 0, number, 0x10, 0, 0, 0, 0, 0, 0, 0});
+}
+
+template<typename Hub> static void check_last_alarm(uint64_t serial, const HmModelLayout &layout) {
+  FakeInverter fake(serial);
+  Bytes record(layout.record_len);
+  fake.fragments = make_fragments(serial, record);
+  Bench<Hub> bench(layout, {&fake});
+  text_sensor::TextSensor alarm;
+  bench.inverters[0].set_last_alarm_text_sensor(&alarm);
+  // Without an answer it is asked for again.
+  bench.run_poll();
+  CHECK(alarm.states.empty());
+  Bytes log = {0, 1};
+  add_alarm(log, 1, 1);
+  fake.dev_info[HM_ALARM_LOG] = make_fragments(serial, log);
+  bench.run_poll();
+  CHECK(alarm.states == States{""});
+  CHECK_EQ(count_log("Alarm log "), 1);
+  // Then only when the event count changes. A full log needs twelve fragments.
+  for (uint8_t number = 2; number <= 15; number++) {
+    add_alarm(log, number == 14 ? 147 : 2, number);
+  }
+  fake.dev_info[HM_ALARM_LOG] = make_fragments(serial, log);
+  CHECK_EQ(fake.dev_info[HM_ALARM_LOG].size(), 12);
+  fake.dev_info_requests.clear();
+  bench.run_poll();
+  CHECK(fake.dev_info_requests.empty());
+  record[layout.event_code + 1] = 15;
+  fake.fragments = make_fragments(serial, record);
+  bench.run_poll();
+  bench.run_poll();
+  CHECK(fake.dev_info_requests == std::vector<uint8_t>{HM_ALARM_LOG});
+  CHECK((alarm.states == States{"", "Grid: Power grid outage"}));
+  CHECK(!bench.hub.test_loop_enabled());
+}
+
+static void test_hms_last_alarm() { check_last_alarm<HoymilesDtuCmt>(HMS_SERIAL, HMS_2CH_LAYOUT); }
+static void test_hm_last_alarm() { check_last_alarm<HoymilesDtuRf24>(HM_SERIAL, HM_4CH_LAYOUT); }
+
 // --- Record assembly ----------------------------------------------------------------------------
 
 static void test_fragments_in_any_order_and_twice() {
@@ -1298,6 +1342,8 @@ int main(int argc, char **argv) {
   RUN(test_hm_grid_profile);
   RUN(test_grid_profile_sensors);
   RUN(test_unknown_grid_profile);
+  RUN(test_hms_last_alarm);
+  RUN(test_hm_last_alarm);
   RUN(test_fragments_in_any_order_and_twice);
   RUN(test_missing_fragment_is_requested_again);
   RUN(test_incomplete_record_gives_up);

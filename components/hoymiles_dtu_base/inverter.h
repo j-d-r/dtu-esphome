@@ -36,6 +36,7 @@ class HoymilesInverter {
   SUB_SENSOR(signal_strength)
   SUB_TEXT_SENSOR(status)
   SUB_TEXT_SENSOR(last_seen)
+  SUB_TEXT_SENSOR(last_alarm)
   SUB_TEXT_SENSOR(hardware_model)
   SUB_TEXT_SENSOR(hardware_part_number)
   SUB_TEXT_SENSOR(hardware_version)
@@ -73,13 +74,18 @@ class HoymilesInverter {
   void mark_poll_started() { poll_pending_ = false; }
   void publish_telemetry(const HmTelemetry &telemetry, uint32_t now);
   // Device info and the grid profile are asked for after a good telemetry record, until each part has
-  // arrived once. Only the parts that have a sensor are.
+  // arrived once, and the alarm log each time the inverter's event count has changed. Only the parts
+  // that have a sensor are.
   void queue_missing_info();
-  bool info_pending() const { return firmware_info_pending_ || hardware_info_pending_ || grid_profile_pending_; }
+  bool info_pending() const {
+    return firmware_info_pending_ || hardware_info_pending_ || alarm_log_pending_ || grid_profile_pending_;
+  }
   // Data type of the next of these requests, which is then no longer pending.
   uint8_t take_info_request();
   void publish_firmware_info(const HmFirmwareInfo &info);
   void publish_hardware_info(const HmHardwareInfo &info);
+  // False if the record is not valid.
+  bool publish_alarm_log(const uint8_t *record, uint8_t len);
   // Takes a valid record.
   void publish_grid_profile(const uint8_t *record);
   // Asks for it once more, with or without a sensor, so that the hub logs it.
@@ -102,9 +108,12 @@ class HoymilesInverter {
   bool firmware_info_received_{false};
   bool hardware_info_pending_{false};
   bool hardware_info_received_{false};
+  bool alarm_log_pending_{false};
   bool grid_profile_requested_{false};
   bool grid_profile_pending_{false};
   bool grid_profile_received_{false};
+  uint16_t event_count_{0};
+  uint32_t alarm_log_event_count_{UINT32_MAX};  // event_count_ when the log was read, UINT32_MAX before
   uint32_t last_seen_ms_{0};
   const char *last_error_{"never polled"};
   std::array<HmChannelSensors, HM_MAX_CHANNELS> channels_{};

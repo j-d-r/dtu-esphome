@@ -110,8 +110,8 @@ void HoymilesDtuBase::run_idle_(uint32_t now) {
 }
 
 void HoymilesDtuBase::start_request_(HoymilesInverter *inverter, uint32_t now) {
-  // Device info and grid profile first: they are only pending after good telemetry, and polls that take longer than the
-  // update interval would otherwise hold them back forever.
+  // These first: they are only pending after good telemetry, and polls that take longer than the update
+  // interval would otherwise hold them back forever.
   if (inverter->info_pending()) {
     begin_exchange(ExchangeKind::INFO, inverter);
     request_data_type_ = inverter->take_info_request();
@@ -225,18 +225,27 @@ bool HoymilesDtuBase::publish_info_record_(const uint8_t *record, uint8_t len) {
       active_inverter_->publish_hardware_info(info);
       return true;
     }
+  } else if (request_data_type_ == HM_ALARM_LOG) {
+    if (active_inverter_->publish_alarm_log(record, len)) {
+      log_record_("Alarm log", record, len);
+      return true;
+    }
   } else if (hm_grid_profile_valid(record, len)) {
     active_inverter_->publish_grid_profile(record);
-#ifdef ESPHOME_LOG_HAS_DEBUG
-    // Not ESP_LOGD_HEX: its separators would bring the line close to the logger's 512-byte buffer.
-    char hex_buf[format_hex_size(HM_MAX_PAYLOAD_SIZE)];
-    ESP_LOGD(TAG, "Grid profile %012llX: %s", active_inverter_->get_serial(),
-             format_hex_pretty_to(hex_buf, record, len, '\0'));
-#endif
+    log_record_("Grid profile", record, len);
     return true;
   }
   record_error_ = "no valid data";
   return false;
+}
+
+void HoymilesDtuBase::log_record_(const char *name, const uint8_t *record, uint8_t len) {
+#ifdef ESPHOME_LOG_HAS_DEBUG
+  // Not ESP_LOGD_HEX: with its separators the line would not fit the logger's 512-byte buffer.
+  char hex_buf[format_hex_size(HM_MAX_PAYLOAD_SIZE)];
+  ESP_LOGD(TAG, "%s %012llX: %s", name, active_inverter_->get_serial(),
+           format_hex_pretty_to(hex_buf, record, len, '\0'));
+#endif
 }
 
 bool HoymilesDtuBase::publish_telemetry_record_(const uint8_t *record, uint8_t len, uint32_t now) {

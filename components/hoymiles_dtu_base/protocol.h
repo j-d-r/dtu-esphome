@@ -8,9 +8,9 @@
 namespace esphome::hoymiles_dtu {
 
 static constexpr uint8_t HM_MAX_CHANNELS = 4;
-// The longest record is the grid profile: 141 bytes with its CRC16 in OpenDTU, nine fragments of 16.
-static constexpr uint8_t HM_MAX_FRAME_COUNT = 10;
-static constexpr uint8_t HM_MAX_PAYLOAD_SIZE = 160;
+// The longest record is the alarm log: 15 entries, 184 bytes with the CRC16, twelve fragments of 16.
+static constexpr uint8_t HM_MAX_FRAME_COUNT = 12;
+static constexpr uint8_t HM_MAX_PAYLOAD_SIZE = 192;
 static constexpr uint8_t HM_MAX_PACKET_SIZE = 32;
 // A packet minus its 10-byte header and CRC8.
 static constexpr uint8_t HM_MAX_FRAME_DATA = HM_MAX_PACKET_SIZE - 11;
@@ -25,6 +25,7 @@ static constexpr uint8_t HM_DEV_INFO_SIMPLE = 0x00;  // hardware
 static constexpr uint8_t HM_DEV_INFO_ALL = 0x01;     // firmware
 static constexpr uint8_t HM_GRID_PROFILE = 0x02;
 static constexpr uint8_t HM_REAL_TIME_RUN_DATA_DEBUG = 0x0B;
+static constexpr uint8_t HM_ALARM_LOG = 0x11;
 static constexpr uint8_t HM_DEV_CTRL_ACTIVE_POWER = 0x0B;
 static constexpr uint8_t HM_TX_CHANNEL_CHANGE = 0x56;
 
@@ -117,6 +118,7 @@ struct HmHardwareInfo {
 static constexpr size_t HM_HARDWARE_MODEL_SIZE = 16;  // these sizes include the terminator
 static constexpr size_t HM_GRID_PROFILE_NAME_SIZE = 26;
 static constexpr size_t HM_GRID_PROFILE_VERSION_SIZE = sizeof("15.15.255");
+static constexpr size_t HM_ALARM_TEXT_SIZE = 72;
 
 struct HmPacket {
   std::array<uint8_t, HM_MAX_PACKET_SIZE> data{};
@@ -193,5 +195,10 @@ bool hm_grid_profile_valid(const uint8_t *record, uint8_t len);
 // The next two take a valid record. False if the profile is not known.
 bool hm_grid_profile_name(const uint8_t *record, char (&name)[HM_GRID_PROFILE_NAME_SIZE]);
 void hm_grid_profile_version(const uint8_t *record, char (&version)[HM_GRID_PROFILE_VERSION_SIZE]);
+// Id of the newest alarm in an HM_ALARM_LOG reply, 0 if there is none. Inverter starts and time
+// calibrations do not count. `len` excludes the CRC16. False for a record that is too short.
+bool hm_parse_last_alarm(const uint8_t *record, uint8_t len, uint16_t *id);
+// "Unknown alarm <id>" if the id is not known.
+void hm_alarm_text(uint16_t id, char (&text)[HM_ALARM_TEXT_SIZE]);
 
 }  // namespace esphome::hoymiles_dtu

@@ -12,6 +12,7 @@
 
 namespace esphome {
 
+inline uint8_t progmem_read_byte(const uint8_t *addr) { return *addr; }
 inline void progmem_memcpy(void *dst, const void *src, size_t len) { std::memcpy(dst, src, len); }
 void get_mac_address_raw(uint8_t *mac);
 uint32_t millis();

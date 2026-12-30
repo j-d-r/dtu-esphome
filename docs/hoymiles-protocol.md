@@ -29,6 +29,7 @@ real hardware.
 - [The realtime record](#the-realtime-record)
 - [Device info](#device-info)
 - [Grid profile](#grid-profile)
+- [Alarm log](#alarm-log)
 - [Device control](#device-control)
 - [HMS channel change](#hms-channel-change)
 - [Exchange timing](#exchange-timing)
@@ -562,6 +563,27 @@ This component decodes the profile and its version only, and logs the record in
 hex. The tables for the sections are in
 OpenDTU `lib/Hoymiles/src/parser/GridProfileParser.cpp`.
 
+## Alarm log
+
+Data type `11` (`AlarmData`) returns the inverter's event log: two bytes, then up to
+15 entries of 12 bytes. With the CRC16 that is 184 bytes in twelve fragments. An
+entry from the Ahoy wiki:
+
+```
+80 02  00 0E  75 4A  75 4A  FF FF F1 2F
+```
+
+| Offset | Example | Meaning |
+| --- | --- | --- |
+| 0 | `80 02` | bits 0 to 11: alarm ID, here 2, time calibration; bit 13: start is PM; bit 12: end is PM |
+| 2 | `00 0E` = 14 | number of the entry, counts up |
+| 4 | `75 4A` = 30026 | start, in seconds since midnight or noon: 08:20:26 |
+| 6 | `75 4A` = 30026 | end, likewise; 0 while the alarm lasts |
+| 8 | `FF FF F1 2F` | data, unknown |
+
+The times are UTC, as the inverter's clock is set from the request. The EVT field of
+the realtime record counts the events, so the log only has to be read when it changes.
+
 ## Device control
 
 ### Request: opcode `51`
@@ -705,7 +727,7 @@ again.
 ## Other data types
 
 Opcode `15` can ask for other data types in `[10]`. This component only uses
-`0B`, `00`, `01` and `02`. The rest are listed here from Ahoy `hmDefines.h` for reference; their
+`0B`, `00`, `01`, `02` and `11`. The rest are listed here from Ahoy `hmDefines.h` for reference; their
 replies are not described in this document.
 
 | `[10]` | Name | Content |
@@ -717,7 +739,7 @@ replies are not described in this document.
 | `0B` | RealTimeRunData_Debug | live measurements (this document) |
 | `0C` | RealTimeRunData_Reality | |
 | `0D`/`0E`/`0F` | RealTimeRunData_A/B/C_Phase | three-phase models |
-| `11` | AlarmData | event log; `[18..19]` = last alarm ID received |
+| `11` | AlarmData | [alarm log](#alarm-log); `[18..19]` = number of the last entry received, 0 for all |
 | `15` | GetLossRate | radio statistics |
 
 ## Verification status
@@ -728,6 +750,7 @@ replies are not described in this document.
 | Power limit and confirmation on HM | checked on a real HM-1200 |
 | Device info | from OpenDTU; works on a real HMS-1000 and HMS-2000, not checked on HM or HERF |
 | Grid profile | from OpenDTU; works on a real HMS-1000 and HMS-2000, not checked on HM or HERF |
+| Alarm log | from OpenDTU and the Ahoy wiki, **not checked on hardware** |
 | Discovery requests | byte layout from the CCC report captures; not used by this component |
 | HMS telemetry over the CMT2300A | works on a real HMS-1000 and HMS-2000 (EU, 865 MHz); values not compared with another DTU |
 | HMS power limit | from Ahoy and OpenDTU, **not checked on hardware** |

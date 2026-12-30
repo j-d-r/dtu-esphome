@@ -280,8 +280,8 @@ No new models, serial prefixes, commands or record layouts. Library changes:
 - **Parser hardening** (`AlarmLogParser` bounds check, `GridProfileParser`
   unknown item definition, `StatisticsParser` signed write index and
   `zeroFields` length, `HM_Abstract` misplaced cast in the alarm-count compare).
-  None applies here (the grid profile was added later, on 2026-12-22, and
-  only its header is parsed): this component parses no alarm log or grid profile, never
+  None applies here (the grid profile and alarm log were added later, and
+  their parsers check the length): this component parsed neither, never
   writes statistics fields back, and reads the realtime record at fixed offsets
   behind a `min_len` check (covered by `tests/native/test_protocol.cpp`).
 - **nRF24 timing rework** (`317c9d6c`, `5c77539f` revert, `ccb1f15b`;
@@ -484,3 +484,21 @@ From OpenDTU `9ea7f065`: `parser/GridProfileParser.{h,cpp}`,
 - The record goes to the log in hex. Decoding the limits needs OpenDTU's tables, about
   6 KB of flash (removed on 2026-12-30), and the hex does not fit Home Assistant's
   255-character states.
+
+## Alarm log, 2026-12-30
+
+From OpenDTU `9ea7f065`: `parser/AlarmLogParser.{h,cpp}`,
+`commands/AlarmDataCommand.cpp`, `HM_Abstract::sendAlarmLogRequest` (when it asks).
+The entry number is from the Ahoy wiki, page Protocol.
+
+- `ALARM_TEXTS` has OpenDTU's English texts. Compare them when reviewing OpenDTU.
+- Left out: the HMT texts, and the ids from 5011 up. An id has 12 bits, so OpenDTU
+  cannot show those either; they are from the manual of the older MI models.
+- Followed: asked for at the start and when the event count (EVT) changes.
+- Different: OpenDTU lists all entries with their times. One text sensor cannot, so
+  it shows the newest alarm. Time calibrations fill most of the log (eight of the nine
+  entries on the wiki), so they and inverter starts are skipped.
+- HERF-300 reads EVT where it reads the reactive power (see above), so there the log
+  may be read after every poll in which that changes.
+- The log is longer than any other record, so `HM_MAX_FRAME_COUNT` went from 10 to 12
+  and `HM_MAX_PAYLOAD_SIZE` from 160 to 192.
