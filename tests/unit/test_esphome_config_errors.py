@@ -213,6 +213,12 @@ CASES = [
         "value must be at most 100",
         id="power-limit-above-100",
     ),
+    pytest.param(
+        VALID_HUB + "number:\n  - platform: hoymiles_dtu_base\n"
+        '    power_limit: {name: "Limit"}\n',
+        "'inverter_id' is a required option",
+        id="number-without-inverter-id",
+    ),
 ]
 
 

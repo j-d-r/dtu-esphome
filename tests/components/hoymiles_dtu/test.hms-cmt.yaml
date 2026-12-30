@@ -90,6 +90,11 @@ binary_sensor:
     inverter_id: hms2
     producing: {name: "HMS Producing"}
 
+number:
+  - platform: hoymiles_dtu_base
+    inverter_id: hms2
+    power_limit: {name: "HMS Power Limit"}
+
 button:
   - platform: template
     name: "HMS Limit 50%"

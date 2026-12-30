@@ -1,5 +1,7 @@
 #include "inverter.h"
 
+#include "dtu_base.h"
+
 #include "esphome/core/helpers.h"
 #include "esphome/core/log.h"
 
@@ -77,7 +79,11 @@ void HoymilesInverter::queue_missing_info(uint32_t now) {
 #ifdef USE_HOYMILES_LAST_ALARM
   alarm_log_pending_ = last_alarm_text_sensor_ != nullptr && event_count_ != alarm_log_event_count_;
 #endif
-  power_limit_pending_ = power_limit_sensor_ != nullptr && now - power_limit_ms_ >= power_limit_wait_ms_;
+  bool power_limit_shown = power_limit_sensor_ != nullptr;
+#ifdef USE_NUMBER
+  power_limit_shown |= power_limit_number_ != nullptr;
+#endif
+  power_limit_pending_ = power_limit_shown && now - power_limit_ms_ >= power_limit_wait_ms_;
   grid_profile_pending_ = grid_profile_requested_ ||
                           (!grid_profile_received_ &&
                            (grid_profile_text_sensor_ != nullptr || grid_profile_version_text_sensor_ != nullptr));
@@ -169,10 +175,17 @@ void HoymilesInverter::publish_rf_info(const HmRfInfo &info) {
   publish_rf_version(rf_firmware_version_text_sensor_, info.firmware_version);
 }
 
+void HoymilesInverter::set_power_limit(uint16_t percent, bool persistent) {
+  parent_->set_inverter_power_limit(this, {percent, persistent});
+}
+
 void HoymilesInverter::publish_power_limit(float percent, uint32_t now) {
   power_limit_ms_ = now;
   power_limit_wait_ms_ = POWER_LIMIT_READ_INTERVAL_MS;
   PUBLISH_STATE(power_limit_sensor_, percent);
+#ifdef USE_NUMBER
+  PUBLISH_STATE(power_limit_number_, percent);
+#endif
 }
 
 void HoymilesInverter::power_limit_accepted(uint16_t percent, uint32_t now) {

@@ -89,3 +89,11 @@ text_sensor:
     inverter_id: hm4
     status: {name: "HM4 Status"}
     last_seen: {name: "HM4 Last Seen"}
+
+number:
+  - platform: hoymiles_dtu_base
+    inverter_id: hm2
+    power_limit: {name: "HM2 Power Limit"}
+  - platform: hoymiles_dtu_base
+    inverter_id: hm4
+    power_limit: {name: "HM4 Power Limit", persistent: true, mode: box}

@@ -2,3 +2,4 @@
 #pragma once
 
 #define USE_HOYMILES_LAST_ALARM
+#define USE_NUMBER

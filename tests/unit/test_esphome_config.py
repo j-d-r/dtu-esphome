@@ -40,6 +40,20 @@ def test_extra_informations_are_optional(esphome):
         assert f"name: HMS800 {name}" not in result.stdout
 
 
+def test_package_power_limit_control_is_optional(esphome):
+    result = subprocess.run(
+        [esphome, "config", str(CONFIG_DIR / "test.packages.yaml")],
+        cwd=REPO,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        check=False,
+    )
+    numbers = re.search(r"^number:\n((?:[ -].*\n)+)", result.stdout, re.MULTILINE)
+    assert numbers is not None, result.stdout
+    assert re.findall(r"name: (\w+) Power Limit", numbers[1]) == ["HMS800"]
+
+
 def test_package_irradiation(esphome):
     """panel_power is for every input, panel_power_<n> for one, and 0 or nothing for none."""
     result = subprocess.run(
@@ -50,7 +64,9 @@ def test_package_irradiation(esphome):
         stderr=subprocess.STDOUT,
         check=False,
     )
-    found = re.findall(r"name: (\w+ CH\d) Irradiation\n\s+panel_power: (\d+)", result.stdout)
+    found = re.findall(
+        r"name: (\w+ CH\d) Irradiation\n\s+panel_power: (\d+)", result.stdout
+    )
     assert sorted(found) == [
         ("HM1200 CH1", "440"),
         ("HM1200 CH2", "400"),

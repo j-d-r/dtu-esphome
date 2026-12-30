@@ -16,15 +16,21 @@ namespace esphome::hoymiles_dtu {
 // supply the TX/RX steps: HoymilesDtuRf24 (nRF24, HM) and HoymilesDtuCmt (CMT2300A, HMS).
 class HoymilesDtuBase : public PollingComponent {
  public:
-  void add_inverter(HoymilesInverter *inverter) { inverters_.push_back(inverter); }
+  void add_inverter(HoymilesInverter *inverter) {
+    inverters_.push_back(inverter);
+    inverter->set_parent(this);
+  }
   SUB_TEXT_SENSOR(last_rx_payload)
   SUB_TEXT_SENSOR(last_radio_error)
   // Optional: only wakes the loop sooner, the radios poll the chip's flags anyway.
   void set_irq_pin(GPIOPin *pin) { irq_pin_ = pin; }
   void set_poll_without_time(bool poll_without_time) { poll_without_time_ = poll_without_time; }
 
-  // Queued; sent to the first configured inverter on the next idle loop.
-  void set_power_limit(uint16_t percent, bool persistent);
+  // Queued; sent on the next idle loop. The first goes to the first configured inverter.
+  void set_power_limit(uint16_t percent, bool persistent) {
+    set_inverter_power_limit(inverters_.front(), {percent, persistent});
+  }
+  void set_inverter_power_limit(HoymilesInverter *inverter, HmPowerLimit limit);
 
   // Queues a poll of every inverter; loop() runs them one exchange at a time and disables itself
   // when idle, so anything that queues work must enable it.
@@ -46,7 +52,7 @@ class HoymilesDtuBase : public PollingComponent {
   void run_idle_(uint32_t now);
   // The inverter's pending INFO request if it has one, otherwise a telemetry poll.
   void start_request_(HoymilesInverter *inverter, uint32_t now);
-  void start_power_limit_request_(uint32_t now);
+  void start_power_limit_request_(HoymilesInverter *inverter, uint32_t now);
   void finish_request_(bool success, const char *error, uint32_t now);
   // Radio hooks. Overrides of begin_exchange must call the base.
   virtual void begin_exchange(ExchangeKind kind, HoymilesInverter *inverter);
@@ -90,12 +96,14 @@ class HoymilesDtuBase : public PollingComponent {
   static void irq_handler(HoymilesDtuBase *arg);
   bool record_retry_due_(uint8_t max_attempts);
   void publish_radio_error_(const char *error);
-  // Round-robin, so a slow inverter cannot starve the others.
-  HoymilesInverter *next_due_inverter_();
+  // The next inverter for which `due` is true, from `index` on. Round-robin, so a slow inverter
+  // cannot starve the others.
+  HoymilesInverter *next_inverter_(size_t &index, bool (HoymilesInverter::*due)() const);
   void log_dtu_config_(const char *radio);
 
   std::vector<HoymilesInverter *> inverters_;
-  size_t next_inverter_{0};
+  size_t next_request_index_{0};
+  size_t next_power_limit_index_{0};
   bool poll_without_time_{false};
   GPIOPin *irq_pin_{nullptr};
   uint32_t dtu_serial_{hm_generate_dtu_serial()};
@@ -115,9 +123,7 @@ class HoymilesDtuBase : public PollingComponent {
   HighFrequencyLoopRequester high_freq_;
   HmPacket request_;
   uint8_t request_data_type_{HM_REAL_TIME_RUN_DATA_DEBUG};
-  bool power_limit_pending_{false};
-  uint16_t power_limit_percent_{100};
-  bool power_limit_persistent_{true};
+  HmPowerLimit power_limit_;  // the one being sent
   bool dev_ctrl_got_response_{false};
   bool dev_ctrl_confirmed_{false};
   bool rf_info_received_{false};

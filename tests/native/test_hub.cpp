@@ -642,6 +642,55 @@ static void test_power_limit_goes_to_the_first_inverter() {
   CHECK_EQ(second.telemetry_requests, 1);
 }
 
+static void test_power_limit_of_each_inverter() {
+  FakeInverter first(HMS_SERIAL);
+  FakeInverter second(HMS_SERIAL_2);
+  HmsBench bench(HMS_2CH_LAYOUT, {&first, &second});
+  number::Number numbers[2];
+  bench.inverters[0].set_power_limit_number(&numbers[0]);
+  bench.inverters[1].set_power_limit_number(&numbers[1]);
+  bench.inverters[1].set_power_limit(30, false);
+  bench.run(3000);
+  CHECK_EQ(first.limit_requests, 0);
+  CHECK_EQ(second.limit_requests, 1);
+  CHECK(numbers[0].states.empty());
+  CHECK(numbers[1].states == std::vector<float>{30.0f});
+
+  // Both at once: neither replaces the other.
+  bench.inverters[0].set_power_limit(40, false);
+  bench.inverters[1].set_power_limit(60, false);
+  bench.run(3000);
+  CHECK(numbers[0].states == std::vector<float>{40.0f});
+  CHECK((numbers[1].states == std::vector<float>{30.0f, 60.0f}));
+}
+
+static void test_constant_power_limits_do_not_block_another_inverters_limit() {
+  FakeInverter first(HMS_SERIAL);
+  FakeInverter second(HMS_SERIAL_2);
+  first.powered = false;
+  HmsBench bench(HMS_2CH_LAYOUT, {&first, &second}, 60000);
+  bench.inverters[1].set_power_limit(50, false);
+  for (int i = 0; i < 100; i++) {
+    bench.inverters[0].set_power_limit(50, false);
+    bench.run(100);
+  }
+  CHECK_EQ(second.limit_requests, 1);
+}
+
+static void test_power_limit_changed_while_one_is_sent() {
+  FakeInverter fake(HMS_SERIAL);
+  HmsBench bench(HMS_2CH_LAYOUT, {&fake});
+  number::Number limit;
+  bench.inverters[0].set_power_limit_number(&limit);
+  bench.inverters[0].set_power_limit(50, false);
+  bench.run(20);  // on air
+  CHECK(!g_air.sent.empty());
+  bench.inverters[0].set_power_limit(70, false);
+  bench.run(5000);
+  CHECK_EQ(fake.limit_requests, 2);
+  CHECK((limit.states == std::vector<float>{50.0f, 70.0f}));
+}
+
 static void test_power_limit_goes_before_waiting_polls() {
   FakeInverter fake(HMS_SERIAL);
   HmsBench bench(HMS_2CH_LAYOUT, {&fake});
@@ -1193,6 +1242,22 @@ static void test_power_limit_is_read() {
   CHECK_EQ(limit.states.size(), 4);
 }
 
+static void test_power_limit_number_shows_the_limit_in_use() {
+  FakeInverter fake(HMS_SERIAL);
+  fake.dev_info[HM_SYSTEM_CONFIG] = make_fragments(HMS_SERIAL, power_limit_record(1000));
+  HmsBench bench(HMS_2CH_LAYOUT, {&fake});
+  number::Number limit;
+  bench.inverters[0].set_power_limit_number(&limit);  // read for it, without the sensor
+  bench.run_poll();
+  CHECK(limit.states == std::vector<float>{100.0f});
+  // Not published unless the inverter accepts it.
+  fake.limit_status = 1;
+  bench.inverters[0].set_power_limit(20, false);
+  bench.run(3000);
+  CHECK_EQ(fake.limit_requests, 1);
+  CHECK_EQ(limit.states.size(), 1);
+}
+
 // --- Record assembly ----------------------------------------------------------------------------
 
 static void test_fragments_in_any_order_and_twice() {
@@ -1460,6 +1525,9 @@ int main(int argc, char **argv) {
   RUN(test_every_inverter_is_polled_once_per_interval);
   RUN(test_constant_power_limits_do_not_block_polls);
   RUN(test_power_limit_goes_to_the_first_inverter);
+  RUN(test_power_limit_of_each_inverter);
+  RUN(test_constant_power_limits_do_not_block_another_inverters_limit);
+  RUN(test_power_limit_changed_while_one_is_sent);
   RUN(test_power_limit_goes_before_waiting_polls);
   RUN(test_polls_wait_for_the_clock);
   RUN(test_poll_without_time_sends_the_uptime);
@@ -1486,6 +1554,7 @@ int main(int argc, char **argv) {
   RUN(test_hm_rf_info);
   RUN(test_rf_info_is_given_up);
   RUN(test_power_limit_is_read);
+  RUN(test_power_limit_number_shows_the_limit_in_use);
   RUN(test_fragments_in_any_order_and_twice);
   RUN(test_missing_fragment_is_requested_again);
   RUN(test_incomplete_record_gives_up);

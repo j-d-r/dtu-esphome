@@ -88,6 +88,12 @@ Changed 2026-12-30:
 
 - The action `hoymiles_dtu_base.radio_set_power_limit` is now
   `hoymiles_dtu_base.set_power_limit`. This is a breaking YAML change.
+- Power limits are queued per inverter instead of per hub.
+
+Added 2026-12-30 (Phase 4, task 1; unit-tested, not yet run against an inverter):
+
+- `number` key `power_limit`: sets the limit of any inverter of a hub, and shows the one
+  it confirmed.
 
 ## Scope
 

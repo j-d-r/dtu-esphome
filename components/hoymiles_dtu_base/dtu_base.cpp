@@ -10,14 +10,12 @@ namespace esphome::hoymiles_dtu {
 
 static const char *const TAG = "hoymiles_dtu";
 
-void HoymilesDtuBase::set_power_limit(uint16_t percent, bool persistent) {
+void HoymilesDtuBase::set_inverter_power_limit(HoymilesInverter *inverter, HmPowerLimit limit) {
   if (this->is_failed()) {
     publish_radio_error_("radio not ready");
     return;
   }
-  power_limit_percent_ = percent;
-  power_limit_persistent_ = persistent;
-  power_limit_pending_ = true;
+  inverter->queue_power_limit(limit);
   this->enable_loop();
 }
 
@@ -61,11 +59,11 @@ void HoymilesDtuBase::loop() {
 
 void HoymilesDtuBase::finish_request_(bool success, const char *error, uint32_t now) {
   if (exchange_kind_ == ExchangeKind::DEV_CONTROL) {
-    ESP_LOGI(TAG, "Power limit %u%% (%s): tx=%s -> %s", power_limit_percent_,
-             power_limit_persistent_ ? "persistent" : "non-persistent", tx_result_,
+    ESP_LOGI(TAG, "Power limit %012llX %u%% (%s): tx=%s -> %s", active_inverter_->get_serial(), power_limit_.percent,
+             power_limit_.persistent ? "persistent" : "non-persistent", tx_result_,
              success ? "ACCEPTED by inverter" : error);
     if (success) {
-      active_inverter_->power_limit_accepted(power_limit_percent_, now);
+      active_inverter_->power_limit_accepted(power_limit_.percent, now);
       PUBLISH_STATE(last_radio_error_text_sensor_, "");
     } else {
       publish_radio_error_(error);
@@ -96,15 +94,19 @@ void HoymilesDtuBase::finish_request_(bool success, const char *error, uint32_t 
 
 void HoymilesDtuBase::run_idle_(uint32_t now) {
   // Power limits go first, but alternate with polls so a stream of limits cannot block them.
-  if (!power_limit_pending_ || exchange_kind_ == ExchangeKind::DEV_CONTROL) {
-    if (HoymilesInverter *inverter = next_due_inverter_()) {
-      start_request_(inverter, now);
-      return;
+  const bool request_first = exchange_kind_ == ExchangeKind::DEV_CONTROL;
+  for (const bool request : {request_first, !request_first}) {
+    HoymilesInverter *inverter =
+        request ? next_inverter_(next_request_index_, &HoymilesInverter::request_pending)
+                : next_inverter_(next_power_limit_index_, &HoymilesInverter::new_power_limit_pending);
+    if (inverter == nullptr) {
+      continue;
     }
-  }
-  if (power_limit_pending_) {
-    power_limit_pending_ = false;
-    start_power_limit_request_(now);
+    if (request) {
+      start_request_(inverter, now);
+    } else {
+      start_power_limit_request_(inverter, now);
+    }
     return;
   }
   this->disable_loop();
@@ -132,11 +134,11 @@ void HoymilesDtuBase::start_request_(HoymilesInverter *inverter, uint32_t now) {
   transmit_first_request(now);
 }
 
-void HoymilesDtuBase::start_power_limit_request_(uint32_t now) {
-  HoymilesInverter *inverter = inverters_.front();
+void HoymilesDtuBase::start_power_limit_request_(HoymilesInverter *inverter, uint32_t now) {
+  power_limit_ = inverter->take_new_power_limit();
   begin_exchange(ExchangeKind::DEV_CONTROL, inverter);
-  request_ = hm_build_power_limit_request(inverter->get_radio_id(), dtu_serial_, power_limit_percent_,
-                                          power_limit_persistent_, is_hms());
+  request_ = hm_build_power_limit_request(inverter->get_radio_id(), dtu_serial_, power_limit_.percent,
+                                          power_limit_.persistent, is_hms());
   if (request_.len == 0) {
     finish_request_(false, "power limit above 100%", now);
     return;
@@ -309,11 +311,11 @@ void HoymilesDtuBase::publish_radio_error_(const char *error) {
   PUBLISH_STATE(last_radio_error_text_sensor_, error);
 }
 
-HoymilesInverter *HoymilesDtuBase::next_due_inverter_() {
+HoymilesInverter *HoymilesDtuBase::next_inverter_(size_t &index, bool (HoymilesInverter::*due)() const) {
   for (size_t i = 0; i < inverters_.size(); i++) {
-    HoymilesInverter *inverter = inverters_[next_inverter_];
-    next_inverter_ = (next_inverter_ + 1) % inverters_.size();
-    if (inverter->poll_pending() || inverter->info_pending()) {
+    HoymilesInverter *inverter = inverters_[index];
+    index = (index + 1) % inverters_.size();
+    if ((inverter->*due)()) {
       return inverter;
     }
   }

@@ -53,4 +53,4 @@ packages:
     vars: {type: rf24, dtu_id: dtu_rf24, id: hm1200, name: HM1200, serial: "116100000000", channels: 4, extra_informations: true, panel_power: 440, panel_power_2: 400, panel_power_3: 0}
   hms_2ch: !include
     file: ../../../configs/inverter.yaml
-    vars: {type: cmt, dtu_id: dtu_cmt, id: hms800, name: HMS800, serial: "114400000000", channels: 2, extra_informations: false, panel_power_2: 415}
+    vars: {type: cmt, dtu_id: dtu_cmt, id: hms800, name: HMS800, serial: "114400000000", channels: 2, extra_informations: false, power_limit_control: true, panel_power_2: 415}

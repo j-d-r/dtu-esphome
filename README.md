@@ -156,7 +156,7 @@ external_components:
 The code is split into three ESPHome components:
 
 - `hoymiles_dtu_base`: the radio-independent part. It covers the protocol codec,
-  polling, decoding, the `sensor`/`text_sensor` platforms and the
+  polling, decoding, the `sensor`/`text_sensor`/`number` platforms and the
   `set_power_limit` action. It has no YAML block of its own; both radio
   components load it automatically.
 - `hoymiles_dtu_rf24`: the hub for HM inverters on an nRF24L01+.
@@ -194,6 +194,9 @@ default.
 Add `panel_power: 440` to get an irradiation sensor for each DC input: its power in
 percent of that of its panels, here 440 Wp. For an input with other panels, add
 `panel_power_1` to `panel_power_4`, with 0 for an input without any.
+
+Add `power_limit_control: true` to get a number that sets the power limit of the
+inverter, e.g. from Home Assistant.
 
 ### HM (nRF24)
 

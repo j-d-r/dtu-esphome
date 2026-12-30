@@ -4,11 +4,17 @@
 #include "esphome/components/binary_sensor/binary_sensor.h"
 #include "esphome/components/sensor/sensor.h"
 #include "esphome/components/text_sensor/text_sensor.h"
+#include "esphome/core/defines.h"
 #include "esphome/core/helpers.h"
+#ifdef USE_NUMBER
+#include "esphome/components/number/number.h"
+#endif
 
 #include <array>
 
 namespace esphome::hoymiles_dtu {
+
+class HoymilesDtuBase;
 
 struct HmChannelSensors {
   sensor::Sensor *dc_voltage{nullptr};
@@ -20,8 +26,14 @@ struct HmChannelSensors {
   uint16_t panel_power{1};  // Wp, set along with the irradiation sensor
 };
 
+struct HmPowerLimit {
+  uint16_t percent{100};
+  bool persistent{false};
+};
+
 class HoymilesInverter {
  public:
+  void set_parent(HoymilesDtuBase *parent) { parent_ = parent; }
   void set_serial(uint64_t serial);
   void set_model(const char *name, const HmModelLayout &layout) {
     model_name_ = name;
@@ -55,6 +67,9 @@ class HoymilesInverter {
   SUB_TEXT_SENSOR(grid_profile)
   SUB_TEXT_SENSOR(grid_profile_version)
   SUB_BINARY_SENSOR(producing)
+#ifdef USE_NUMBER
+  SUB_NUMBER(power_limit)
+#endif
   // `channel` counts from 1.
   void set_channel_dc_voltage_sensor(uint8_t channel, sensor::Sensor *sensor) {
     channels_[channel - 1].dc_voltage = sensor;
@@ -98,12 +113,25 @@ class HoymilesInverter {
     return firmware_info_pending_ || hardware_info_pending_ || rf_info_pending_ || alarm_log_pending_ ||
            power_limit_pending_ || grid_profile_pending_;
   }
+  bool request_pending() const { return poll_pending_ || info_pending(); }
   // Data type, or HM_RF_INFO, of the next of these requests, which is then no longer pending.
   uint8_t take_info_request();
   void publish_firmware_info(const HmFirmwareInfo &info);
   void publish_hardware_info(const HmHardwareInfo &info);
   void publish_rf_info(const HmRfInfo &info);
   void publish_power_limit(float percent, uint32_t now);
+  // Has the hub send it as soon as the radio is free. A newer limit replaces one that still waits.
+  void set_power_limit(uint16_t percent, bool persistent);
+  void queue_power_limit(HmPowerLimit limit) {
+    new_power_limit_ = limit;
+    new_power_limit_pending_ = true;
+  }
+  bool new_power_limit_pending() const { return new_power_limit_pending_; }
+  // It is then no longer pending.
+  HmPowerLimit take_new_power_limit() {
+    new_power_limit_pending_ = false;
+    return new_power_limit_;
+  }
   // The inverter accepted a new power limit.
   void power_limit_accepted(uint16_t percent, uint32_t now);
 #ifdef USE_HOYMILES_LAST_ALARM
@@ -120,6 +148,7 @@ class HoymilesInverter {
   void publish_signal_strength(int8_t rssi_dbm);
 
  protected:
+  HoymilesDtuBase *parent_{nullptr};
   uint64_t serial_{0};
   uint64_t radio_id_{0};
   const char *model_name_{nullptr};
@@ -135,7 +164,9 @@ class HoymilesInverter {
   bool rf_info_pending_{false};
   uint8_t rf_info_tries_left_{5};  // 0 once received
   bool alarm_log_pending_{false};
-  bool power_limit_pending_{false};
+  bool power_limit_pending_{false};  // to be read
+  bool new_power_limit_pending_{false};
+  HmPowerLimit new_power_limit_;
   bool grid_profile_requested_{false};
   bool grid_profile_pending_{false};
   bool grid_profile_received_{false};

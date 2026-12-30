@@ -153,7 +153,7 @@ inverter limits its power.
 
 `power_limit` is the limit the inverter uses, in percent of its rated power. It is
 read after the first good telemetry and then every two minutes. A limit set with
-[the action](#actions) shows as soon as the inverter accepts it, and is checked four
+[the number](#number-platform) or [the action](#actions) shows as soon as the inverter accepts it, and is checked four
 minutes later: read earlier, it would add an entry to the inverter's event log.
 
 `signal_strength` is the RSSI (dBm) of the last accepted reply. Only the
@@ -243,6 +243,28 @@ binary_sensor:
 `producing` is on while the inverter outputs AC power (power device class). It
 turns off when the inverter is idle, and when it goes offline.
 
+## `number:` platform
+
+```yaml
+number:
+  - platform: hoymiles_dtu_base
+    inverter_id: hm1200
+    power_limit: {name: "HM1200 Power Limit"}
+```
+
+`power_limit` sets the limit of this inverter, 0 to 100% of its rated power in
+steps of 1%, at runtime. Each inverter of a hub can have one.
+
+- `persistent` (*Optional*, boolean, default `false`): as for
+  [the action](#actions), but off by default, because a slider or an automation
+  may change the limit often. The inverter then forgets the limit when it
+  restarts, which may be every night.
+
+It shows the limit the inverter uses, like the `power_limit` sensor, which it does
+not need: a new value only shows once the inverter has accepted it. A limit that
+fails, e.g. because the inverter is off at night, is not sent again later;
+`last_radio_error` and the log give the reason.
+
 ## Actions
 
 **`hoymiles_dtu_base.set_power_limit`** — sets the inverter's active-power
@@ -269,6 +291,6 @@ button:
           persistent: false
 ```
 
-Only the first configured inverter can currently be targeted by this action
-(single-inverter limitation, matching how the DevControl exchange is wired
-today).
+The action only reaches the first inverter configured on the hub. For any other one,
+use its [`power_limit` number](#number-platform), which automations can set with
+`number.set`.
