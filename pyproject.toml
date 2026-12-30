@@ -3,7 +3,9 @@ name = "esphome-hoymiles-dtu"
 version = "0.0.0"
 description = "ESPHome external components for Hoymiles inverters"
 requires-python = ">=3.12,<3.16"
-dependencies = []
+dependencies = [
+    "esphome>=2026.11.1",
+]
 
 [dependency-groups]
 dev = [
