@@ -4,7 +4,6 @@
 #include "esphome/core/log.h"
 
 #include <cmath>
-#include <cstring>
 #include <ctime>
 
 namespace esphome::hoymiles_dtu {
@@ -64,8 +63,10 @@ void HoymilesInverter::queue_missing_info() {
   hardware_info_pending_ = !hardware_info_received_ &&
                            (hardware_model_text_sensor_ != nullptr || hardware_part_number_text_sensor_ != nullptr ||
                             hardware_version_text_sensor_ != nullptr);
-  grid_profile_pending_ =
-      grid_profile_len_ == 0 && (grid_profile_text_sensor_ != nullptr || grid_profile_version_text_sensor_ != nullptr);
+  grid_profile_pending_ = grid_profile_requested_ ||
+                          (!grid_profile_received_ &&
+                           (grid_profile_text_sensor_ != nullptr || grid_profile_version_text_sensor_ != nullptr));
+  grid_profile_requested_ = false;
 }
 
 uint8_t HoymilesInverter::take_info_request() {
@@ -123,30 +124,16 @@ void HoymilesInverter::publish_hardware_info(const HmHardwareInfo &info) {
   }
 }
 
-bool HoymilesInverter::publish_grid_profile(const uint8_t *record, uint8_t len) {
-  if (len > grid_profile_.size() || !hm_grid_profile_valid(record, len)) {
-    return false;
-  }
-  memcpy(grid_profile_.data(), record, len);
-  grid_profile_len_ = len;
+void HoymilesInverter::publish_grid_profile(const uint8_t *record) {
+  grid_profile_received_ = true;
   char name[HM_GRID_PROFILE_NAME_SIZE] = "unknown";
-  if (!hm_grid_profile_name(record, name)) {
-    ESP_LOGW(TAG, "Inverter %012llX has an unknown grid profile: %02X %02X", serial_, record[0], record[1]);
-  }
+  hm_grid_profile_name(record, name);
   PUBLISH_STATE(grid_profile_text_sensor_, name);
   if (grid_profile_version_text_sensor_ != nullptr) {
     char version[HM_GRID_PROFILE_VERSION_SIZE];
     hm_grid_profile_version(record, version);
     grid_profile_version_text_sensor_->publish_state(version);
   }
-  queue_grid_profile_log();
-  return true;
-}
-
-bool HoymilesInverter::take_grid_profile_log() {
-  const bool pending = grid_profile_log_pending_;
-  grid_profile_log_pending_ = false;
-  return pending;
 }
 
 void HoymilesInverter::publish_signal_strength(int8_t rssi_dbm) { PUBLISH_STATE(signal_strength_sensor_, rssi_dbm); }

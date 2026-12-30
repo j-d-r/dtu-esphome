@@ -92,13 +92,24 @@ inline uint16_t crc16(const uint8_t *data, uint16_t len) {
   return crc;
 }
 
+constexpr size_t format_hex_size(size_t byte_count) { return byte_count * 2 + 1; }
 constexpr size_t format_hex_pretty_size(size_t byte_count) { return byte_count * 3; }
 
+// A separator of '\0' means none.
 template<size_t N>
 char *format_hex_pretty_to(char (&buffer)[N], const uint8_t *data, size_t length, char separator = ':') {
   buffer[0] = '\0';
-  for (size_t i = 0; i < length && (i + 1) * 3 <= N; i++) {
-    std::snprintf(&buffer[i * 3], 4 - (i + 1 == N / 3), "%02X%c", data[i], i + 1 < length ? separator : '\0');
+  size_t pos = 0;
+  for (size_t i = 0; i < length; i++) {
+    const bool separate = separator != '\0' && i > 0;
+    if (pos + separate + 3 > N) {
+      break;
+    }
+    if (separate) {
+      buffer[pos++] = separator;
+    }
+    std::snprintf(&buffer[pos], 3, "%02X", data[i]);
+    pos += 2;
   }
   return buffer;
 }

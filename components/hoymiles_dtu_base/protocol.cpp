@@ -363,4 +363,44 @@ bool hm_hardware_model(uint32_t part_number, char (&model)[HM_HARDWARE_MODEL_SIZ
   return false;
 }
 
+struct GridProfileName {
+  uint16_t id;
+  char name[HM_GRID_PROFILE_NAME_SIZE];
+};
+
+// From OpenDTU's GridProfileParser.cpp.
+static const GridProfileName GRID_PROFILE_NAMES[] PROGMEM = {
+    {0x0200, "US - NA_IEEE1547_240V"},
+    {0x0300, "DE - DE_VDE4105_2018"},
+    {0x0301, "DE - DE_VDE4105_2011"},
+    {0x0a00, "XX - EN 50549-1:2019"},
+    {0x0c00, "AT - AT_TOR_Erzeuger_default"},
+    {0x0d04, "XX - NF_EN_50549-1:2019"},
+    {0x1000, "ES - ES_RD1699"},
+    {0x1200, "PL - EU_EN50438"},
+    {0x2900, "NL - NL_NEN-EN50549-1_2019"},
+    {0x3700, "CH - CH_NA EEA-NE7-CH2020"},
+};
+
+bool hm_grid_profile_valid(const uint8_t *record, uint8_t len) {
+  return len > 6 && encode_value<uint32_t>(record) != 0;
+}
+
+bool hm_grid_profile_name(const uint8_t *record, char (&name)[HM_GRID_PROFILE_NAME_SIZE]) {
+  const uint16_t id = encode_value<uint16_t>(record);
+  for (const GridProfileName &entry : GRID_PROFILE_NAMES) {
+    GridProfileName candidate;
+    progmem_memcpy(&candidate, &entry, sizeof(candidate));
+    if (candidate.id == id) {
+      memcpy(name, candidate.name, sizeof(candidate.name));
+      return true;
+    }
+  }
+  return false;
+}
+
+void hm_grid_profile_version(const uint8_t *record, char (&version)[HM_GRID_PROFILE_VERSION_SIZE]) {
+  buf_append_printf(version, sizeof(version), 0, "%u.%u.%u", record[2] >> 4, record[2] & 0x0F, record[3]);
+}
+
 }  // namespace esphome::hoymiles_dtu

@@ -114,7 +114,9 @@ struct HmHardwareInfo {
   uint8_t version_minor{0};
 };
 
-static constexpr size_t HM_HARDWARE_MODEL_SIZE = 16;  // with the terminator
+static constexpr size_t HM_HARDWARE_MODEL_SIZE = 16;  // these sizes include the terminator
+static constexpr size_t HM_GRID_PROFILE_NAME_SIZE = 32;
+static constexpr size_t HM_GRID_PROFILE_VERSION_SIZE = sizeof("15.15.255");
 
 struct HmPacket {
   std::array<uint8_t, HM_MAX_PACKET_SIZE> data{};
@@ -186,5 +188,10 @@ bool hm_parse_firmware_info(const uint8_t *payload, uint8_t len, HmFirmwareInfo 
 bool hm_parse_hardware_info(const uint8_t *payload, uint8_t len, HmHardwareInfo *info);
 // Copies the model name of a part number to `model`. False if the part number is not known.
 bool hm_hardware_model(uint32_t part_number, char (&model)[HM_HARDWARE_MODEL_SIZE]);
+// `len` excludes the CRC16. False for a record without any section or without a profile.
+bool hm_grid_profile_valid(const uint8_t *record, uint8_t len);
+// The next two take a valid record. False if the profile is not known.
+bool hm_grid_profile_name(const uint8_t *record, char (&name)[HM_GRID_PROFILE_NAME_SIZE]);
+void hm_grid_profile_version(const uint8_t *record, char (&version)[HM_GRID_PROFILE_VERSION_SIZE]);
 
 }  // namespace esphome::hoymiles_dtu

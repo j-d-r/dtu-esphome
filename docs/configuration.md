@@ -187,10 +187,12 @@ after each poll. `hardware_model` is looked up from the part number. It is
 shows the number. The time zone of `firmware_build_date` is not known.
 
 `grid_profile` is the grid code the inverter follows, read at the same time and
-also named as in OpenDTU. Its voltage and frequency limits, trip times and other
-settings are not entities. With one of the two sensors configured, the hub writes
-them to the log when it receives them and each time a log client connects
-(`esphome logs`), at level `CONFIG`. The profile is only read, never changed.
+also named as in OpenDTU, or `unknown`. Its voltage and frequency limits, trip
+times and other settings are not decoded: the hub logs the whole record in hex, at
+level `DEBUG`, when it receives it. With that log level compiled in, it also reads
+the profile, with or without these sensors, after the first good poll and after the
+next one each time a log client connects (`esphome logs`).
+See [the protocol notes](hoymiles-protocol.md#grid-profile) for the layout.
 
 ## `binary_sensor:` platform
 

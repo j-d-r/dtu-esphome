@@ -71,7 +71,8 @@ Added 2026-12-22 (tested on an HMS-1000 and an HMS-2000):
 - `text_sensor` keys for OpenDTU's device info: `hardware_model`,
   `hardware_part_number`, `hardware_version`, `firmware_version`,
   `firmware_build_date` and `bootloader_version`.
-- Grid profile: `grid_profile` and `grid_profile_version`, with its limits in the log.
+- Grid profile: `grid_profile` and `grid_profile_version`, with the record in hex in the log.
+  Decoding its limits took about 6 KB of flash and was removed on 2026-12-30.
 
 ## Scope
 

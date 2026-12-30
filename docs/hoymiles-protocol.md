@@ -558,8 +558,9 @@ The reply has up to nine fragments, 141 bytes with the CRC16:
 
 The values are signed 16-bit numbers. The section ID and version together decide
 how many there are and what they mean, and the next section follows directly.
-An unknown section therefore makes the rest unreadable. The tables are in
-`components/hoymiles_dtu_base/grid_profile.cpp`.
+This component decodes the profile and its version only, and logs the record in
+hex. The tables for the sections are in
+OpenDTU `lib/Hoymiles/src/parser/GridProfileParser.cpp`.
 
 ## Device control
 

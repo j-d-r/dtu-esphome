@@ -31,7 +31,6 @@ def test_native_protocol(tmp_path, compiler):
         f"-I{NATIVE / 'stubs'}",
         str(NATIVE / "test_protocol.cpp"),
         str(COMPONENT / "protocol.cpp"),
-        str(COMPONENT / "grid_profile.cpp"),
         "-o",
         str(binary),
     ]

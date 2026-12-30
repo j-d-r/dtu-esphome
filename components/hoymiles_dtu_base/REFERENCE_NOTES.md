@@ -281,7 +281,7 @@ No new models, serial prefixes, commands or record layouts. Library changes:
   unknown item definition, `StatisticsParser` signed write index and
   `zeroFields` length, `HM_Abstract` misplaced cast in the alarm-count compare).
   None applies here (the grid profile was added later, on 2026-12-22, and
-  checks section lengths): this component parses no alarm log or grid profile, never
+  only its header is parsed): this component parses no alarm log or grid profile, never
   writes statistics fields back, and reads the realtime record at fixed offsets
   behind a `min_len` check (covered by `tests/native/test_protocol.cpp`).
 - **nRF24 timing rework** (`317c9d6c`, `5c77539f` revert, `ccb1f15b`;
@@ -461,13 +461,10 @@ The record layouts are in docs/hoymiles-protocol.md.
 From OpenDTU `9ea7f065`: `parser/GridProfileParser.{h,cpp}`,
 `commands/GridOnProFilePara.cpp`, `WebApi_gridprofile.cpp`.
 
-- The tables in `grid_profile.cpp` were generated from that file. Only typos in
-  names were corrected. Compare them when reviewing OpenDTU.
 - OpenDTU counts the CRC16 as profile data; this component does not.
-- Suspicious in OpenDTU and kept: "Recovery High Frequency (RVHF)" is divided by
-  10 while every other frequency is divided by 100. If an inverter reports about
-  500 Hz there, the divider should be 100.
 - The profile is longer than any other record, so `HM_MAX_FRAME_COUNT` went from
   8 to 10 and `HM_MAX_PAYLOAD_SIZE` from 96 to 160.
-- The limits go to the log rather than to entities: there are up to about 60, and
-  the raw record in hex does not fit Home Assistant's 255-character states.
+- Only the name and version are decoded; compare the names when reviewing OpenDTU.
+- The record goes to the log in hex. Decoding the limits needs OpenDTU's tables, about
+  6 KB of flash (removed on 2026-12-30), and the hex does not fit Home Assistant's
+  255-character states.

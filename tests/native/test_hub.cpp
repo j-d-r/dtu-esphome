@@ -949,68 +949,68 @@ static void test_dev_info_is_read_on_an_overloaded_hub() {
 
 // --- Grid profile -------------------------------------------------------------------------------
 
-// 136 bytes: with the CRC16, nine fragments. Every value is 1.
-static Bytes grid_profile_record() {
-  Bytes record = {0x03, 0x00, 0x20, 0x00};
-  const uint8_t sections[][3] = {{0x00, 0x0C, 12}, {0x10, 0x03, 9}, {0x20, 0x00, 1}, {0x30, 0x07, 7},
-                                 {0x40, 0x00, 2},  {0x50, 0x08, 6}, {0x60, 0x04, 4}, {0x70, 0x02, 2},
-                                 {0x80, 0x01, 8},  {0x90, 0x00, 2}, {0xA0, 0x02, 2}};
-  for (const auto &section : sections) {
-    record.push_back(section[0]);
-    record.push_back(section[1]);
-    for (int i = 0; i < section[2]; i++) {
-      record.push_back(0);
-      record.push_back(1);
-    }
-  }
-  return record;
-}
-
 template<typename Hub> static void check_grid_profile(uint64_t serial, const HmModelLayout &layout) {
   FakeInverter fake(serial);
   fake.fragments = make_fragments(serial, Bytes(layout.record_len));
-  fake.dev_info[HM_GRID_PROFILE] = make_fragments(serial, grid_profile_record());
+  Bytes record(139, 0x5A);  // the longest that OpenDTU documents: with the CRC16, nine fragments
+  record[0] = 0x03;
+  record[1] = 0x00;
+  record[2] = 0x20;
+  record[3] = 0x01;
+  record.back() = 0xC4;
+  fake.dev_info[HM_GRID_PROFILE] = make_fragments(serial, record);
   CHECK_EQ(fake.dev_info[HM_GRID_PROFILE].size(), 9);
   Bench<Hub> bench(layout, {&fake});
-  text_sensor::TextSensor name, version;
-  bench.inverters[0].set_grid_profile_text_sensor(&name);
-  bench.inverters[0].set_grid_profile_version_text_sensor(&version);
-  bench.run(2 * 15000 + 6000);
-  CHECK(fake.dev_info_requests == std::vector<uint8_t>{HM_GRID_PROFILE});
-  CHECK_EQ(fake.telemetry_requests, 2);
-  CHECK(name.states == States{"DE - DE_VDE4105_2018"});
-  CHECK(version.states == States{"2.0.0"});
-  // Logged once, in full.
-  CHECK_EQ(count_log("Grid profile of"), 1);
-  CHECK_EQ(count_log("    Nominal Voltage (NV): 0.1 V"), 1);
-  CHECK_EQ(count_log("    ID Function Activated: YES"), 1);
-  CHECK_EQ(count_log("    Reactive Power (VAR): 1 %Sn"), 1);
-  CHECK_EQ(count_log("not known"), 0);
-  CHECK(!bench.hub.test_loop_enabled());
-  // And again when a log client connects.
-  bench.hub.dump_config();
-  bench.run(1000);
-  CHECK_EQ(count_log("Grid profile of"), 2);
-  CHECK_EQ(count_log("    Reactive Power (VAR): 1 %Sn"), 2);
+  bench.run_poll();
+  CHECK(fake.dev_info_requests.empty());
+  // Read and logged once each time a log client connects.
+  for (size_t connections = 1; connections <= 2; connections++) {
+    bench.hub.dump_config();
+    bench.run_poll();
+    bench.run_poll();
+    CHECK(fake.dev_info_requests == std::vector<uint8_t>(connections, HM_GRID_PROFILE));
+    CHECK_EQ(count_log("Grid profile "), connections);
+  }
+  std::string hex = ": 03002001";
+  for (size_t i = 5; i < record.size(); i++) {
+    hex += "5A";
+  }
+  CHECK_EQ(count_log((hex + "C4").c_str()), 2);
   CHECK(!bench.hub.test_loop_enabled());
 }
 
-static void test_hms_grid_profile() { check_grid_profile<HoymilesDtuCmt>(HMS_SERIAL, HMS_2CH_LAYOUT); }
-static void test_hm_grid_profile() { check_grid_profile<HoymilesDtuRf24>(HM_SERIAL, HM_4CH_LAYOUT); }
-
-static void test_unknown_grid_profile_is_logged() {
+static void test_grid_profile_sensors() {
   FakeInverter fake(HMS_SERIAL);
-  Bytes record = {0x99, 0x01, 0x20, 0x00, 0x20, 0x00, 0x00, 0x01, 0x20, 0x55, 0x00, 0x01};
-  fake.dev_info[HM_GRID_PROFILE] = make_fragments(HMS_SERIAL, record);
+  fake.dev_info[HM_GRID_PROFILE] = make_fragments(HMS_SERIAL, Bytes(8));  // not known yet: asked for again
+  HmsBench bench(HMS_2CH_LAYOUT, {&fake});
+  text_sensor::TextSensor name, version;
+  bench.inverters[0].set_grid_profile_text_sensor(&name);
+  bench.inverters[0].set_grid_profile_version_text_sensor(&version);
+  bench.run_poll();
+  CHECK(name.states.empty());
+  CHECK_EQ(count_log("Grid profile "), 0);
+  fake.dev_info[HM_GRID_PROFILE] = make_fragments(HMS_SERIAL, {0x03, 0x00, 0x20, 0x01, 0x20, 0x00, 0x00, 0x01});
+  bench.run_poll();
+  bench.run_poll();
+  CHECK_EQ(fake.dev_info_requests.size(), 2);
+  CHECK(name.states == States{"DE - DE_VDE4105_2018"});
+  CHECK(version.states == States{"2.0.1"});
+  CHECK_EQ(count_log(": 0300200120000001"), 1);
+}
+
+static void test_unknown_grid_profile() {
+  FakeInverter fake(HMS_SERIAL);
+  fake.dev_info[HM_GRID_PROFILE] = make_fragments(HMS_SERIAL, {0x99, 0x01, 0x20, 0x00, 0x20, 0x00, 0x00, 0x01});
   HmsBench bench(HMS_2CH_LAYOUT, {&fake});
   text_sensor::TextSensor name;
   bench.inverters[0].set_grid_profile_text_sensor(&name);
   bench.run_poll();
   CHECK(name.states == States{"unknown"});
-  CHECK_EQ(count_log("unknown grid profile: 99 01"), 1);
-  CHECK_EQ(count_log("ID Function Activated: YES"), 1);
-  CHECK_EQ(count_log("4 more bytes that are not known"), 1);
+  CHECK_EQ(count_log(": 9901200020000001"), 1);
 }
+
+static void test_hms_grid_profile() { check_grid_profile<HoymilesDtuCmt>(HMS_SERIAL, HMS_2CH_LAYOUT); }
+static void test_hm_grid_profile() { check_grid_profile<HoymilesDtuRf24>(HM_SERIAL, HM_4CH_LAYOUT); }
 
 // --- Record assembly ----------------------------------------------------------------------------
 
@@ -1296,7 +1296,8 @@ int main(int argc, char **argv) {
   RUN(test_dev_info_is_read_on_an_overloaded_hub);
   RUN(test_hms_grid_profile);
   RUN(test_hm_grid_profile);
-  RUN(test_unknown_grid_profile_is_logged);
+  RUN(test_grid_profile_sensors);
+  RUN(test_unknown_grid_profile);
   RUN(test_fragments_in_any_order_and_twice);
   RUN(test_missing_fragment_is_requested_again);
   RUN(test_incomplete_record_gives_up);

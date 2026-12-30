@@ -94,9 +94,6 @@ void HoymilesDtuBase::finish_request_(bool success, const char *error, uint32_t 
 }
 
 void HoymilesDtuBase::run_idle_(uint32_t now) {
-  if (log_grid_profile_()) {
-    return;
-  }
   // Power limits go first, but alternate with polls so a stream of limits cannot block them.
   if (!power_limit_pending_ || exchange_kind_ == ExchangeKind::DEV_CONTROL) {
     if (HoymilesInverter *inverter = next_due_inverter_()) {
@@ -228,7 +225,14 @@ bool HoymilesDtuBase::publish_info_record_(const uint8_t *record, uint8_t len) {
       active_inverter_->publish_hardware_info(info);
       return true;
     }
-  } else if (active_inverter_->publish_grid_profile(record, len)) {
+  } else if (hm_grid_profile_valid(record, len)) {
+    active_inverter_->publish_grid_profile(record);
+#ifdef ESPHOME_LOG_HAS_DEBUG
+    // Not ESP_LOGD_HEX: its separators would bring the line close to the logger's 512-byte buffer.
+    char hex_buf[format_hex_size(HM_MAX_PAYLOAD_SIZE)];
+    ESP_LOGD(TAG, "Grid profile %012llX: %s", active_inverter_->get_serial(),
+             format_hex_pretty_to(hex_buf, record, len, '\0'));
+#endif
     return true;
   }
   record_error_ = "no valid data";
@@ -317,43 +321,10 @@ void HoymilesDtuBase::log_dtu_config_(const char *radio) {
                   inverter->get_serial(), inverter->get_model_name(), inverter->is_online() ? "online" : "offline",
                   YESNO(inverter->is_producing()), static_cast<unsigned>(inverter->get_last_seen() / 1000),
                   inverter->get_last_error());
-    inverter->queue_grid_profile_log();
+#ifdef ESPHOME_LOG_HAS_DEBUG
+    inverter->request_grid_profile();
+#endif
   }
-  this->enable_loop();
-}
-
-bool HoymilesDtuBase::log_grid_profile_() {
-  if (!grid_profile_logging_) {
-    for (auto *inverter : inverters_) {
-      if (inverter->take_grid_profile_log()) {
-        grid_profile_reader_ = inverter->read_grid_profile();
-        grid_profile_logging_ = true;
-        ESP_LOGCONFIG(TAG, "Grid profile of %012llX:", inverter->get_serial());
-        return true;
-      }
-    }
-    return false;
-  }
-  char section[HM_GRID_SECTION_NAME_SIZE];
-  if (!grid_profile_reader_.next_section(section)) {
-    if (grid_profile_reader_.remaining() != 0) {
-      ESP_LOGCONFIG(TAG, "  %u more bytes that are not known", grid_profile_reader_.remaining());
-    }
-    grid_profile_logging_ = false;
-    return true;
-  }
-  ESP_LOGCONFIG(TAG, "  %s:", section);
-  HmGridProfileItem item;
-  int16_t value;
-  while (grid_profile_reader_.next_item(&item, &value)) {
-    if (strcmp(item.unit, "bool") == 0) {
-      ESP_LOGCONFIG(TAG, "    %s: %s", item.name, YESNO(value == 1));
-    } else {
-      const int decimals = item.divider == 100 ? 2 : (item.divider == 10 ? 1 : 0);
-      ESP_LOGCONFIG(TAG, "    %s: %.*f %s", item.name, decimals, value / static_cast<float>(item.divider), item.unit);
-    }
-  }
-  return true;
 }
 
 }  // namespace esphome::hoymiles_dtu

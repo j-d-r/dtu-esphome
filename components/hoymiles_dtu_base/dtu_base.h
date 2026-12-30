@@ -90,14 +90,9 @@ class HoymilesDtuBase : public PollingComponent {
   // Round-robin, so a slow inverter cannot starve the others.
   HoymilesInverter *next_due_inverter_();
   void log_dtu_config_(const char *radio);
-  // Logs the next section of a queued grid profile. One per loop, so that the dozens of lines do not
-  // block the loop or overflow the log connection. False if there is nothing to log.
-  bool log_grid_profile_();
 
   std::vector<HoymilesInverter *> inverters_;
   size_t next_inverter_{0};
-  bool grid_profile_logging_{false};
-  HmGridProfileReader grid_profile_reader_;
   bool poll_without_time_{false};
   GPIOPin *irq_pin_{nullptr};
   uint32_t dtu_serial_{hm_generate_dtu_serial()};
