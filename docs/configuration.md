@@ -157,7 +157,7 @@ text_sensor:
     firmware_version: {name: "HM1200 Firmware Version"}         # 1.0.12
     firmware_build_date: {name: "HM1200 Firmware Build Date"}   # 2021-10-25 18:37:00
     bootloader_version: {name: "HM1200 Bootloader Version"}     # 0.0.1
-    grid_profile: {name: "HM1200 Grid Profile"}                 # DE - DE_VDE4105_2018
+    grid_profile: {name: "HM1200 Grid Profile"}                 # DE - VDE-AR-N 4105:2018
     grid_profile_version: {name: "HM1200 Grid Profile Version"} # 2.0.0
 
   - platform: hoymiles_dtu_base
@@ -187,7 +187,7 @@ after each poll. `hardware_model` is looked up from the part number. It is
 shows the number. The time zone of `firmware_build_date` is not known.
 
 `grid_profile` is the grid code the inverter follows, read at the same time and
-also named as in OpenDTU, or `unknown`. Its voltage and frequency limits, trip
+named after its standard, or `unknown`. Its voltage and frequency limits, trip
 times and other settings are not decoded: the hub logs the whole record in hex, at
 level `DEBUG`, when it receives it. With that log level compiled in, it also reads
 the profile, with or without these sensors, after the first good poll and after the

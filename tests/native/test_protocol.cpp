@@ -836,6 +836,18 @@ static void test_hardware_model() {
   CHECK(hm_hardware_model(0xF1012200, model) && strcmp(model, "HERF-1800") == 0);
 }
 
+static void test_grid_profile_name() {
+  char name[HM_GRID_PROFILE_NAME_SIZE] = "untouched";
+  const uint8_t unknown[] = {0x0D, 0x99};
+  CHECK(!hm_grid_profile_name(unknown, name) && strcmp(name, "untouched") == 0);
+  const uint8_t european[] = {0x0A, 0x00};
+  CHECK(hm_grid_profile_name(european, name) && strcmp(name, "EU - EN 50549-1:2019") == 0);
+  const uint8_t french[] = {0x0D, 0x04};
+  CHECK(hm_grid_profile_name(french, name) && strcmp(name, "FR - NF EN 50549-1:2019") == 0);
+  const uint8_t swiss[] = {0x37, 0x00};  // the longest name
+  CHECK(hm_grid_profile_name(swiss, name) && strcmp(name, "CH - NA/EEA-NE7 - CH 2020") == 0);
+}
+
 int main() {
   test_dtu_serial();
   test_crc_vectors();
@@ -863,6 +875,7 @@ int main() {
   test_firmware_info();
   test_hardware_info();
   test_hardware_model();
+  test_grid_profile_name();
   if (g_failures == 0) {
     std::printf("OK: all native protocol tests passed\n");
     return 0;

@@ -115,7 +115,7 @@ struct HmHardwareInfo {
 };
 
 static constexpr size_t HM_HARDWARE_MODEL_SIZE = 16;  // these sizes include the terminator
-static constexpr size_t HM_GRID_PROFILE_NAME_SIZE = 32;
+static constexpr size_t HM_GRID_PROFILE_NAME_SIZE = 26;
 static constexpr size_t HM_GRID_PROFILE_VERSION_SIZE = sizeof("15.15.255");
 
 struct HmPacket {

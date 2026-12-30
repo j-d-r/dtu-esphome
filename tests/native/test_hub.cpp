@@ -993,7 +993,7 @@ static void test_grid_profile_sensors() {
   bench.run_poll();
   bench.run_poll();
   CHECK_EQ(fake.dev_info_requests.size(), 2);
-  CHECK(name.states == States{"DE - DE_VDE4105_2018"});
+  CHECK(name.states == States{"DE - VDE-AR-N 4105:2018"});
   CHECK(version.states == States{"2.0.1"});
   CHECK_EQ(count_log(": 0300200120000001"), 1);
 }

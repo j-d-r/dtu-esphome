@@ -368,18 +368,12 @@ struct GridProfileName {
   char name[HM_GRID_PROFILE_NAME_SIZE];
 };
 
-// From OpenDTU's GridProfileParser.cpp.
+// The ids are from OpenDTU's GridProfileParser.cpp, the names are those of the standards.
 static const GridProfileName GRID_PROFILE_NAMES[] PROGMEM = {
-    {0x0200, "US - NA_IEEE1547_240V"},
-    {0x0300, "DE - DE_VDE4105_2018"},
-    {0x0301, "DE - DE_VDE4105_2011"},
-    {0x0a00, "XX - EN 50549-1:2019"},
-    {0x0c00, "AT - AT_TOR_Erzeuger_default"},
-    {0x0d04, "XX - NF_EN_50549-1:2019"},
-    {0x1000, "ES - ES_RD1699"},
-    {0x1200, "PL - EU_EN50438"},
-    {0x2900, "NL - NL_NEN-EN50549-1_2019"},
-    {0x3700, "CH - CH_NA EEA-NE7-CH2020"},
+    {0x0200, "US - IEEE 1547 240V"},       {0x0300, "DE - VDE-AR-N 4105:2018"}, {0x0301, "DE - VDE-AR-N 4105:2011"},
+    {0x0a00, "EU - EN 50549-1:2019"},      {0x0c00, "AT - TOR Erzeuger"},       {0x0d04, "FR - NF EN 50549-1:2019"},
+    {0x1000, "ES - RD 1699/2011"},         {0x1200, "PL - EN 50438"},           {0x2900, "NL - NEN-EN 50549-1:2019"},
+    {0x3700, "CH - NA/EEA-NE7 - CH 2020"},
 };
 
 bool hm_grid_profile_valid(const uint8_t *record, uint8_t len) {

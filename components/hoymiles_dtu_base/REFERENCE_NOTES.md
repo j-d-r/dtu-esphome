@@ -464,7 +464,23 @@ From OpenDTU `9ea7f065`: `parser/GridProfileParser.{h,cpp}`,
 - OpenDTU counts the CRC16 as profile data; this component does not.
 - The profile is longer than any other record, so `HM_MAX_FRAME_COUNT` went from
   8 to 10 and `HM_MAX_PAYLOAD_SIZE` from 96 to 160.
-- Only the name and version are decoded; compare the names when reviewing OpenDTU.
+- Only the name and version are decoded; compare the ids when reviewing OpenDTU.
+- OpenDTU uses the names from Hoymiles' S-Miles Cloud. Here they are the names of
+  the standards, and its two `XX` regions are `EU` and `FR`:
+
+  | Profile | Hoymiles | Here |
+  | --- | --- | --- |
+  | `02 00` | NA_IEEE1547_240V | US - IEEE 1547 240V |
+  | `03 00` | DE_VDE4105_2018 | DE - VDE-AR-N 4105:2018 |
+  | `03 01` | DE_VDE4105_2011 | DE - VDE-AR-N 4105:2011 |
+  | `0A 00` | EN 50549-1:2019 | EU - EN 50549-1:2019 |
+  | `0C 00` | AT_TOR_Erzeuger_default | AT - TOR Erzeuger |
+  | `0D 04` | NF_EN_50549-1:2019 | FR - NF EN 50549-1:2019 |
+  | `10 00` | ES_RD1699 | ES - RD 1699/2011 |
+  | `12 00` | EU_EN50438 | PL - EN 50438 |
+  | `29 00` | NL_NEN-EN50549-1_2019 | NL - NEN-EN 50549-1:2019 |
+  | `37 00` | CH_NA EEA-NE7-CH2020 | CH - NA/EEA-NE7 - CH 2020 |
+
 - The record goes to the log in hex. Decoding the limits needs OpenDTU's tables, about
   6 KB of flash (removed on 2026-12-30), and the hex does not fit Home Assistant's
   255-character states.
