@@ -7,6 +7,7 @@
 # vars:
 #   id:       id of the inverter
 #   name:     entity name prefix
+#   panel_power, panel_power_<n>: optional, see configs/inverter.yaml
 sensor:
   - platform: hoymiles_dtu_base
     inverter_id: ${id}
@@ -17,21 +18,33 @@ sensor:
         dc_power: {name: '${name} CH1 DC Power'}
         yield_today: {name: '${name} CH1 Yield Today'}
         yield_total: {name: '${name} CH1 Yield Total'}
+        irradiation:
+          name: '${name} CH1 Irradiation'
+          panel_power: ${panel_power_1 | default(panel_power | default(0))}
       - number: 2
         dc_voltage: {name: '${name} CH2 DC Voltage'}
         dc_current: {name: '${name} CH2 DC Current'}
         dc_power: {name: '${name} CH2 DC Power'}
         yield_today: {name: '${name} CH2 Yield Today'}
         yield_total: {name: '${name} CH2 Yield Total'}
+        irradiation:
+          name: '${name} CH2 Irradiation'
+          panel_power: ${panel_power_2 | default(panel_power | default(0))}
       - number: 3
         dc_voltage: {name: '${name} CH3 DC Voltage'}
         dc_current: {name: '${name} CH3 DC Current'}
         dc_power: {name: '${name} CH3 DC Power'}
         yield_today: {name: '${name} CH3 Yield Today'}
         yield_total: {name: '${name} CH3 Yield Total'}
+        irradiation:
+          name: '${name} CH3 Irradiation'
+          panel_power: ${panel_power_3 | default(panel_power | default(0))}
       - number: 4
         dc_voltage: {name: '${name} CH4 DC Voltage'}
         dc_current: {name: '${name} CH4 DC Current'}
         dc_power: {name: '${name} CH4 DC Power'}
         yield_today: {name: '${name} CH4 Yield Today'}
         yield_total: {name: '${name} CH4 Yield Total'}
+        irradiation:
+          name: '${name} CH4 Irradiation'
+          panel_power: ${panel_power_4 | default(panel_power | default(0))}

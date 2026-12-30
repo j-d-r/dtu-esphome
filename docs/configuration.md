@@ -124,6 +124,9 @@ sensor:
         dc_power: {name: "HM1200 CH1 DC Power"}
         yield_today: {name: "HM1200 CH1 Yield Today"}
         yield_total: {name: "HM1200 CH1 Yield Total"}
+        irradiation:
+          name: "HM1200 CH1 Irradiation"
+          panel_power: 440   # Wp
 ```
 
 `channels` is a list of per-DC-input entries; `number` (1-4, **Required**)
@@ -141,6 +144,11 @@ together and reports once per inverter.
 
 `efficiency` is the AC power in percent of the power of all DC inputs, as OpenDTU
 calculates it. It is 0 while there is no DC power.
+
+`irradiation` is the power of a DC input in percent of `panel_power` (**Required**,
+0-65535), the total rated power in Wp of the panels on that input. With 0 the sensor
+is not created. OpenDTU calculates it the same way. It is not a measurement of the sunlight: it is also low while the
+inverter limits its power.
 
 `power_limit` is the limit the inverter uses, in percent of its rated power. It is
 read after the first good telemetry and then every two minutes. A limit set with

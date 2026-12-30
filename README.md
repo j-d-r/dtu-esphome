@@ -190,6 +190,10 @@ Add `extra_informations: true` to an inverter's `vars:` to also get its hardware
 model and part number, its firmware build date, and the versions of its hardware,
 firmware, bootloader, radio module and grid profile. They are left out by default.
 
+Add `panel_power: 440` to get an irradiation sensor for each DC input: its power in
+percent of that of its panels, here 440 Wp. For an input with other panels, add
+`panel_power_1` to `panel_power_4`, with 0 for an input without any.
+
 ### HM (nRF24)
 
 ```yaml

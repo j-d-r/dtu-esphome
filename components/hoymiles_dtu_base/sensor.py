@@ -50,6 +50,8 @@ from .const import (
     CONF_DC_VOLTAGE,
     CONF_EFFICIENCY,
     CONF_INVERTER_ID,
+    CONF_IRRADIATION,
+    CONF_PANEL_POWER,
     CONF_POWER_LIMIT,
     CONF_YIELD_TODAY,
     CONF_YIELD_TOTAL,
@@ -131,20 +133,35 @@ SENSOR_TYPES = {
     ),
 }
 
-# The same quantities as on the AC side.
+# All but the irradiation are the same quantities as on the AC side.
 CHANNEL_SENSOR_TYPES = {
     CONF_DC_VOLTAGE: SENSOR_TYPES[CONF_AC_VOLTAGE],
     CONF_DC_CURRENT: SENSOR_TYPES[CONF_AC_CURRENT],
     CONF_DC_POWER: SENSOR_TYPES[CONF_AC_POWER],
     CONF_YIELD_TODAY: SENSOR_TYPES[CONF_YIELD_TODAY],
     CONF_YIELD_TOTAL: SENSOR_TYPES[CONF_YIELD_TOTAL],
+    CONF_IRRADIATION: sensor.sensor_schema(
+        unit_of_measurement=UNIT_PERCENT,
+        accuracy_decimals=1,
+        state_class=STATE_CLASS_MEASUREMENT,
+    ).extend({cv.Required(CONF_PANEL_POWER): cv.int_range(min=0, max=65535)}),
 }
 
-CHANNEL_SCHEMA = cv.Schema(
+
+def _drop_unused_irradiation(config):
+    # Lets a package have the sensor for every input and leave the panel power optional.
+    irradiation = config.get(CONF_IRRADIATION)
+    if irradiation and irradiation[CONF_PANEL_POWER] == 0:
+        return {key: value for key, value in config.items() if key != CONF_IRRADIATION}
+    return config
+
+
+CHANNEL_SCHEMA = cv.All(
     {
         cv.Required(CONF_NUMBER): cv.int_range(min=1, max=4),
         **{cv.Optional(key): schema for key, schema in CHANNEL_SENSOR_TYPES.items()},
-    }
+    },
+    _drop_unused_irradiation,
 )
 
 
@@ -241,3 +258,5 @@ async def to_code(config):
             sens = await sensor.new_sensor(channel_config[key])
             setter_name = f"set_channel_{key}_sensor"
             cg.add(getattr(inverter, setter_name)(number, sens))
+        if irradiation := channel_config.get(CONF_IRRADIATION):
+            cg.add(inverter.set_channel_panel_power(number, irradiation[CONF_PANEL_POWER]))

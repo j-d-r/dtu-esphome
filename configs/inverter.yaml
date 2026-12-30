@@ -11,6 +11,9 @@
 #   channels: number of DC inputs of the model: 1, 2 or 4
 #   extra_informations: optional, true adds the hardware model and part number, the
 #             firmware build date and all version sensors
+#   panel_power: optional, power in Wp of the panels on each DC input; adds the irradiation
+#             sensors
+#   panel_power_1 to panel_power_4: optional, for an input that differs; 0 for none
 hoymiles_dtu_${type}:
   id: !extend ${dtu_id}
   inverters:

@@ -249,3 +249,23 @@ def test_hardware_spi_is_rejected_off_esp32(tmp_path, esphome):
         header + "\n" + hub,
         "hardware 3-wire SPI is only available on ESP32",
     )
+
+
+def test_irradiation_needs_panel_power(tmp_path, esphome):
+    config = tmp_path / "case.yaml"
+    config.write_text(
+        HEADER
+        + "\n"
+        + NRF24_HUB.format(serial="112100000000")
+        + "\nsensor:\n  - platform: hoymiles_dtu_base\n    inverter_id: inv\n"
+        + '    channels:\n      - number: 1\n        irradiation: {name: "Irradiation"}\n'
+    )
+    result = subprocess.run(
+        [esphome, "config", str(config)],
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert "'panel_power' is a required option" in result.stdout

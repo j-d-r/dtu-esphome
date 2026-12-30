@@ -60,6 +60,7 @@ sensor:
       - number: 1
         dc_voltage: {name: "HMS CH1 DC Voltage"}
         dc_power: {name: "HMS CH1 DC Power"}
+        irradiation: {name: "HMS CH1 Irradiation", panel_power: 440}
       - number: 2
         dc_voltage: {name: "HMS CH2 DC Voltage"}
         dc_power: {name: "HMS CH2 DC Power"}

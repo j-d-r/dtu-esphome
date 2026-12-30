@@ -16,6 +16,8 @@ struct HmChannelSensors {
   sensor::Sensor *dc_power{nullptr};
   sensor::Sensor *yield_today{nullptr};
   sensor::Sensor *yield_total{nullptr};
+  sensor::Sensor *irradiation{nullptr};
+  uint16_t panel_power{1};  // Wp, set along with the irradiation sensor
 };
 
 class HoymilesInverter {
@@ -67,6 +69,10 @@ class HoymilesInverter {
   void set_channel_yield_total_sensor(uint8_t channel, sensor::Sensor *sensor) {
     channels_[channel - 1].yield_total = sensor;
   }
+  void set_channel_irradiation_sensor(uint8_t channel, sensor::Sensor *sensor) {
+    channels_[channel - 1].irradiation = sensor;
+  }
+  void set_channel_panel_power(uint8_t channel, uint16_t power) { channels_[channel - 1].panel_power = power; }
 
   uint64_t get_serial() const { return serial_; }
   uint64_t get_radio_id() const { return radio_id_; }

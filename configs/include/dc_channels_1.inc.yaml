@@ -7,6 +7,7 @@
 # vars:
 #   id:       id of the inverter
 #   name:     entity name prefix
+#   panel_power, panel_power_<n>: optional, see configs/inverter.yaml
 sensor:
   - platform: hoymiles_dtu_base
     inverter_id: ${id}
@@ -17,3 +18,6 @@ sensor:
         dc_power: {name: '${name} CH1 DC Power'}
         yield_today: {name: '${name} CH1 Yield Today'}
         yield_total: {name: '${name} CH1 Yield Total'}
+        irradiation:
+          name: '${name} CH1 Irradiation'
+          panel_power: ${panel_power_1 | default(panel_power | default(0))}

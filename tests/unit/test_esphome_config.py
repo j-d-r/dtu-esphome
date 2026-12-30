@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 import subprocess
 
 import pytest
@@ -37,3 +38,22 @@ def test_extra_informations_are_optional(esphome):
         assert f"name: HM1200 {name}" in result.stdout
         assert f"name: HM400 {name}" not in result.stdout
         assert f"name: HMS800 {name}" not in result.stdout
+
+
+def test_package_irradiation(esphome):
+    """panel_power is for every input, panel_power_<n> for one, and 0 or nothing for none."""
+    result = subprocess.run(
+        [esphome, "config", str(CONFIG_DIR / "test.packages.yaml")],
+        cwd=REPO,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        check=False,
+    )
+    found = re.findall(r"name: (\w+ CH\d) Irradiation\n\s+panel_power: (\d+)", result.stdout)
+    assert sorted(found) == [
+        ("HM1200 CH1", "440"),
+        ("HM1200 CH2", "400"),
+        ("HM1200 CH4", "440"),
+        ("HMS800 CH2", "415"),
+    ]

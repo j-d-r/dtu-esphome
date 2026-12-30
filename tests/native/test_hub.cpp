@@ -777,13 +777,15 @@ static void test_efficiency() {
 static void test_missing_inputs_report_unknown() {
   FakeInverter fake(HMS_SERIAL);
   HmsBench bench(HMS_2CH_LAYOUT, {&fake});
-  sensor::Sensor inputs[HM_MAX_CHANNELS][5];
+  sensor::Sensor inputs[HM_MAX_CHANNELS][6];
   for (uint8_t i = 0; i < HM_MAX_CHANNELS; i++) {
     bench.inverters[0].set_channel_dc_voltage_sensor(i + 1, &inputs[i][0]);
     bench.inverters[0].set_channel_dc_current_sensor(i + 1, &inputs[i][1]);
     bench.inverters[0].set_channel_dc_power_sensor(i + 1, &inputs[i][2]);
     bench.inverters[0].set_channel_yield_today_sensor(i + 1, &inputs[i][3]);
     bench.inverters[0].set_channel_yield_total_sensor(i + 1, &inputs[i][4]);
+    bench.inverters[0].set_channel_irradiation_sensor(i + 1, &inputs[i][5]);
+    bench.inverters[0].set_channel_panel_power(i + 1, 400 + i);
   }
   bench.run_poll();
   for (uint8_t i = 0; i < HM_MAX_CHANNELS; i++) {
@@ -824,13 +826,15 @@ static void test_every_value_reaches_its_sensor() {
   inverter.set_temperature_sensor(&temperature);
   inverter.set_yield_today_sensor(&yield_today);
   inverter.set_yield_total_sensor(&yield_total);
-  sensor::Sensor inputs[HM_MAX_CHANNELS][5];
+  sensor::Sensor inputs[HM_MAX_CHANNELS][6];
   for (uint8_t i = 0; i < HM_MAX_CHANNELS; i++) {
     inverter.set_channel_dc_voltage_sensor(i + 1, &inputs[i][0]);
     inverter.set_channel_dc_current_sensor(i + 1, &inputs[i][1]);
     inverter.set_channel_dc_power_sensor(i + 1, &inputs[i][2]);
     inverter.set_channel_yield_today_sensor(i + 1, &inputs[i][3]);
     inverter.set_channel_yield_total_sensor(i + 1, &inputs[i][4]);
+    inverter.set_channel_irradiation_sensor(i + 1, &inputs[i][5]);
+    inverter.set_channel_panel_power(i + 1, 400 + i);
   }
   bench.run_poll();
   check_state("ac_power", bench.entities[0].ac_power, expected.ac_power);
@@ -849,6 +853,7 @@ static void test_every_value_reaches_its_sensor() {
     check_state("dc_power", inputs[i][2], data.dc_power);
     check_state("channel yield_today", inputs[i][3], data.yield_today);
     check_state("channel yield_total", inputs[i][4], data.yield_total);
+    check_state("irradiation", inputs[i][5], data.dc_power / (400 + i) * 100.0f);
   }
 }
 

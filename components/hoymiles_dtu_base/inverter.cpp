@@ -47,6 +47,7 @@ void HoymilesInverter::publish_telemetry(const HmTelemetry &telemetry, uint32_t 
     PUBLISH_STATE(sensors.dc_power, in_range ? data.dc_power : NAN);
     PUBLISH_STATE(sensors.yield_today, in_range ? data.yield_today : NAN);
     PUBLISH_STATE(sensors.yield_total, in_range ? data.yield_total : NAN);
+    PUBLISH_STATE(sensors.irradiation, in_range ? data.dc_power / sensors.panel_power * 100.0f : NAN);
   }
   status_published_ = true;
   PUBLISH_STATE(status_text_sensor_, "online");
