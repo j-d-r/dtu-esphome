@@ -10,7 +10,7 @@ namespace esphome::hoymiles_dtu {
 
 static const char *const TAG = "hoymiles_dtu";
 
-void HoymilesDtuBase::radio_set_power_limit(uint16_t percent, bool persistent) {
+void HoymilesDtuBase::set_power_limit(uint16_t percent, bool persistent) {
   if (this->is_failed()) {
     publish_radio_error_("radio not ready");
     return;

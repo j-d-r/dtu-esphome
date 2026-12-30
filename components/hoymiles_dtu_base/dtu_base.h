@@ -24,7 +24,7 @@ class HoymilesDtuBase : public PollingComponent {
   void set_poll_without_time(bool poll_without_time) { poll_without_time_ = poll_without_time; }
 
   // Queued; sent to the first configured inverter on the next idle loop.
-  void radio_set_power_limit(uint16_t percent, bool persistent);
+  void set_power_limit(uint16_t percent, bool persistent);
 
   // Queues a poll of every inverter; loop() runs them one exchange at a time and disables itself
   // when idle, so anything that queues work must enable it.

@@ -156,7 +156,7 @@ Cross-checked between Ahoy and OpenDTU; where they disagree it is called out.
 - Trivially-copyable `TEMPLATABLE_VALUE(...)` fields need Python codegen to
   pass values through `cg.templatable(value, args, type)` before calling
   setters.
-- The action here (`radio_set_power_limit`) only forwards values to a hub
+- The action here (`set_power_limit`) only forwards values to a hub
   method, so since 2026-11-28 it is `automation.register_apply_action` +
   `ApplyCall("method({}, {})", ...)` with no C++ class (always synchronous). A
   non-templatable value that needs converting (a time period, a list turned
@@ -337,7 +337,7 @@ Checked against the `../esphome` checkout at tag 2026.11.1 (1731 commits after
   2026.11.1 on 2026-11-28, so all of them are usable):
   - `automation.register_apply_action` + `ApplyCall` (2026.10.0): replaces an
     `Action` class that only forwards templatable values, e.g.
-    `ApplyCall("radio_set_power_limit({}, {})", ((CONF_PERCENT, cg.uint16),
+    `ApplyCall("set_power_limit({}, {})", ((CONF_PERCENT, cg.uint16),
     (CONF_PERSISTENT, cg.bool_)))`. Adjacent apply/lambda actions merge into
     one generated function (12-16 B RAM saved per merged action).
   - `PUBLISH_STATE(entity, ...)` and `publish_optional()` in `entity_base.h`,
@@ -349,7 +349,7 @@ Checked against the `../esphome` checkout at tag 2026.11.1 (1731 commits after
     `setup_check()`/`mark_failed(message)`. Not applicable: `pulse_reset()`
     (the CMT2300A resets through a register, not a pin).
 - Both hubs now `disable_loop()` while idle; `update()` (in the base),
-  `radio_set_power_limit()` and the radio IRQs wake them. Not yet run on
+  `set_power_limit()` and the radio IRQs wake them. Not yet run on
   hardware. (Scan detection and the nRF24 scanner were removed on
   2026-11-30.)
 - `protocol.cpp` stays free of `helpers.h` because `tests/native` only stubs

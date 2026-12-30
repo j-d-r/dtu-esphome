@@ -460,7 +460,7 @@ static void test_hms_restarted_inverter_recovers_in_one_poll() {
 static void test_hms_power_limit_moves_offline_inverter() {
   FakeInverter fake(HMS_SERIAL);
   HmsBench bench(HMS_2CH_LAYOUT, {&fake});
-  bench.hub.radio_set_power_limit(50, true);
+  bench.hub.set_power_limit(50, true);
   bench.run(5000);  // before the first poll
   CHECK_EQ(g_air.sent.size(), 2);
   CHECK_EQ(g_air.sent[0].data[0], OP_CHANNEL_CHANGE);
@@ -474,7 +474,7 @@ static void test_hms_power_limit_repeats_lost_channel_change() {
   FakeInverter fake(HMS_SERIAL);
   HmsBench bench(HMS_2CH_LAYOUT, {&fake});
   g_air.lose = [](const Transmission &) { return g_air.sent.size() == 1; };
-  bench.hub.radio_set_power_limit(50, false);
+  bench.hub.set_power_limit(50, false);
   bench.run(5000);
   CHECK_EQ(g_air.count(OP_CHANNEL_CHANGE), 2);
   CHECK_EQ(fake.limit_requests, 1);
@@ -539,11 +539,11 @@ static void test_radio_error_clears_on_accepted_limit() {
   FakeInverter fake(HMS_SERIAL);
   fake.powered = false;
   HmsBench bench(HMS_2CH_LAYOUT, {&fake}, 60000);
-  bench.hub.radio_set_power_limit(50, false);
+  bench.hub.set_power_limit(50, false);
   bench.run(5000);
   CHECK(bench.radio_error.states == States{"no confirmation"});
   fake.powered = true;
-  bench.hub.radio_set_power_limit(50, false);
+  bench.hub.set_power_limit(50, false);
   bench.run(5000);
   CHECK((bench.radio_error.states == States{"no confirmation", ""}));
 }
@@ -552,7 +552,7 @@ static void test_rejected_limit_is_not_retried() {
   FakeInverter fake(HMS_SERIAL);
   fake.limit_status = 1;
   HmsBench bench(HMS_2CH_LAYOUT, {&fake}, 60000);
-  bench.hub.radio_set_power_limit(50, false);
+  bench.hub.set_power_limit(50, false);
   bench.run(5000);
   CHECK_EQ(fake.limit_requests, 1);
   CHECK(bench.radio_error.states == States{"power-limit rejected"});
@@ -569,7 +569,7 @@ static int count_log(const char *text) {
 static void test_limit_above_100_is_refused() {
   FakeInverter fake(HMS_SERIAL);
   HmsBench bench(HMS_2CH_LAYOUT, {&fake});
-  bench.hub.radio_set_power_limit(101, false);
+  bench.hub.set_power_limit(101, false);
   bench.run(5000);
   CHECK(g_air.sent.empty());
   CHECK(bench.radio_error.states == States{"power limit above 100%"});
@@ -589,7 +589,7 @@ static void test_limit_confirmation_from_another_inverter_is_ignored() {
   FakeInverter fake(HMS_SERIAL);
   fake.powered = false;
   HmsBench bench(HMS_2CH_LAYOUT, {&fake}, 60000);
-  bench.hub.radio_set_power_limit(50, false);
+  bench.hub.set_power_limit(50, false);
   g_air.replies.push_back({500, WORK_CHANNEL, make_packet(0xD1, HMS_SERIAL_2, 0x81, {0, 0, 0x0B, 0})});
   bench.run(5000);
   CHECK(g_air.replies.empty());
@@ -623,7 +623,7 @@ static void test_constant_power_limits_do_not_block_polls() {
   silent.powered = false;
   HmsBench bench(HMS_2CH_LAYOUT, {&silent, &fake});
   for (int second = 0; second < 155; second++) {
-    bench.hub.radio_set_power_limit(50, false);
+    bench.hub.set_power_limit(50, false);
     bench.run(1000);
   }
   CHECK(fake.telemetry_requests >= 9);
@@ -635,7 +635,7 @@ static void test_power_limit_goes_to_the_first_inverter() {
   FakeInverter second(HMS_SERIAL_2);
   HmsBench bench(HMS_2CH_LAYOUT, {&first, &second});
   bench.run(15001);  // polling the first inverter; the second is next
-  bench.hub.radio_set_power_limit(50, false);
+  bench.hub.set_power_limit(50, false);
   bench.run(5000);
   CHECK_EQ(first.limit_requests, 1);
   CHECK_EQ(second.limit_requests, 0);
@@ -646,7 +646,7 @@ static void test_power_limit_goes_before_waiting_polls() {
   FakeInverter fake(HMS_SERIAL);
   HmsBench bench(HMS_2CH_LAYOUT, {&fake});
   bench.run(14999);
-  bench.hub.radio_set_power_limit(50, false);
+  bench.hub.set_power_limit(50, false);
   bench.run(5000);
   CHECK_EQ(g_air.sent[1].data[0], OP_POWER_LIMIT);
   CHECK_EQ(fake.telemetry_requests, 1);
@@ -665,7 +665,7 @@ static void test_polls_wait_for_the_clock() {
   CHECK(std::string(bench.inverters[0].get_last_error()) == "clock not set");
 
   // A power limit carries no time.
-  bench.hub.radio_set_power_limit(50, false);
+  bench.hub.set_power_limit(50, false);
   bench.run(5000);
   CHECK_EQ(fake.limit_requests, 1);
   CHECK_EQ(fake.telemetry_requests, 0);
@@ -1174,7 +1174,7 @@ static void test_power_limit_is_read() {
   CHECK(fake.dev_info_requests == std::vector<uint8_t>(2, HM_SYSTEM_CONFIG));
 
   // An accepted limit shows at once, and is read four minutes later.
-  bench.hub.radio_set_power_limit(50, false);
+  bench.hub.set_power_limit(50, false);
   bench.run(6000);
   CHECK_EQ(fake.limit_requests, 1);
   CHECK_EQ(limit.states.size(), 3);
@@ -1188,7 +1188,7 @@ static void test_power_limit_is_read() {
 
   // A rejected one does not show.
   fake.limit_status = 1;
-  bench.hub.radio_set_power_limit(20, false);
+  bench.hub.set_power_limit(20, false);
   bench.run(6000);
   CHECK_EQ(limit.states.size(), 4);
 }
@@ -1404,16 +1404,16 @@ static void test_hm_power_limit_failures() {
   FakeInverter fake(HM_SERIAL);
   fake.powered = false;
   HmBench bench(HM_4CH_LAYOUT, {&fake}, 60000);
-  bench.hub.radio_set_power_limit(50, false);
+  bench.hub.set_power_limit(50, false);
   bench.run(5000);
   CHECK_EQ(g_air.count(OP_POWER_LIMIT), 30);
   fake.powered = true;
   fake.confirms_limits = false;
-  bench.hub.radio_set_power_limit(50, false);
+  bench.hub.set_power_limit(50, false);
   bench.run(5000);
   fake.confirms_limits = true;
   fake.limit_status = 1;
-  bench.hub.radio_set_power_limit(50, false);
+  bench.hub.set_power_limit(50, false);
   bench.run(5000);
   CHECK_EQ(fake.limit_requests, 2);
   CHECK((bench.radio_error.states == States{"no ack", "no confirmation", "power-limit rejected"}));
@@ -1422,7 +1422,7 @@ static void test_hm_power_limit_failures() {
 static void test_hm_power_limit() {
   FakeInverter fake(HM_SERIAL);
   HmBench bench(HM_4CH_LAYOUT, {&fake}, 60000);
-  bench.hub.radio_set_power_limit(70, true);
+  bench.hub.set_power_limit(70, true);
   bench.run(5000);
   CHECK_EQ(g_air.sent.size(), 1);
   CHECK(g_air.sent[0].data[14] == 0x01 && g_air.sent[0].data[15] == 0x01);  // persistent, HM encoding

@@ -84,6 +84,11 @@ Added 2026-12-30 (unit-tested, not yet run against an inverter):
 - `sensor` key `irradiation` for each DC input, from its `panel_power`.
 - `sensor` key `efficiency`: AC power over the power of all DC inputs.
 
+Changed 2026-12-30:
+
+- The action `hoymiles_dtu_base.radio_set_power_limit` is now
+  `hoymiles_dtu_base.set_power_limit`. This is a breaking YAML change.
+
 ## Scope
 
 In scope:

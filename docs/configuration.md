@@ -245,7 +245,7 @@ turns off when the inverter is idle, and when it goes offline.
 
 ## Actions
 
-**`hoymiles_dtu_base.radio_set_power_limit`** — sets the inverter's active-power
+**`hoymiles_dtu_base.set_power_limit`** — sets the inverter's active-power
 limit via the DevControl protocol path. Non-blocking: it queues onto the same
 request state machine telemetry polling uses, so calling it never stalls the
 ESPHome loop, and it's automatically deferred if a telemetry exchange is
@@ -263,7 +263,7 @@ button:
   - platform: template
     name: "Limit to 80%"
     on_press:
-      - hoymiles_dtu_base.radio_set_power_limit:
+      - hoymiles_dtu_base.set_power_limit:
           id: dtu_rf24
           percent: 80
           persistent: false

@@ -198,7 +198,7 @@ async def register_hub(var, config):
         cg.add(var.add_inverter(inverter))
 
 
-RADIO_SET_POWER_LIMIT_ACTION_SCHEMA = cv.Schema(
+SET_POWER_LIMIT_ACTION_SCHEMA = cv.Schema(
     {
         cv.GenerateID(): cv.use_id(HoymilesDtuBase),
         cv.Optional(CONF_PERCENT, default=100): cv.templatable(
@@ -210,10 +210,10 @@ RADIO_SET_POWER_LIMIT_ACTION_SCHEMA = cv.Schema(
 
 
 automation.register_apply_action(
-    "hoymiles_dtu_base.radio_set_power_limit",
-    RADIO_SET_POWER_LIMIT_ACTION_SCHEMA,
+    "hoymiles_dtu_base.set_power_limit",
+    SET_POWER_LIMIT_ACTION_SCHEMA,
     automation.ApplyCall(
-        "radio_set_power_limit({}, {})",
+        "set_power_limit({}, {})",
         ((CONF_PERCENT, cg.uint16), (CONF_PERSISTENT, cg.bool_)),
     ),
 )

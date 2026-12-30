@@ -123,7 +123,7 @@ button:
   - platform: template
     name: "HMS Limit 70%"
     on_press:
-      - hoymiles_dtu_base.radio_set_power_limit:
+      - hoymiles_dtu_base.set_power_limit:
           id: dtu
           percent: 70
           persistent: false

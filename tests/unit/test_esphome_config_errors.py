@@ -208,7 +208,7 @@ CASES = [
     ),
     pytest.param(
         VALID_HUB + "interval:\n  - interval: 1h\n    then:\n"
-        "      - hoymiles_dtu_base.radio_set_power_limit:\n"
+        "      - hoymiles_dtu_base.set_power_limit:\n"
         "          id: dtu\n          percent: 101\n",
         "value must be at most 100",
         id="power-limit-above-100",

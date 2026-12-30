@@ -78,7 +78,7 @@ due. Nothing in the radio path calls `delay()`.
 
 ## The power-limit path
 
-`radio_set_power_limit` builds a DevControl request instead (command `0x51`,
+`set_power_limit` builds a DevControl request instead (command `0x51`,
 a single-frame flag rather than "all frames", the `ActivePowerContr` sub-code,
 the requested percentage ×10, and a persistent/non-persistent flag —
 `hm_build_power_limit_request`). It reuses the exact same TX burst and

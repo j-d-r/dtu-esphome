@@ -157,7 +157,7 @@ The code is split into three ESPHome components:
 
 - `hoymiles_dtu_base`: the radio-independent part. It covers the protocol codec,
   polling, decoding, the `sensor`/`text_sensor` platforms and the
-  `radio_set_power_limit` action. It has no YAML block of its own; both radio
+  `set_power_limit` action. It has no YAML block of its own; both radio
   components load it automatically.
 - `hoymiles_dtu_rf24`: the hub for HM inverters on an nRF24L01+.
 - `hoymiles_dtu_cmt`: the hub for HMS inverters on a CMT2300A.
