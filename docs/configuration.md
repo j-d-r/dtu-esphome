@@ -54,7 +54,8 @@ told the ESP's uptime, a date in 1970, whenever the clock is not set. Its
     there is none, and on non-ESP32 targets (ESP8266, RP2040/RP2350).
   - `spi2` / `spi3` (whichever names the chip has): require that host.
     Validation fails if a `spi:` bus already uses it.
-  - `software`: always bit-bang (~330 kHz).
+  - `software`: always bit-bang (~330 kHz). On ESP32 this saves 22 to 25 KB of
+    flash.
 
   `dump_config` logs which transport is in use.
 - `gpio3_pin` (*Optional*, pin schema): the chip's GPIO3/INT2 "packet

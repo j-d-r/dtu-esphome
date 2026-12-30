@@ -12,7 +12,7 @@ static const char *const TAG = "hoymiles_dtu.cmt";
 static constexpr uint32_t SPI_PHASE_US = 1;
 // FCSB must stay high >2 us between FIFO bytes.
 static constexpr uint32_t FIFO_GAP_US = 4;
-#ifdef USE_ESP32
+#ifdef USE_HOYMILES_CMT_HARDWARE_SPI
 // The references use 4 MHz; 1 MHz leaves margin for flying leads.
 static constexpr int HW_SPI_CLOCK_HZ = 1000000;
 // In SCLK cycles, as OpenDTU's cmt_spi3.cpp.
@@ -320,7 +320,7 @@ bool Cmt2300a::switch_state_(uint8_t go_command, uint8_t wait_state) {
 // --- 3-wire SPI transport ----------------------------------------------------------------------
 
 bool Cmt2300a::setup_transport_() {
-#ifdef USE_ESP32
+#ifdef USE_HOYMILES_CMT_HARDWARE_SPI
   if (use_hardware_spi_) {
     if (setup_hardware_spi_()) {
       hardware_spi_active_ = true;
@@ -348,7 +348,7 @@ void Cmt2300a::setup_bitbang_() {
   sdio_->digital_write(true);
 }
 
-#ifdef USE_ESP32
+#ifdef USE_HOYMILES_CMT_HARDWARE_SPI
 static int pin_number(GPIOPin *pin) { return static_cast<InternalGPIOPin *>(pin)->get_pin(); }
 
 bool Cmt2300a::setup_hardware_spi_() {
@@ -436,7 +436,7 @@ uint8_t Cmt2300a::receive_bits_() {
 }
 
 void Cmt2300a::write_register(uint8_t addr, uint8_t value) {
-#ifdef USE_ESP32
+#ifdef USE_HOYMILES_CMT_HARDWARE_SPI
   if (hardware_spi_active_) {
     spi_transaction_t trans = {};
     trans.cmd = 0;  // write
@@ -461,7 +461,7 @@ void Cmt2300a::write_register(uint8_t addr, uint8_t value) {
 }
 
 uint8_t Cmt2300a::read_register(uint8_t addr) {
-#ifdef USE_ESP32
+#ifdef USE_HOYMILES_CMT_HARDWARE_SPI
   if (hardware_spi_active_) {
     uint8_t value = 0;
     spi_transaction_t trans = {};
@@ -490,7 +490,7 @@ uint8_t Cmt2300a::read_register(uint8_t addr) {
 }
 
 void Cmt2300a::write_fifo_(const uint8_t *data, uint8_t len) {
-#ifdef USE_ESP32
+#ifdef USE_HOYMILES_CMT_HARDWARE_SPI
   if (hardware_spi_active_) {
     spi_device_acquire_bus(spi_fifo_, portMAX_DELAY);
     spi_transaction_t trans = {};
@@ -518,7 +518,7 @@ void Cmt2300a::write_fifo_(const uint8_t *data, uint8_t len) {
 }
 
 void Cmt2300a::read_fifo_(uint8_t *data, uint8_t len) {
-#ifdef USE_ESP32
+#ifdef USE_HOYMILES_CMT_HARDWARE_SPI
   if (hardware_spi_active_) {
     spi_device_acquire_bus(spi_fifo_, portMAX_DELAY);
     spi_transaction_t trans = {};

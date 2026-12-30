@@ -12,7 +12,7 @@ class HoymilesDtuCmt : public HoymilesDtuBase {
   void set_radio_pins(GPIOPin *sclk, GPIOPin *sdio, GPIOPin *csb, GPIOPin *fcsb) {
     radio_.set_pins(sclk, sdio, csb, fcsb);
   }
-#ifdef USE_ESP32
+#ifdef USE_HOYMILES_CMT_HARDWARE_SPI
   void set_spi_host(spi_host_device_t host, bool fallback) { radio_.set_spi_host(host, fallback); }
 #endif
   void set_region(HmCmtRegion region) { radio_.set_region(region); }

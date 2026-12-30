@@ -166,6 +166,8 @@ async def to_code(config):
     fcsb_pin = await cg.gpio_pin_expression(config[CONF_FCSB_PIN])
     cg.add(var.set_radio_pins(sclk_pin, sdio_pin, csb_pin, fcsb_pin))
     if (index := _cmt_spi_host_index(config, CORE.config)) is not None:
+        # Without it the ESP-IDF SPI driver, 22 to 25 KB, stays out of the firmware.
+        cg.add_define("USE_HOYMILES_CMT_HARDWARE_SPI")
         fallback = config[CONF_INTERFACE] == CMT_INTERFACE_ANY
         cg.add(
             var.set_spi_host(cg.RawExpression(spi.get_spi_interface(index)), fallback)

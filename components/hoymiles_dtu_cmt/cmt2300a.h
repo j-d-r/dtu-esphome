@@ -6,7 +6,7 @@
 
 #include <cstdint>
 
-#ifdef USE_ESP32
+#ifdef USE_HOYMILES_CMT_HARDWARE_SPI
 #include "driver/spi_master.h"
 #endif
 
@@ -114,15 +114,17 @@ class Cmt2300a {
   GPIOPin *get_sdio_pin() const { return sdio_; }
   GPIOPin *get_csb_pin() const { return csb_; }
   GPIOPin *get_fcsb_pin() const { return fcsb_; }
-#ifdef USE_ESP32
+#ifdef USE_HOYMILES_CMT_HARDWARE_SPI
   // With `fallback`, a host that fails to initialize falls back to bit-banging.
   void set_spi_host(spi_host_device_t host, bool fallback) {
     spi_host_ = host;
     use_hardware_spi_ = true;
     hardware_spi_fallback_ = fallback;
   }
-#endif
   bool using_hardware_spi() const { return hardware_spi_active_; }
+#else
+  bool using_hardware_spi() const { return false; }
+#endif
   void set_region(HmCmtRegion region) { region_ = region; }
   HmCmtRegion get_region() const { return region_; }
   void set_tx_power_dbm(int8_t dbm) { tx_power_dbm_ = dbm; }
@@ -173,7 +175,7 @@ class Cmt2300a {
 
   bool setup_transport_();
   void setup_bitbang_();
-#ifdef USE_ESP32
+#ifdef USE_HOYMILES_CMT_HARDWARE_SPI
   bool setup_hardware_spi_();
 #endif
   void sdio_output_();
@@ -190,14 +192,14 @@ class Cmt2300a {
   HmCmtRegion region_{HM_REGION_EU};
   int8_t tx_power_dbm_{13};
   uint8_t channel_{0};
-#ifdef USE_ESP32
+#ifdef USE_HOYMILES_CMT_HARDWARE_SPI
   spi_host_device_t spi_host_{};
   spi_device_handle_t spi_register_{nullptr};
   spi_device_handle_t spi_fifo_{nullptr};
-#endif
   bool use_hardware_spi_{false};
   bool hardware_spi_fallback_{false};
   bool hardware_spi_active_{false};
+#endif
   bool sdio_is_output_{true};
   bool int_active_low_{false};
 };
