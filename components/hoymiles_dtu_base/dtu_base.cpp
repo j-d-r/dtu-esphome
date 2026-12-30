@@ -121,6 +121,11 @@ void HoymilesDtuBase::start_request_(HoymilesInverter *inverter, uint32_t now) {
     request_data_type_ = HM_REAL_TIME_RUN_DATA_DEBUG;
     inverter->mark_poll_started();
   }
+  if (is_rf_info_exchange_()) {
+    request_ = hm_build_rf_info_request(inverter->get_radio_id(), dtu_serial_);
+    transmit_first_request(now);
+    return;
+  }
   const std::time_t epoch = std::time(nullptr);
   const uint32_t timestamp = hm_clock_is_set(epoch) ? static_cast<uint32_t>(epoch) : now / 1000;
   request_ = hm_build_info_request(inverter->get_radio_id(), dtu_serial_, request_data_type_, timestamp);
@@ -150,6 +155,7 @@ void HoymilesDtuBase::begin_exchange(ExchangeKind kind, HoymilesInverter *invert
   record_error_ = nullptr;
   dev_ctrl_got_response_ = false;
   dev_ctrl_confirmed_ = false;
+  rf_info_received_ = false;
   tx_attempt_ = 0;
   record_attempt_ = 0;
   tx_result_ = "not sent";
@@ -167,6 +173,16 @@ void HoymilesDtuBase::ingest_packet_(const uint8_t *packet, uint8_t len) {
     if (hm_parse_dev_control_response(packet, len, active_inverter_->get_radio_id(), &accepted)) {
       dev_ctrl_got_response_ = true;
       dev_ctrl_confirmed_ = accepted;
+    } else {
+      invalid_frame_count_++;
+    }
+    return;
+  }
+  if (is_rf_info_exchange_()) {
+    HmRfInfo info;
+    if (hm_parse_rf_info(packet, len, active_inverter_->get_radio_id(), &info)) {
+      active_inverter_->publish_rf_info(info);
+      rf_info_received_ = true;
     } else {
       invalid_frame_count_++;
     }
@@ -279,7 +295,7 @@ bool HoymilesDtuBase::publish_telemetry_record_(const uint8_t *record, uint8_t l
 }
 
 bool HoymilesDtuBase::finish_if_settled_(uint32_t now) {
-  if (exchange_kind_ == ExchangeKind::DEV_CONTROL ? dev_ctrl_confirmed_ : process_response_(now)) {
+  if (dev_ctrl_confirmed_ || rf_info_received_ || process_response_(now)) {
     finish_request_(true, "", now);
     return true;
   }

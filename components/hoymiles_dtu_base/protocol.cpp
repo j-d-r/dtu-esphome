@@ -85,6 +85,16 @@ HmPacket hm_build_info_request(uint64_t inverter_radio_id, uint32_t dtu_serial, 
   return packet;
 }
 
+HmPacket hm_build_rf_info_request(uint64_t inverter_radio_id, uint32_t dtu_serial) {
+  HmPacket packet;
+  uint8_t *buffer = packet.data.data();
+  write_request_header(buffer, HM_TX_REQ_RF_INFO, inverter_radio_id, dtu_serial);
+  // Nothing but the header, and no CRC16.
+  buffer[9] = hm_crc8(buffer, 9);
+  packet.len = 10;
+  return packet;
+}
+
 HmPacket hm_build_power_limit_request(uint64_t inverter_radio_id, uint32_t dtu_serial, uint16_t percent,
                                       bool persistent, bool hms) {
   HmPacket packet;
@@ -144,6 +154,17 @@ bool hm_parse_frame(const uint8_t *packet, uint8_t len, uint64_t inverter_radio_
   frame->len = len - 11;
   frame->last = (packet[9] & 0x80) != 0;
   memcpy(frame->data.data(), &packet[10], frame->len);
+  return true;
+}
+
+bool hm_parse_rf_info(const uint8_t *packet, uint8_t len, uint64_t inverter_radio_id, HmRfInfo *info) {
+  // [9] is not a usable fragment number (OpenDTU saw 02), then PID, serial and the two versions.
+  if (len < 25 || len > HM_MAX_PACKET_SIZE || packet[0] != (HM_TX_REQ_RF_INFO | HM_ALL_FRAMES) ||
+      !reply_valid(packet, len, inverter_radio_id)) {
+    return false;
+  }
+  memcpy(info->hardware_version.data(), &packet[16], info->hardware_version.size());
+  memcpy(info->firmware_version.data(), &packet[20], info->firmware_version.size());
   return true;
 }
 

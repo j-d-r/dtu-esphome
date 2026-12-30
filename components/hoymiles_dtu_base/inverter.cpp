@@ -69,6 +69,8 @@ void HoymilesInverter::queue_missing_info(uint32_t now) {
   hardware_info_pending_ = !hardware_info_received_ &&
                            (hardware_model_text_sensor_ != nullptr || hardware_part_number_text_sensor_ != nullptr ||
                             hardware_version_text_sensor_ != nullptr);
+  rf_info_pending_ = rf_info_tries_left_ != 0 &&
+                     (rf_hardware_version_text_sensor_ != nullptr || rf_firmware_version_text_sensor_ != nullptr);
   alarm_log_pending_ = last_alarm_text_sensor_ != nullptr && event_count_ != alarm_log_event_count_;
   power_limit_pending_ = power_limit_sensor_ != nullptr && now - power_limit_ms_ >= power_limit_wait_ms_;
   grid_profile_pending_ = grid_profile_requested_ ||
@@ -85,6 +87,11 @@ uint8_t HoymilesInverter::take_info_request() {
   if (hardware_info_pending_) {
     hardware_info_pending_ = false;
     return HM_DEV_INFO_SIMPLE;
+  }
+  if (rf_info_pending_) {
+    rf_info_pending_ = false;
+    rf_info_tries_left_--;
+    return HM_RF_INFO;
   }
   if (alarm_log_pending_) {
     alarm_log_pending_ = false;
@@ -138,6 +145,21 @@ void HoymilesInverter::publish_hardware_info(const HmHardwareInfo &info) {
     buf_append_printf(buffer, sizeof(buffer), 0, "%02u.%02u", info.version_major, info.version_minor);
     hardware_version_text_sensor_->publish_state(buffer);
   }
+}
+
+static void publish_rf_version(text_sensor::TextSensor *sensor, const std::array<uint8_t, 4> &version) {
+  if (sensor == nullptr) {
+    return;
+  }
+  char buffer[sizeof("00.00.00.00")];
+  buf_append_printf(buffer, sizeof(buffer), 0, "%02x.%02x.%02x.%02x", version[0], version[1], version[2], version[3]);
+  sensor->publish_state(buffer);
+}
+
+void HoymilesInverter::publish_rf_info(const HmRfInfo &info) {
+  rf_info_tries_left_ = 0;
+  publish_rf_version(rf_hardware_version_text_sensor_, info.hardware_version);
+  publish_rf_version(rf_firmware_version_text_sensor_, info.firmware_version);
 }
 
 void HoymilesInverter::publish_power_limit(float percent, uint32_t now) {

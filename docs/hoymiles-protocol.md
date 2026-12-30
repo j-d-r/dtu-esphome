@@ -28,6 +28,7 @@ real hardware.
 - [Reading realtime data](#reading-realtime-data)
 - [The realtime record](#the-realtime-record)
 - [Device info](#device-info)
+- [Radio module versions](#radio-module-versions)
 - [Power limit in use](#power-limit-in-use)
 - [Grid profile](#grid-profile)
 - [Alarm log](#alarm-log)
@@ -541,6 +542,26 @@ An inverter that does not know its data yet can send a build year of 2016 or
 earlier, or part number 124097. OpenDTU then asks again, and so does this
 component.
 
+## Radio module versions
+
+Opcode `06`, sent to one inverter instead of the broadcast address of
+[Collect RF info](#collect-rf-info-opcode-06), asks for the versions of the
+inverter's radio module. The request is only the header and a CRC8, 10 bytes. The
+reply is a single packet, without a CRC16. The layout is from OpenDTU's
+`RfInfoCommand.cpp`:
+
+| Bytes | Meaning |
+| --- | --- |
+| `[0]` | `86` |
+| `[1..4]` | inverter ID |
+| `[5..8]` | DTU serial |
+| `[9]` | not a usable fragment number; `02` has been seen |
+| `[10..11]` | product ID (PID) |
+| `[12..15]` | serial |
+| `[16..19]` | hardware version, four bytes shown in hex |
+| `[20..23]` | firmware version, likewise |
+| `[24]` | CRC8 |
+
 ## Power limit in use
 
 Data type `05` (`SystemConfigPara`) returns the limit that the inverter uses. The
@@ -770,6 +791,7 @@ replies are not described in this document.
 | Power limit and confirmation on HM | checked on a real HM-1200 |
 | Device info | from OpenDTU; works on a real HMS-1000 and HMS-2000, not checked on HM or HERF |
 | Grid profile | from OpenDTU; works on a real HMS-1000 and HMS-2000, not checked on HM or HERF |
+| Radio module versions | from OpenDTU, **not checked on hardware** |
 | Power limit in use | from OpenDTU, **not checked on hardware** |
 | Alarm log | from OpenDTU and the Ahoy wiki, **not checked on hardware** |
 | Discovery requests | byte layout from the CCC report captures; not used by this component |

@@ -100,6 +100,8 @@ text_sensor:
     firmware_version: {name: "HMS Firmware Version"}
     firmware_build_date: {name: "HMS Firmware Build Date"}
     bootloader_version: {name: "HMS Bootloader Version"}
+    rf_hardware_version: {name: "HMS RF Hardware Version"}
+    rf_firmware_version: {name: "HMS RF Firmware Version"}
     grid_profile: {name: "HMS Grid Profile"}
     grid_profile_version: {name: "HMS Grid Profile Version"}
     last_alarm: {name: "HMS Last Alarm"}

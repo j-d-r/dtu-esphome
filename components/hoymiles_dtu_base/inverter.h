@@ -45,6 +45,8 @@ class HoymilesInverter {
   SUB_TEXT_SENSOR(firmware_version)
   SUB_TEXT_SENSOR(firmware_build_date)
   SUB_TEXT_SENSOR(bootloader_version)
+  SUB_TEXT_SENSOR(rf_hardware_version)
+  SUB_TEXT_SENSOR(rf_firmware_version)
   SUB_TEXT_SENSOR(grid_profile)
   SUB_TEXT_SENSOR(grid_profile_version)
   SUB_BINARY_SENSOR(producing)
@@ -80,16 +82,18 @@ class HoymilesInverter {
   void publish_telemetry(const HmTelemetry &telemetry, uint32_t now);
   // Device info and the grid profile are asked for after a good telemetry record, until each part has
   // arrived once, the alarm log each time the inverter's event count has changed, and the power limit
-  // every two minutes. Only the parts that have a sensor are.
+  // every two minutes. Only the parts that have a sensor are. The radio module's versions are given up
+  // after a few tries, as not every inverter may know them.
   void queue_missing_info(uint32_t now);
   bool info_pending() const {
-    return firmware_info_pending_ || hardware_info_pending_ || alarm_log_pending_ || power_limit_pending_ ||
-           grid_profile_pending_;
+    return firmware_info_pending_ || hardware_info_pending_ || rf_info_pending_ || alarm_log_pending_ ||
+           power_limit_pending_ || grid_profile_pending_;
   }
-  // Data type of the next of these requests, which is then no longer pending.
+  // Data type, or HM_RF_INFO, of the next of these requests, which is then no longer pending.
   uint8_t take_info_request();
   void publish_firmware_info(const HmFirmwareInfo &info);
   void publish_hardware_info(const HmHardwareInfo &info);
+  void publish_rf_info(const HmRfInfo &info);
   void publish_power_limit(float percent, uint32_t now);
   // The inverter accepted a new power limit.
   void power_limit_accepted(uint16_t percent, uint32_t now);
@@ -117,6 +121,8 @@ class HoymilesInverter {
   bool firmware_info_received_{false};
   bool hardware_info_pending_{false};
   bool hardware_info_received_{false};
+  bool rf_info_pending_{false};
+  uint8_t rf_info_tries_left_{5};  // 0 once received
   bool alarm_log_pending_{false};
   bool power_limit_pending_{false};
   bool grid_profile_requested_{false};

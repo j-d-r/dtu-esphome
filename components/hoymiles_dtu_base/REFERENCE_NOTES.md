@@ -452,8 +452,7 @@ The record layouts are in docs/hoymiles-protocol.md.
   HM-300 limited to 70 %, which only differs in maximum power. Compare the table
   when reviewing OpenDTU: a new model there is `unknown` here.
 - Left out: maximum power (a number, not a text), production year and week (from
-  the serial), power distribution logic support, and the RF module versions
-  (another command, `RfInfoCommand`).
+  the serial) and power distribution logic support.
 - Ahoy `hmDefines.h` names the same fields and data types.
 
 ## Grid profile, 2026-12-22
@@ -513,3 +512,13 @@ it asks).
   value is shown at once; capped at 100 %; a reply of 14 bytes without the CRC16
   (OpenDTU refuses shorter ones, and cannot store longer ones).
 - Different: only asked for after good telemetry, like the other data here.
+
+## Radio module versions, 2026-12-30
+
+From OpenDTU `9ea7f065`: `parser/RfInfoParser.{h,cpp}`, `commands/RfInfoCommand.cpp`,
+`Hoymiles.cpp` (when it asks).
+
+- Followed: the layout, the text format, and any value accepted in byte 9.
+- Different: OpenDTU asks until it gets an answer, here it is five times at most. The
+  CCC captures show inverters that answer a broadcast `06` without versions, and on
+  the CMT2300A each unanswered request also sends channel changes.

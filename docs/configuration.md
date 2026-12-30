@@ -165,6 +165,8 @@ text_sensor:
     firmware_version: {name: "HM1200 Firmware Version"}         # 1.0.12
     firmware_build_date: {name: "HM1200 Firmware Build Date"}   # 2021-10-25 18:37:00
     bootloader_version: {name: "HM1200 Bootloader Version"}     # 0.0.1
+    rf_hardware_version: {name: "HM1200 RF Hardware Version"}   # 01.00.00.00
+    rf_firmware_version: {name: "HM1200 RF Firmware Version"}   # 01.00.00.00
     grid_profile: {name: "HM1200 Grid Profile"}                 # DE - VDE-AR-N 4105:2018
     grid_profile_version: {name: "HM1200 Grid Profile Version"} # 2.0.0
 
@@ -201,6 +203,11 @@ empty until the inverter wakes up. Without an answer they are asked for again
 after each poll. `hardware_model` is looked up from the part number. It is
 `unknown` for a part number that OpenDTU does not list either, and the log then
 shows the number. The time zone of `firmware_build_date` is not known.
+
+`rf_hardware_version` and `rf_firmware_version` are those of the inverter's built-in
+radio module, in OpenDTU's format. They are asked for at the same time as the device
+info, but only up to five times per start of the ESP, as some inverters may not
+answer.
 
 `grid_profile` is the grid code the inverter follows, read at the same time and
 named after its standard, or `unknown`. Its voltage and frequency limits, trip

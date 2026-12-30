@@ -95,6 +95,7 @@ static constexpr uint32_t DTU_SERIAL = 0x88010203;  // from the MAC above
 static constexpr uint8_t BOOT_CHANNEL = 32;         // EU, 868 MHz
 static constexpr uint8_t WORK_CHANNEL = 20;         // EU, 865 MHz
 
+static constexpr uint8_t OP_RF_INFO = 0x06;
 static constexpr uint8_t OP_TELEMETRY = 0x15;
 static constexpr uint8_t OP_POWER_LIMIT = 0x51;
 static constexpr uint8_t OP_CHANNEL_CHANGE = 0x56;
@@ -163,7 +164,14 @@ struct FakeInverter {
   std::map<uint8_t, std::vector<Bytes>> dev_info;
   std::vector<uint8_t> dev_info_requests;  // the data types asked for
 
+  std::vector<Bytes> rf_info;  // the reply to the radio module request
+  int rf_info_requests{0};
+
   std::vector<Bytes> receive(const Bytes &packet) {
+    if (packet[0] == OP_RF_INFO) {
+      rf_info_requests++;
+      return rf_info;
+    }
     if (packet[0] == OP_CHANNEL_CHANGE) {
       channel = packet[12];
       return {};
@@ -1059,6 +1067,56 @@ template<typename Hub> static void check_last_alarm(uint64_t serial, const HmMod
 static void test_hms_last_alarm() { check_last_alarm<HoymilesDtuCmt>(HMS_SERIAL, HMS_2CH_LAYOUT); }
 static void test_hm_last_alarm() { check_last_alarm<HoymilesDtuRf24>(HM_SERIAL, HM_4CH_LAYOUT); }
 
+// --- Radio module versions ----------------------------------------------------------------------
+
+template<typename Hub> static void check_rf_info(uint64_t serial, const HmModelLayout &layout) {
+  FakeInverter fake(serial);
+  fake.fragments = make_fragments(serial, Bytes(layout.record_len));
+  Bench<Hub> bench(layout, {&fake});
+  text_sensor::TextSensor hardware, firmware;
+  bench.run_poll();
+  CHECK_EQ(fake.rf_info_requests, 0);
+  bench.inverters[0].set_rf_hardware_version_text_sensor(&hardware);
+  bench.inverters[0].set_rf_firmware_version_text_sensor(&firmware);
+  bench.run_poll();
+  CHECK(fake.rf_info_requests > 0);
+  CHECK(hardware.states.empty());
+  // Asked for again, and only until it is there. Telemetry goes on after it.
+  fake.rf_info = {make_packet(0x86, serial, 0x02, {0x11, 0x61, 0, 0, 0, 0, 1, 2, 3, 4, 0x10, 0x2A, 0, 0xFF})};
+  fake.rf_info_requests = 0;
+  const int polls = fake.telemetry_requests;
+  bench.run_poll();
+  bench.run_poll();
+  CHECK_EQ(fake.rf_info_requests, 1);
+  CHECK_EQ(fake.telemetry_requests, polls + 2);
+  CHECK(hardware.states == States{"01.02.03.04"});
+  CHECK(firmware.states == States{"10.2a.00.ff"});
+  CHECK(!bench.hub.test_loop_enabled());
+}
+
+static void test_hms_rf_info() { check_rf_info<HoymilesDtuCmt>(HMS_SERIAL, HMS_2CH_LAYOUT); }
+static void test_hm_rf_info() { check_rf_info<HoymilesDtuRf24>(HM_SERIAL, HM_4CH_LAYOUT); }
+
+// An inverter that never tells is not asked forever, and stays online.
+static void test_rf_info_is_given_up() {
+  FakeInverter fake(HMS_SERIAL);
+  fake.rf_info = {make_packet(0x86, HMS_SERIAL, 0, {})};
+  HmsBench bench(HMS_2CH_LAYOUT, {&fake});
+  text_sensor::TextSensor hardware;
+  bench.inverters[0].set_rf_hardware_version_text_sensor(&hardware);
+  for (int i = 0; i < 5; i++) {
+    bench.run_poll();
+  }
+  const int requests = fake.rf_info_requests;
+  CHECK(requests >= 5);
+  bench.run_poll();
+  bench.run_poll();
+  CHECK_EQ(fake.rf_info_requests, requests);
+  CHECK(hardware.states.empty());
+  CHECK_EQ(bench.entities[0].ac_power.states.size(), 7);
+  CHECK(bench.inverters[0].is_online());
+}
+
 // --- Power limit in use -------------------------------------------------------------------------
 
 static Bytes power_limit_record(uint16_t permille) {
@@ -1395,6 +1453,9 @@ int main(int argc, char **argv) {
   RUN(test_unknown_grid_profile);
   RUN(test_hms_last_alarm);
   RUN(test_hm_last_alarm);
+  RUN(test_hms_rf_info);
+  RUN(test_hm_rf_info);
+  RUN(test_rf_info_is_given_up);
   RUN(test_power_limit_is_read);
   RUN(test_fragments_in_any_order_and_twice);
   RUN(test_missing_fragment_is_requested_again);

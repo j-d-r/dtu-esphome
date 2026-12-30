@@ -16,6 +16,7 @@ static constexpr uint8_t HM_MAX_PACKET_SIZE = 32;
 static constexpr uint8_t HM_MAX_FRAME_DATA = HM_MAX_PACKET_SIZE - 11;
 static constexpr uint8_t HM_RF_CHANNELS[5] = {3, 23, 40, 61, 75};
 
+static constexpr uint8_t HM_TX_REQ_RF_INFO = 0x06;
 static constexpr uint8_t HM_TX_REQ_INFO = 0x15;
 static constexpr uint8_t HM_TX_REQ_DEVCONTROL = 0x51;
 static constexpr uint8_t HM_ALL_FRAMES = 0x80;
@@ -27,6 +28,8 @@ static constexpr uint8_t HM_GRID_PROFILE = 0x02;
 static constexpr uint8_t HM_SYSTEM_CONFIG = 0x05;  // power limit
 static constexpr uint8_t HM_REAL_TIME_RUN_DATA_DEBUG = 0x0B;
 static constexpr uint8_t HM_ALARM_LOG = 0x11;
+// Not a data type: stands for an HM_TX_REQ_RF_INFO request, which has none.
+static constexpr uint8_t HM_RF_INFO = 0xFF;
 static constexpr uint8_t HM_DEV_CTRL_ACTIVE_POWER = 0x0B;
 static constexpr uint8_t HM_TX_CHANNEL_CHANGE = 0x56;
 
@@ -116,6 +119,12 @@ struct HmHardwareInfo {
   uint8_t version_minor{0};
 };
 
+// Versions of the inverter's radio module.
+struct HmRfInfo {
+  std::array<uint8_t, 4> hardware_version{};
+  std::array<uint8_t, 4> firmware_version{};
+};
+
 static constexpr size_t HM_HARDWARE_MODEL_SIZE = 16;  // these sizes include the terminator
 static constexpr size_t HM_GRID_PROFILE_NAME_SIZE = 26;
 static constexpr size_t HM_GRID_PROFILE_VERSION_SIZE = sizeof("15.15.255");
@@ -168,6 +177,7 @@ void hm_radio_id_to_address(uint64_t radio_id, uint8_t *address);
 uint32_t hm_generate_dtu_serial();
 // `data_type`: one of the HM_TX_REQ_INFO data types above.
 HmPacket hm_build_info_request(uint64_t inverter_radio_id, uint32_t dtu_serial, uint8_t data_type, uint32_t timestamp);
+HmPacket hm_build_rf_info_request(uint64_t inverter_radio_id, uint32_t dtu_serial);
 // `persistent` survives an inverter restart. An empty packet if percent > 100.
 HmPacket hm_build_power_limit_request(uint64_t inverter_radio_id, uint32_t dtu_serial, uint16_t percent,
                                       bool persistent, bool hms);
@@ -180,6 +190,8 @@ HmPacket hm_build_channel_change_request(uint64_t inverter_radio_id, uint32_t dt
 bool hm_packet_addressed_to_dtu(const uint8_t *packet, uint8_t len, uint32_t dtu_serial);
 bool hm_parse_frame(const uint8_t *packet, uint8_t len, uint64_t inverter_radio_id, HmFrame *frame);
 bool hm_parse_dev_control_response(const uint8_t *packet, uint8_t len, uint64_t inverter_radio_id, bool *accepted);
+// The reply to an HM_TX_REQ_RF_INFO request is this one packet, without a CRC16.
+bool hm_parse_rf_info(const uint8_t *packet, uint8_t len, uint64_t inverter_radio_id, HmRfInfo *info);
 // Catches a record stitched from the wrong fragments, which the per-fragment CRC8 cannot.
 bool hm_payload_crc_valid(const uint8_t *payload, uint8_t len);
 // `len` excludes the trailing CRC16.

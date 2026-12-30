@@ -124,6 +124,10 @@ text_sensor:
       name: "HM Firmware Build Date"
     bootloader_version:
       name: "HM Bootloader Version"
+    rf_hardware_version:
+      name: "HM RF Hardware Version"
+    rf_firmware_version:
+      name: "HM RF Firmware Version"
     grid_profile:
       name: "HM Grid Profile"
     grid_profile_version:

@@ -848,6 +848,31 @@ static void test_grid_profile_name() {
   CHECK(hm_grid_profile_name(swiss, name) && strcmp(name, "CH - NA/EEA-NE7 - CH 2020") == 0);
 }
 
+static void test_rf_info() {
+  const uint64_t radio_id = hm_radio_id_from_serial(0x116182806989ULL);
+  const HmPacket request = hm_build_rf_info_request(radio_id, 0x80123456);
+  const uint8_t header[] = {0x06, 0x82, 0x80, 0x69, 0x89, 0x80, 0x12, 0x34, 0x56};
+  CHECK(request.len == 10 && memcmp(request.data.data(), header, sizeof(header)) == 0);
+  CHECK(request.data[9] == hm_crc8(header, sizeof(header)));
+
+  uint8_t reply[] = {0x86, 0x82, 0x80, 0x69, 0x89, 0x80, 0x12, 0x34, 0x56, 0x02, 0x11, 0x61, 0x82,
+                     0x80, 0x69, 0x89, 0x01, 0x02, 0x03, 0x04, 0x10, 0x2A, 0x00, 0xFF, 0x00};
+  const uint8_t len = sizeof(reply);
+  reply[len - 1] = hm_crc8(reply, len - 1);
+  HmRfInfo info;
+  CHECK(hm_parse_rf_info(reply, len, radio_id, &info));
+  CHECK((info.hardware_version == std::array<uint8_t, 4>{0x01, 0x02, 0x03, 0x04}));
+  CHECK((info.firmware_version == std::array<uint8_t, 4>{0x10, 0x2A, 0x00, 0xFF}));
+  CHECK(!hm_parse_rf_info(reply, len, radio_id + 0x100, &info));
+  reply[len - 1] ^= 1;
+  CHECK(!hm_parse_rf_info(reply, len, radio_id, &info));
+  // One byte short, and the 11-byte reply without versions.
+  reply[len - 2] = hm_crc8(reply, len - 2);
+  CHECK(!hm_parse_rf_info(reply, len - 1, radio_id, &info));
+  reply[10] = hm_crc8(reply, 10);
+  CHECK(!hm_parse_rf_info(reply, 11, radio_id, &info));
+}
+
 static void test_power_limit_record() {
   // OpenDTU's documented reply.
   uint8_t record[] = {0x00, 0x01, 0x03, 0xE8, 0x00, 0x00, 0x03, 0xE8, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
@@ -925,6 +950,7 @@ int main() {
   test_hardware_info();
   test_hardware_model();
   test_grid_profile_name();
+  test_rf_info();
   test_power_limit_record();
   test_last_alarm();
   if (g_failures == 0) {

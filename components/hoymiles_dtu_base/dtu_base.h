@@ -39,7 +39,7 @@ class HoymilesDtuBase : public PollingComponent {
   };
   enum class ExchangeKind : uint8_t {
     TELEMETRY,
-    INFO,  // device info, alarm log, power limit or grid profile
+    INFO,  // device info, radio module versions, alarm log, power limit or grid profile
     DEV_CONTROL,
   };
 
@@ -74,6 +74,7 @@ class HoymilesDtuBase : public PollingComponent {
   void log_record_(const char *name, const uint8_t *record, uint8_t len);
   // Finishes the exchange if it succeeded or cannot succeed; true when it did.
   bool finish_if_settled_(uint32_t now);
+  bool is_rf_info_exchange_() const { return exchange_kind_ == ExchangeKind::INFO && request_data_type_ == HM_RF_INFO; }
   bool record_needs_retry_() const { return record_crc_error_ || (frames_.received() > 0 && !frames_.complete()); }
   const char *record_failure_reason_() const {
     if (record_crc_error_) {
@@ -119,6 +120,7 @@ class HoymilesDtuBase : public PollingComponent {
   bool power_limit_persistent_{true};
   bool dev_ctrl_got_response_{false};
   bool dev_ctrl_confirmed_{false};
+  bool rf_info_received_{false};
   HmFrameAssembler frames_;
 };
 
