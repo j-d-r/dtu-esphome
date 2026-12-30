@@ -51,7 +51,8 @@ void HoymilesInverter::publish_telemetry(const HmTelemetry &telemetry, uint32_t 
     std::tm utc;
     gmtime_r(&epoch, &utc);
     char buffer[sizeof("2026-01-01T00:00:00Z")];
-    strftime(buffer, sizeof(buffer), "%Y-%m-%dT%H:%M:%SZ", &utc);
+    buf_append_printf(buffer, sizeof(buffer), 0, "%04d-%02d-%02dT%02d:%02d:%02dZ", utc.tm_year + 1900, utc.tm_mon + 1,
+                      utc.tm_mday, utc.tm_hour, utc.tm_min, utc.tm_sec);
     last_seen_text_sensor_->publish_state(buffer);
   }
 }
