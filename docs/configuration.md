@@ -204,11 +204,22 @@ not set, which only happens with `poll_without_time`.
 `last_alarm` is the newest alarm in the inverter's event log, with OpenDTU's English
 text, or `Unknown alarm` and its number. It stays after the alarm has ended, and is
 empty when the log holds no alarm; inverter starts and time calibrations do not
-count. The log is read after the first good telemetry and each time the inverter's
-event count changes. Its times are not decoded: the whole log goes to the ESP's log
-in hex, at level `DEBUG`. See
-[the protocol notes](hoymiles-protocol.md#alarm-log) for the layout. The code and
-texts for it are only in the firmware when an inverter has this sensor.
+count. The log is read after the first good telemetry, each time the inverter's
+event count changes and each time a log client connects (`esphome logs`). Each time,
+the whole log, up to 15 events, goes to the ESP's log at level `DEBUG`: first in
+hex, then one line per event, inverter starts and time calibrations included:
+
+```text
+Alarm log 114400000000: 0001...
+  #12 06:41:07-06:41:07 Inverter start
+  #13 09:15:22-09:17:40 Grid: Grid overvoltage
+  #14 11:02:10-ongoing Grid: Power grid outage
+```
+
+An empty log shows `No alarm`. The times are in the timezone of the `time:`
+platform. The inverter does not send the date, so an event can be from an earlier
+day. See [the protocol notes](hoymiles-protocol.md#alarm-log) for the layout. The
+code and texts for it are only in the firmware when an inverter has this sensor.
 
 The `hardware_*`, `firmware_*` and `bootloader_version` values are the device
 info OpenDTU shows, in the same format. The inverter is asked for them after

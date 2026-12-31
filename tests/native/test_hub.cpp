@@ -10,6 +10,7 @@
 #include "esphome/components/hoymiles_dtu_rf24/dtu_rf24.h"
 #include "esphome/core/hal.h"
 #include "esphome/core/log.h"
+#include "esphome/core/time.h"
 
 #include <algorithm>
 #include <cmath>
@@ -1139,7 +1140,57 @@ template<typename Hub> static void check_last_alarm(uint64_t serial, const HmMod
   bench.run_poll();
   CHECK(fake.dev_info_requests == std::vector<uint8_t>{HM_ALARM_LOG});
   CHECK((alarm.states == States{"", "Grid: Power grid outage"}));
+  // Or when a log client connects: read and logged once more.
+  CHECK_EQ(count_log("Alarm log "), 2);
+  bench.hub.dump_config();
+  bench.run_poll();
+  bench.run_poll();
+  CHECK_EQ(std::count(fake.dev_info_requests.begin(), fake.dev_info_requests.end(), HM_ALARM_LOG), 2);
+  CHECK_EQ(count_log("Alarm log "), 3);
   CHECK(!bench.hub.test_loop_enabled());
+}
+
+static void test_alarm_log_is_logged() {
+  FakeInverter fake(HMS_SERIAL);
+  fake.fragments = make_fragments(HMS_SERIAL, Bytes(HMS_2CH_LAYOUT.record_len));
+  Bytes log = {
+      0,    1,                                                //
+      0x00, 0x01, 0, 12, 0x5E, 0x03, 0x5E, 0x03, 0, 0, 0, 0,  // 06:41:07
+      0x10, 0x93, 0, 13, 0xA8, 0xBF, 0x00, 0x01, 0, 0, 0, 0,  // 11:59:59 to 12:00:01
+      0x20, 0x93, 0, 14, 0xA8, 0xBF, 0x00, 0x00, 0, 0, 0, 0,  // 23:59:59, not ended
+      0x00, 0x00, 0, 0,  0x00, 0x00, 0x00, 0x00, 0, 0, 0, 0,  // empty
+      0x0F, 0xFF, 0, 15, 0x00, 0x00, 0x00, 0x01, 0, 0, 0, 0,  // not a known id
+  };
+  fake.dev_info[HM_ALARM_LOG] = make_fragments(HMS_SERIAL, log);
+  const auto poll = [&fake](int32_t offset) {
+    g_log.clear();
+    g_timezone_offset = offset;
+    HmsBench bench(HMS_2CH_LAYOUT, {&fake});
+    text_sensor::TextSensor alarm;
+    bench.inverters[0].set_last_alarm_text_sensor(&alarm);
+    bench.run_poll();
+    g_timezone_offset = 0;
+  };
+  poll(0);
+  CHECK_EQ(count_log("  #"), 4);
+  CHECK_EQ(count_log("  #12 06:41:07-06:41:07 Inverter start"), 1);
+  CHECK_EQ(count_log("  #13 11:59:59-12:00:01 Grid: Power grid outage"), 1);
+  CHECK_EQ(count_log("  #14 23:59:59-ongoing Grid: Power grid outage"), 1);
+  CHECK_EQ(count_log("  #15 00:00:00-00:00:01 Unknown alarm 4095"), 1);
+  // Past midnight in both directions.
+  poll(3600);
+  CHECK_EQ(count_log("  #14 00:59:59-ongoing"), 1);
+  poll(-3600);
+  CHECK_EQ(count_log("  #15 23:00:00-23:00:01"), 1);
+  CHECK_EQ(count_log("  No alarm"), 0);
+  // Without any entry, then with only an empty one.
+  for (const size_t len : {2, 2 + 12}) {
+    log.assign(len, 0);
+    fake.dev_info[HM_ALARM_LOG] = make_fragments(HMS_SERIAL, log);
+    poll(0);
+    CHECK_EQ(count_log("  #"), 0);
+    CHECK_EQ(count_log("  No alarm"), 1);
+  }
 }
 
 static void test_hms_last_alarm() { check_last_alarm<HoymilesDtuCmt>(HMS_SERIAL, HMS_2CH_LAYOUT); }
@@ -1648,6 +1699,7 @@ int main(int argc, char **argv) {
   RUN(test_hm_grid_profile);
   RUN(test_grid_profile_sensors);
   RUN(test_unknown_grid_profile);
+  RUN(test_alarm_log_is_logged);
   RUN(test_hms_last_alarm);
   RUN(test_hm_last_alarm);
   RUN(test_hms_rf_info);

@@ -794,7 +794,7 @@ replies are not described in this document.
 | Grid profile | from OpenDTU; works on a real HMS-1000 and HMS-2000, not checked on HM or HERF |
 | Radio module versions | from OpenDTU, **not checked on hardware** |
 | Power limit in use | from OpenDTU, **not checked on hardware** |
-| Alarm log | from OpenDTU and the Ahoy wiki, **not checked on hardware** |
+| Alarm log | from OpenDTU and the Ahoy wiki; works on a real HMS, not checked on HM or HERF |
 | Discovery requests | byte layout from the CCC report captures; not used by this component |
 | HMS telemetry over the CMT2300A | works on a real HMS-1000 and HMS-2000 (EU, 865 MHz); values not compared with another DTU |
 | Absolute power limit (watts) | from OpenDTU; works on a real HMS, not checked on HM or HERF |

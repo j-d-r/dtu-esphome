@@ -146,6 +146,8 @@ class HoymilesInverter {
 #ifdef USE_HOYMILES_LAST_ALARM
   // False if the record is not valid.
   bool publish_alarm_log(const uint8_t *record, uint8_t len);
+  // Has it read again, so that the hub logs it. Only with the sensor.
+  void request_alarm_log() { alarm_log_event_count_ = UINT32_MAX; }
 #endif
   // Takes a valid record.
   void publish_grid_profile(const uint8_t *record);
@@ -183,7 +185,7 @@ class HoymilesInverter {
   bool grid_profile_received_{false};
   uint16_t event_count_{0};
 #ifdef USE_HOYMILES_LAST_ALARM
-  uint32_t alarm_log_event_count_{UINT32_MAX};  // event_count_ when the log was read, UINT32_MAX before
+  uint32_t alarm_log_event_count_{UINT32_MAX};  // event_count_ when the log was read, UINT32_MAX to read it
 #endif
   uint16_t rated_power_{0};
   uint16_t reported_rated_power_{0};  // of its hardware model, 0 while not known

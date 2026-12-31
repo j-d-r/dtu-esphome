@@ -2,6 +2,7 @@
 
 #include "esphome/core/hal.h"
 #include "esphome/core/log.h"
+#include "esphome/core/time.h"
 
 #include <cstring>
 #include <ctime>
@@ -260,6 +261,7 @@ bool HoymilesDtuBase::publish_info_record_(const uint8_t *record, uint8_t len, u
   } else if (request_data_type_ == HM_ALARM_LOG) {
     if (active_inverter_->publish_alarm_log(record, len)) {
       log_record_("Alarm log", record, len);
+      log_alarms_(record, len);
       return true;
     }
 #endif
@@ -280,6 +282,45 @@ void HoymilesDtuBase::log_record_(const char *name, const uint8_t *record, uint8
            format_hex_pretty_to(hex_buf, record, len, '\0'));
 #endif
 }
+
+#ifdef USE_HOYMILES_LAST_ALARM
+#ifdef ESPHOME_LOG_HAS_DEBUG
+static constexpr int32_t DAY_S = 24 * 60 * 60;
+static constexpr size_t TIME_OF_DAY_SIZE = sizeof("23:59:59");
+
+// `utc` is in seconds since midnight; the text is in local time.
+static void format_time_of_day(uint32_t utc, char (&text)[TIME_OF_DAY_SIZE]) {
+  const auto local = static_cast<uint32_t>((static_cast<int32_t>(utc) + ESPTime::timezone_offset() + DAY_S) % DAY_S);
+  buf_append_printf(text, sizeof(text), 0, "%02u:%02u:%02u", static_cast<unsigned>(local / 3600),
+                    static_cast<unsigned>(local / 60 % 60), static_cast<unsigned>(local % 60));
+}
+#endif
+
+void HoymilesDtuBase::log_alarms_(const uint8_t *record, uint8_t len) {
+#ifdef ESPHOME_LOG_HAS_DEBUG
+  HmAlarm alarm;
+  bool empty = true;
+  for (uint8_t i = 0; hm_parse_alarm(record, len, i, &alarm); i++) {
+    if (alarm.id == 0) {
+      continue;
+    }
+    empty = false;
+    char start[TIME_OF_DAY_SIZE];
+    char end[TIME_OF_DAY_SIZE] = "ongoing";
+    format_time_of_day(alarm.start, start);
+    if (alarm.ended) {
+      format_time_of_day(alarm.end, end);
+    }
+    char text[HM_ALARM_TEXT_SIZE];
+    hm_alarm_text(alarm.id, text);
+    ESP_LOGD(TAG, "  #%u %s-%s %s", alarm.number, start, end, text);
+  }
+  if (empty) {
+    ESP_LOGD(TAG, "  No alarm");
+  }
+#endif
+}
+#endif
 
 bool HoymilesDtuBase::publish_telemetry_record_(const uint8_t *record, uint8_t len, uint32_t now) {
   HmTelemetry telemetry;
@@ -362,6 +403,9 @@ void HoymilesDtuBase::log_dtu_config_(const char *radio) {
     inverter->check_rated_power();
 #ifdef ESPHOME_LOG_HAS_DEBUG
     inverter->request_grid_profile();
+#ifdef USE_HOYMILES_LAST_ALARM
+    inverter->request_alarm_log();
+#endif
 #endif
   }
 }

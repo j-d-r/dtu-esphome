@@ -74,9 +74,10 @@ Added 2026-12-22 (tested on an HMS-1000 and an HMS-2000):
 - Grid profile: `grid_profile` and `grid_profile_version`, with the record in hex in the log.
   Decoding its limits took about 6 KB of flash and was removed on 2026-12-30.
 
-Added 2026-12-30 (unit-tested, not yet run against an inverter):
+Added 2026-12-30 (unit-tested, not yet run against an inverter unless noted):
 
 - `text_sensor` key `last_alarm`: the newest alarm in the inverter's event log.
+  Its log was tested on an HMS on 2026-12-31.
 - `text_sensor` keys `rf_hardware_version` and `rf_firmware_version`: the inverter's
   radio module.
 - `sensor` key `power_limit`: the limit the inverter uses, read back from it.
@@ -99,6 +100,7 @@ Added 2026-12-31 (tested on an HMS, except the output, which is only unit-tested
 
 - `number` option `power_limit_in_watt`: the same limit in watts, sent as an absolute limit.
 - `output` key `power_limit`: the same limit as a float output, e.g. for a PID controller.
+- With `last_alarm`, the inverter's event log in the ESP's log, one line per event.
 
 ## Scope
 

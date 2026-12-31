@@ -929,7 +929,9 @@ static void test_last_alarm() {
     hm_alarm_text(alarm, text);
     CHECK(strcmp(text, expected) == 0);
   };
-  check_text(3, "EEPROM reading and writing error during operation");  // first
+  check_text(1, "Inverter start");  // first
+  check_text(2, "Time calibration");
+  check_text(3, "EEPROM reading and writing error during operation");
   check_text(147, "Grid: Power grid outage");
   check_text(152, "Grid: Phase angle difference between two phases exceeded 5° >10 times");  // longest
   check_text(215, "PV-1: Input overvoltage");

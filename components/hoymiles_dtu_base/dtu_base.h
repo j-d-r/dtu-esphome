@@ -78,6 +78,9 @@ class HoymilesDtuBase : public PollingComponent {
   bool publish_info_record_(const uint8_t *record, uint8_t len, uint32_t now);
   // In hex, at level DEBUG.
   void log_record_(const char *name, const uint8_t *record, uint8_t len);
+#ifdef USE_HOYMILES_LAST_ALARM
+  void log_alarms_(const uint8_t *record, uint8_t len);
+#endif
   // Finishes the exchange if it succeeded or cannot succeed; true when it did.
   bool finish_if_settled_(uint32_t now);
   bool is_rf_info_exchange_() const { return exchange_kind_ == ExchangeKind::INFO && request_data_type_ == HM_RF_INFO; }

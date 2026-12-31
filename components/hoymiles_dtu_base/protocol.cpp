@@ -453,8 +453,26 @@ void hm_grid_profile_version(const uint8_t *record, char (&version)[HM_GRID_PROF
 static constexpr uint8_t ALARM_LOG_HEADER_LEN = 2;
 static constexpr uint8_t ALARM_LOG_ENTRY_LEN = 12;
 static constexpr uint16_t ALARM_ID_MASK = 0x0FFF;  // the other bits are flags
+static constexpr uint16_t ALARM_START_IS_PM = 1 << 13;
+static constexpr uint16_t ALARM_END_IS_PM = 1 << 12;
+static constexpr uint32_t ALARM_HALF_DAY_S = 12 * 60 * 60;
 static constexpr uint16_t ALARM_INVERTER_START = 1;
 static constexpr uint16_t ALARM_TIME_CALIBRATION = 2;
+
+bool hm_parse_alarm(const uint8_t *record, uint8_t len, uint8_t index, HmAlarm *alarm) {
+  const size_t pos = ALARM_LOG_HEADER_LEN + index * ALARM_LOG_ENTRY_LEN;
+  if (pos + ALARM_LOG_ENTRY_LEN > len) {
+    return false;
+  }
+  const uint16_t code = encode_value<uint16_t>(&record[pos]);
+  const uint16_t end = encode_value<uint16_t>(&record[pos + 6]);
+  alarm->id = code & ALARM_ID_MASK;
+  alarm->number = encode_value<uint16_t>(&record[pos + 2]);
+  alarm->start = encode_value<uint16_t>(&record[pos + 4]) + ((code & ALARM_START_IS_PM) != 0 ? ALARM_HALF_DAY_S : 0);
+  alarm->end = end + ((code & ALARM_END_IS_PM) != 0 ? ALARM_HALF_DAY_S : 0);
+  alarm->ended = end != 0;
+  return true;
+}
 
 bool hm_parse_last_alarm(const uint8_t *record, uint8_t len, uint16_t *id) {
   if (len < ALARM_LOG_HEADER_LEN) {
@@ -462,12 +480,12 @@ bool hm_parse_last_alarm(const uint8_t *record, uint8_t len, uint16_t *id) {
   }
   *id = 0;
   uint16_t newest = 0;
-  for (size_t pos = ALARM_LOG_HEADER_LEN; pos + ALARM_LOG_ENTRY_LEN <= len; pos += ALARM_LOG_ENTRY_LEN) {
-    const uint16_t entry_id = encode_value<uint16_t>(&record[pos]) & ALARM_ID_MASK;
-    const uint16_t number = encode_value<uint16_t>(&record[pos + 2]);  // counts up
-    if (entry_id != 0 && entry_id != ALARM_INVERTER_START && entry_id != ALARM_TIME_CALIBRATION && number >= newest) {
-      *id = entry_id;
-      newest = number;
+  HmAlarm alarm;
+  for (uint8_t i = 0; hm_parse_alarm(record, len, i, &alarm); i++) {
+    if (alarm.id != 0 && alarm.id != ALARM_INVERTER_START && alarm.id != ALARM_TIME_CALIBRATION &&
+        alarm.number >= newest) {
+      *id = alarm.id;
+      newest = alarm.number;
     }
   }
   return true;
@@ -477,6 +495,8 @@ bool hm_parse_last_alarm(const uint8_t *record, uint8_t len, uint16_t *id) {
 // One string, "<id> <text>" per alarm, which takes less flash than an array. An empty entry ends it.
 // clang-format off
 static const char ALARM_TEXTS[] PROGMEM =
+    "1 Inverter start\0"
+    "2 Time calibration\0"
     "3 EEPROM reading and writing error during operation\0"
     "4 Offline\0"
     "11 Grid voltage surge\0"

@@ -116,6 +116,15 @@ struct HmFirmwareInfo {
   uint8_t build_minute{0};
 };
 
+// An entry of the inverter's event log. The times are in seconds since midnight UTC.
+struct HmAlarm {
+  uint16_t id{0};      // 0 for an empty entry
+  uint16_t number{0};  // counts up
+  uint32_t start{0};
+  uint32_t end{0};
+  bool ended{false};
+};
+
 struct HmHardwareInfo {
   uint32_t part_number{0};
   uint8_t version_major{0};
@@ -221,6 +230,8 @@ bool hm_grid_profile_valid(const uint8_t *record, uint8_t len);
 bool hm_grid_profile_name(const uint8_t *record, char (&name)[HM_GRID_PROFILE_NAME_SIZE]);
 void hm_grid_profile_version(const uint8_t *record, char (&version)[HM_GRID_PROFILE_VERSION_SIZE]);
 #ifdef USE_HOYMILES_LAST_ALARM
+// Reads entry `index`, from 0, of an HM_ALARM_LOG reply. False after the last one. `len` excludes the CRC16.
+bool hm_parse_alarm(const uint8_t *record, uint8_t len, uint8_t index, HmAlarm *alarm);
 // Id of the newest alarm in an HM_ALARM_LOG reply, 0 if there is none. Inverter starts and time
 // calibrations do not count. `len` excludes the CRC16. False for a record that is too short.
 bool hm_parse_last_alarm(const uint8_t *record, uint8_t len, uint16_t *id);
