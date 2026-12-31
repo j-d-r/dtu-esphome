@@ -259,4 +259,6 @@ async def to_code(config):
             setter_name = f"set_channel_{key}_sensor"
             cg.add(getattr(inverter, setter_name)(number, sens))
         if irradiation := channel_config.get(CONF_IRRADIATION):
-            cg.add(inverter.set_channel_panel_power(number, irradiation[CONF_PANEL_POWER]))
+            cg.add(
+                inverter.set_channel_panel_power(number, irradiation[CONF_PANEL_POWER])
+            )
