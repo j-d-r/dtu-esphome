@@ -5,6 +5,7 @@
 #include "esphome/core/helpers.h"
 #include "esphome/core/log.h"
 
+#include <algorithm>
 #include <cmath>
 #include <ctime>
 
@@ -72,8 +73,8 @@ void HoymilesInverter::queue_missing_info(uint32_t now) {
                            (firmware_version_text_sensor_ != nullptr || firmware_build_date_text_sensor_ != nullptr ||
                             bootloader_version_text_sensor_ != nullptr);
   hardware_info_pending_ = !hardware_info_received_ &&
-                           (hardware_model_text_sensor_ != nullptr || hardware_part_number_text_sensor_ != nullptr ||
-                            hardware_version_text_sensor_ != nullptr);
+                           (rated_power_ != 0 || hardware_model_text_sensor_ != nullptr ||
+                            hardware_part_number_text_sensor_ != nullptr || hardware_version_text_sensor_ != nullptr);
   rf_info_pending_ = rf_info_tries_left_ != 0 &&
                      (rf_hardware_version_text_sensor_ != nullptr || rf_firmware_version_text_sensor_ != nullptr);
 #ifdef USE_HOYMILES_LAST_ALARM
@@ -147,6 +148,8 @@ void HoymilesInverter::publish_hardware_info(const HmHardwareInfo &info) {
     ESP_LOGW(TAG, "Inverter %012llX has an unknown hardware part number: 0x%08X", serial_,
              static_cast<unsigned>(info.part_number));
   }
+  reported_rated_power_ = hm_rated_power(info.part_number);
+  check_rated_power();
   PUBLISH_STATE(hardware_model_text_sensor_, model);
   if (hardware_part_number_text_sensor_ != nullptr) {
     char buffer[sizeof("4294967295")];
@@ -157,6 +160,13 @@ void HoymilesInverter::publish_hardware_info(const HmHardwareInfo &info) {
     char buffer[sizeof("255.255")];
     buf_append_printf(buffer, sizeof(buffer), 0, "%02u.%02u", info.version_major, info.version_minor);
     hardware_version_text_sensor_->publish_state(buffer);
+  }
+}
+
+void HoymilesInverter::check_rated_power() const {
+  if (rated_power_ != 0 && reported_rated_power_ != 0 && rated_power_ != reported_rated_power_) {
+    ESP_LOGE(TAG, "Inverter %012llX has a rated power of %u W, but rated_power is %u: limits show wrong watts", serial_,
+             reported_rated_power_, rated_power_);
   }
 }
 
@@ -175,8 +185,13 @@ void HoymilesInverter::publish_rf_info(const HmRfInfo &info) {
   publish_rf_version(rf_firmware_version_text_sensor_, info.firmware_version);
 }
 
-void HoymilesInverter::set_power_limit(uint16_t percent, bool persistent) {
-  parent_->set_inverter_power_limit(this, {percent, persistent});
+void HoymilesInverter::request_power_limit_(float value, bool watts, bool persistent) {
+  // E.g. from a PID controller whose sensor has no value yet.
+  if (std::isnan(value)) {
+    return;
+  }
+  const float tenths = std::clamp(value * 10.0f, 0.0f, static_cast<float>(UINT16_MAX));
+  parent_->set_inverter_power_limit(this, {static_cast<uint16_t>(std::lround(tenths)), watts, persistent});
 }
 
 void HoymilesInverter::publish_power_limit(float percent, uint32_t now) {
@@ -184,12 +199,18 @@ void HoymilesInverter::publish_power_limit(float percent, uint32_t now) {
   power_limit_wait_ms_ = POWER_LIMIT_READ_INTERVAL_MS;
   PUBLISH_STATE(power_limit_sensor_, percent);
 #ifdef USE_NUMBER
-  PUBLISH_STATE(power_limit_number_, percent);
+  PUBLISH_STATE(power_limit_number_, rated_power_ != 0 ? percent * rated_power_ / 100.0f : percent);
 #endif
 }
 
-void HoymilesInverter::power_limit_accepted(uint16_t percent, uint32_t now) {
-  publish_power_limit(percent, now);
+void HoymilesInverter::power_limit_accepted(const HmPowerLimit &limit, uint32_t now) {
+  if (!limit.watts) {
+    publish_power_limit(limit.tenths / 10.0f, now);
+  } else if (rated_power_ != 0) {
+    publish_power_limit(std::min(limit.tenths * 10.0f / rated_power_, 100.0f), now);
+  } else {
+    power_limit_ms_ = now;  // shown once it is read back
+  }
   power_limit_wait_ms_ = POWER_LIMIT_READ_AFTER_SET_MS;
   power_limit_pending_ = false;
 }

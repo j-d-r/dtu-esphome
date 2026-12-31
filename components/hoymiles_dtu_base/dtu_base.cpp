@@ -65,11 +65,12 @@ void HoymilesDtuBase::loop() {
 
 void HoymilesDtuBase::finish_request_(bool success, const char *error, uint32_t now) {
   if (exchange_kind_ == ExchangeKind::DEV_CONTROL) {
-    ESP_LOGI(TAG, "Power limit %012llX %u%% (%s): tx=%s -> %s", active_inverter_->get_serial(), power_limit_.percent,
+    ESP_LOGI(TAG, "Power limit %012llX %.1f%s (%s): tx=%s -> %s", active_inverter_->get_serial(),
+             power_limit_.tenths / 10.0f, power_limit_.watts ? " W" : "%",
              power_limit_.persistent ? "persistent" : "non-persistent", tx_result_,
              success ? "ACCEPTED by inverter" : error);
     if (success) {
-      active_inverter_->power_limit_accepted(power_limit_.percent, now);
+      active_inverter_->power_limit_accepted(power_limit_, now);
       PUBLISH_STATE(last_radio_error_text_sensor_, "");
     } else {
       publish_radio_error_(error);
@@ -143,8 +144,7 @@ void HoymilesDtuBase::start_request_(HoymilesInverter *inverter, uint32_t now) {
 void HoymilesDtuBase::start_power_limit_request_(HoymilesInverter *inverter, uint32_t now) {
   power_limit_ = inverter->take_new_power_limit();
   begin_exchange(ExchangeKind::DEV_CONTROL, inverter);
-  request_ = hm_build_power_limit_request(inverter->get_radio_id(), dtu_serial_, power_limit_.percent,
-                                          power_limit_.persistent, is_hms());
+  request_ = hm_build_power_limit_request(inverter->get_radio_id(), dtu_serial_, power_limit_, is_hms());
   if (request_.len == 0) {
     finish_request_(false, "power limit above 100%", now);
     return;
@@ -359,6 +359,7 @@ void HoymilesDtuBase::log_dtu_config_(const char *radio) {
                   inverter->get_serial(), inverter->get_model_name(), inverter->is_online() ? "online" : "offline",
                   YESNO(inverter->is_producing()), static_cast<unsigned>(inverter->get_last_seen() / 1000),
                   inverter->get_last_error());
+    inverter->check_rated_power();
 #ifdef ESPHOME_LOG_HAS_DEBUG
     inverter->request_grid_profile();
 #endif

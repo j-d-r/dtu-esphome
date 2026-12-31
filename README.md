@@ -156,8 +156,8 @@ external_components:
 The code is split into three ESPHome components:
 
 - `hoymiles_dtu_base`: the radio-independent part. It covers the protocol codec,
-  polling, decoding, the `sensor`/`text_sensor`/`number` platforms and the
-  `set_power_limit` action. It has no YAML block of its own; both radio
+  polling, decoding, the `sensor`/`text_sensor`/`binary_sensor`/`number`/`output`
+  platforms and the `set_power_limit` action. It has no YAML block of its own; both radio
   components load it automatically.
 - `hoymiles_dtu_rf24`: the hub for HM inverters on an nRF24L01+.
 - `hoymiles_dtu_cmt`: the hub for HMS inverters on a CMT2300A.
@@ -196,7 +196,10 @@ percent of that of its panels, here 440 Wp. For an input with other panels, add
 `panel_power_1` to `panel_power_4`, with 0 for an input without any.
 
 Add `power_limit_control: true` to get a number that sets the power limit of the
-inverter, e.g. from Home Assistant.
+inverter in percent, e.g. from Home Assistant. To have it in watts instead, also add
+`power_limit_in_watt: true` and the inverter's rated power, e.g. `rated_power: 800`. An
+output for a PID controller is described in the
+[configuration reference](docs/configuration.md#output-platform).
 
 ### HM (nRF24)
 

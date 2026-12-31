@@ -26,11 +26,6 @@ struct HmChannelSensors {
   uint16_t panel_power{1};  // Wp, set along with the irradiation sensor
 };
 
-struct HmPowerLimit {
-  uint16_t percent{100};
-  bool persistent{false};
-};
-
 class HoymilesInverter {
  public:
   void set_parent(HoymilesDtuBase *parent) { parent_ = parent; }
@@ -91,6 +86,12 @@ class HoymilesInverter {
   }
   void set_channel_panel_power(uint8_t channel, uint16_t power) { channels_[channel - 1].panel_power = power; }
 
+  // In W. With it, the power limit number is in watts. Checked against the hardware model.
+  void set_rated_power(uint16_t rated_power) { rated_power_ = rated_power; }
+
+  // Logs an error if the inverter reported a model with another rated power.
+  void check_rated_power() const;
+
   uint64_t get_serial() const { return serial_; }
   uint64_t get_radio_id() const { return radio_id_; }
   const char *get_model_name() const { return model_name_; }
@@ -120,14 +121,16 @@ class HoymilesInverter {
   void publish_hardware_info(const HmHardwareInfo &info);
   void publish_rf_info(const HmRfInfo &info);
   void publish_power_limit(float percent, uint32_t now);
-  // Shows 100% on the number until the limit is known: without a state it looks like 0%.
+  // Shows 100%, or the rated power, on the number until the limit is known: without a state it looks like 0%.
   void publish_default_power_limit() {
 #ifdef USE_NUMBER
-    PUBLISH_STATE(power_limit_number_, 100.0f);
+    PUBLISH_STATE(power_limit_number_, rated_power_ != 0 ? rated_power_ : 100.0f);
 #endif
   }
   // Has the hub send it as soon as the radio is free. A newer limit replaces one that still waits.
-  void set_power_limit(uint16_t percent, bool persistent);
+  // NAN is ignored.
+  void set_power_limit(float percent, bool persistent) { request_power_limit_(percent, false, persistent); }
+  void set_power_limit_in_watts(float watts, bool persistent) { request_power_limit_(watts, true, persistent); }
   void queue_power_limit(HmPowerLimit limit) {
     new_power_limit_ = limit;
     new_power_limit_pending_ = true;
@@ -139,7 +142,7 @@ class HoymilesInverter {
     return new_power_limit_;
   }
   // The inverter accepted a new power limit.
-  void power_limit_accepted(uint16_t percent, uint32_t now);
+  void power_limit_accepted(const HmPowerLimit &limit, uint32_t now);
 #ifdef USE_HOYMILES_LAST_ALARM
   // False if the record is not valid.
   bool publish_alarm_log(const uint8_t *record, uint8_t len);
@@ -154,6 +157,8 @@ class HoymilesInverter {
   void publish_signal_strength(int8_t rssi_dbm);
 
  protected:
+  void request_power_limit_(float value, bool watts, bool persistent);
+
   HoymilesDtuBase *parent_{nullptr};
   uint64_t serial_{0};
   uint64_t radio_id_{0};
@@ -180,8 +185,10 @@ class HoymilesInverter {
 #ifdef USE_HOYMILES_LAST_ALARM
   uint32_t alarm_log_event_count_{UINT32_MAX};  // event_count_ when the log was read, UINT32_MAX before
 #endif
-  uint32_t power_limit_ms_{0};       // when it was last read or set
-  uint32_t power_limit_wait_ms_{0};  // from then until it is read again
+  uint16_t rated_power_{0};
+  uint16_t reported_rated_power_{0};  // of its hardware model, 0 while not known
+  uint32_t power_limit_ms_{0};        // when it was last read or set
+  uint32_t power_limit_wait_ms_{0};   // from then until it is read again
   uint32_t last_seen_ms_{0};
   const char *last_error_{"never polled"};
   std::array<HmChannelSensors, HM_MAX_CHANNELS> channels_{};

@@ -131,7 +131,7 @@ button:
 
 Use `persistent: false` first: it reverts on the next power cycle, so a wrong
 control word cannot leave the inverter stuck. Acceptance is
-`Power limit 70% (non-persistent): TX_DONE -> ACCEPTED by inverter` plus a
+`Power limit <serial> 70.0% (non-persistent): tx=TX_DONE -> ACCEPTED by inverter` plus a
 visible drop in AC power. HMS encodes the *persistent* variant differently from
 HM (`0x0003` vs `0x0101`, per OpenDTU), so verify `persistent: true`
 separately before relying on it.

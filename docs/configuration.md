@@ -249,23 +249,57 @@ turns off when the inverter is idle, and when it goes offline.
 number:
   - platform: hoymiles_dtu_base
     inverter_id: hm1200
-    power_limit: {name: "HM1200 Power Limit"}
+    power_limit:
+      name: "HM1200 Power Limit"
+      power_limit_in_watt: true
+      rated_power: 1200
 ```
 
-`power_limit` sets the limit of this inverter, 0 to 100% of its rated power in
-steps of 1%, at runtime. Each inverter of a hub can have one.
+`power_limit` sets the limit of this inverter at runtime: 0 to 100% of its rated power in
+steps of 1%, or 0 W to its rated power in steps of 1 W. Each inverter of a hub can have
+one.
+
+- `power_limit_in_watt` (*Optional*, boolean, default `false`): use watts instead of
+  percent.
+
+- `rated_power` (**Required** with `power_limit_in_watt: true`, otherwise not used; up to
+  6500): the rated AC power of the inverter in W, as on its label. It is the highest value
+  of the number. The inverter reports its limit in percent of its rated power, so a wrong
+  value shows wrong watts. Once the inverter has reported its hardware model, the log has
+  an error if this is not its rated power. A model that is not known is not checked.
 
 - `persistent` (*Optional*, boolean, default `false`): as for
   [the action](#actions), but off by default, because a slider or an automation
   may change the limit often. The inverter then forgets the limit when it
   restarts, which may be every night.
 
-It shows the limit the inverter uses, like the `power_limit` sensor, which it does
-not need: a new value only shows once the inverter has accepted it. After a start of
-the ESP it shows 100% until the inverter has answered; this is not sent, and the
-sensor stays unknown until then. A limit that
-fails, e.g. because the inverter is off at night, is not sent again later;
-`last_radio_error` and the log give the reason.
+The number shows the limit the inverter uses, whichever way it was set, like the
+`power_limit` sensor, which it does not need and which is always in percent: a new value
+only shows once the inverter has accepted it. After a start of the ESP it shows 100%, or
+the rated power, until the inverter has answered; this is not sent, and the sensor stays
+unknown until then. A limit that fails, e.g. because the inverter is off at night, is not
+sent again later; `last_radio_error` and the log give the reason.
+
+## `output:` platform
+
+```yaml
+output:
+  - platform: hoymiles_dtu_base
+    inverter_id: hm1200
+    power_limit:
+      id: hm1200_limit
+      min_power: 2%
+```
+
+`power_limit` is a [float output](https://esphome.io/components/output/) that sets the
+limit of this inverter, for components that drive one, e.g. a PID controller that
+avoids feeding into the grid. A level of 0 to 100% is that share of the rated power, in
+steps of 0.1%. It takes the options of ESPHome's float outputs. `min_power` is useful
+where the inverter should keep running: a limit near 0% may stop it.
+
+The limit is never persistent. Every level written is sent, and a newer one replaces
+one that still waits for the radio. Limits alternate with polls, so writing more than
+about once a second only keeps the radio busy.
 
 ## Actions
 

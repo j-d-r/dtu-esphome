@@ -90,10 +90,15 @@ Changed 2026-12-30:
   `hoymiles_dtu_base.set_power_limit`. This is a breaking YAML change.
 - Power limits are queued per inverter instead of per hub.
 
-Added 2026-12-30 (Phase 4, task 1; unit-tested, not yet run against an inverter):
+Added 2026-12-30 (Phase 4, task 1; tested on an HMS on 2026-12-31):
 
 - `number` key `power_limit`: sets the limit of any inverter of a hub, and shows the one
   it confirmed.
+
+Added 2026-12-31 (tested on an HMS, except the output, which is only unit-tested):
+
+- `number` option `power_limit_in_watt`: the same limit in watts, sent as an absolute limit.
+- `output` key `power_limit`: the same limit as a float output, e.g. for a PID controller.
 
 ## Scope
 

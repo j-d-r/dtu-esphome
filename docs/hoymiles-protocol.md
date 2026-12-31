@@ -664,7 +664,8 @@ for absolute limits watts × 10. The limit type differs between HM and HMS:
 
 "Persistent" means the limit is kept after the inverter restarts. Ahoy sends
 the HM values to HMS inverters as well. OpenDTU and this component use the
-HMS values. This component only sends relative limits.
+HMS values. A `power_limit` number in watts sends absolute limits, everything else
+relative ones.
 
 50 %, not persistent, to the dummy HM-1200 (19 bytes):
 
@@ -796,7 +797,8 @@ replies are not described in this document.
 | Alarm log | from OpenDTU and the Ahoy wiki, **not checked on hardware** |
 | Discovery requests | byte layout from the CCC report captures; not used by this component |
 | HMS telemetry over the CMT2300A | works on a real HMS-1000 and HMS-2000 (EU, 865 MHz); values not compared with another DTU |
-| HMS power limit | from Ahoy and OpenDTU, **not checked on hardware** |
+| Absolute power limit (watts) | from OpenDTU; works on a real HMS, not checked on HM or HERF |
+| HMS power limit | from Ahoy and OpenDTU; works on a real HMS |
 | HMS 2-/4-input record layouts | from Ahoy/OpenDTU, which agree; plausible values from a real HMS-1000 and HMS-2000 |
 | HM 1-/2-input, HMS 1-input, HERF record layouts | from Ahoy/OpenDTU, which agree; not checked on hardware |
 | HMS-450/500 v2 | checked against a captured HMS-500 v2 record ([OpenDTU #1148](https://github.com/tbnobody/OpenDTU/issues/1148)): length 42, EVT 40 as in Ahoy. OpenDTU reads EVT at 18 and Q at 20, which are always zero there. Q was also zero at 32, so that offset rests on Ahoy alone. |

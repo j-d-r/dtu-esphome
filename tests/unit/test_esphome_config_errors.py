@@ -219,6 +219,17 @@ CASES = [
         "'inverter_id' is a required option",
         id="number-without-inverter-id",
     ),
+    pytest.param(
+        VALID_HUB + "number:\n  - platform: hoymiles_dtu_base\n"
+        '    inverter_id: inv\n    power_limit: {name: "Limit", power_limit_in_watt: true}\n',
+        "'rated_power' is required with 'power_limit_in_watt'",
+        id="power-limit-in-watt-without-rated-power",
+    ),
+    pytest.param(
+        VALID_HUB + "output:\n  - platform: hoymiles_dtu_base\n    inverter_id: inv\n",
+        "'power_limit' is a required option",
+        id="output-without-power-limit",
+    ),
 ]
 
 
@@ -275,3 +286,18 @@ def test_irradiation_needs_panel_power(tmp_path, esphome):
     )
     assert result.returncode != 0
     assert "'panel_power' is a required option" in result.stdout
+
+
+def test_package_power_limit_in_watt_needs_rated_power(tmp_path, esphome):
+    package = (
+        "\npackages:\n  inverter: !include\n"
+        f"    file: {REPO / 'configs' / 'inverter.yaml'}\n"
+        "    vars: {type: rf24, dtu_id: dtu, id: inv2, name: HM400, channels: 1,\n"
+        '      serial: "112100000001", power_limit_control: true, power_limit_in_watt: true}\n'
+    )
+    assert_rejected(
+        tmp_path,
+        esphome,
+        HEADER + "\n" + VALID_HUB + package,
+        "'rated_power' is required with 'power_limit_in_watt'",
+    )

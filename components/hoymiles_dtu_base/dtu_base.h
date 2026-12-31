@@ -27,9 +27,7 @@ class HoymilesDtuBase : public PollingComponent {
   void set_poll_without_time(bool poll_without_time) { poll_without_time_ = poll_without_time; }
 
   // Queued; sent on the next idle loop. The first goes to the first configured inverter.
-  void set_power_limit(uint16_t percent, bool persistent) {
-    set_inverter_power_limit(inverters_.front(), {percent, persistent});
-  }
+  void set_power_limit(uint16_t percent, bool persistent) { inverters_.front()->set_power_limit(percent, persistent); }
   void set_inverter_power_limit(HoymilesInverter *inverter, HmPowerLimit limit);
 
   // Overrides must call the base.

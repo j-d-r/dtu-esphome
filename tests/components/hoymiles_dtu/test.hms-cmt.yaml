@@ -93,7 +93,12 @@ binary_sensor:
 number:
   - platform: hoymiles_dtu_base
     inverter_id: hms2
-    power_limit: {name: "HMS Power Limit"}
+    power_limit: {name: "HMS Power Limit", power_limit_in_watt: true, rated_power: 800}
+
+output:
+  - platform: hoymiles_dtu_base
+    inverter_id: hms2
+    power_limit: {id: hms2_limit_output, min_power: 2%}
 
 button:
   - platform: template
@@ -103,3 +108,7 @@ button:
           id: dtu
           percent: 50
           persistent: false
+  - platform: template
+    name: "HMS Output 30%"
+    on_press:
+      - output.set_level: {id: hms2_limit_output, level: 30%}

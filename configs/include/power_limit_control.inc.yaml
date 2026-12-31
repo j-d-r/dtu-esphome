@@ -1,11 +1,15 @@
 ---
-# Number that sets the power limit of an inverter. Included by configs/inverter.yaml with
-# power_limit_control: true; not meant to be included directly.
+# Number that sets the power limit of an inverter, in percent or in watts. Included by
+# configs/inverter.yaml with power_limit_control: true; not meant to be included directly.
 #
 # vars:
 #   id:       id of the inverter
 #   name:     entity name prefix
+#   power_limit_in_watt, rated_power: optional, see configs/inverter.yaml
 number:
   - platform: hoymiles_dtu_base
     inverter_id: ${id}
-    power_limit: {name: '${name} Power Limit'}
+    power_limit:
+      name: '${name} Power Limit'
+      power_limit_in_watt: ${power_limit_in_watt | default(false)}
+      rated_power: ${rated_power | default(0)}

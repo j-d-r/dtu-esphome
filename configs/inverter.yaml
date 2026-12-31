@@ -12,6 +12,9 @@
 #   extra_informations: optional, true adds the last alarm, the hardware model and part
 #             number, the firmware build date and all version sensors
 #   power_limit_control: optional, true adds a number that sets the power limit
+#   power_limit_in_watt: optional, true makes that number use watts instead of percent;
+#             needs rated_power
+#   rated_power: rated AC power of the inverter in W, as on its label, e.g. 800
 #   panel_power: optional, power in Wp of the panels on each DC input; adds the irradiation
 #             sensors
 #   panel_power_1 to panel_power_4: optional, for an input that differs; 0 for none

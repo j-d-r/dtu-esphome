@@ -96,4 +96,10 @@ number:
     power_limit: {name: "HM2 Power Limit"}
   - platform: hoymiles_dtu_base
     inverter_id: hm4
-    power_limit: {name: "HM4 Power Limit", persistent: true, mode: box}
+    power_limit: {name: "HM4 Power Limit", power_limit_in_watt: true, rated_power: 1500, persistent: true, mode: box}
+
+# Without min_power, max_power or zero_means_zero, ESPHome leaves the scaling code out.
+output:
+  - platform: hoymiles_dtu_base
+    inverter_id: hm1
+    power_limit: {id: hm1_limit_output}

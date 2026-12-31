@@ -104,9 +104,10 @@ Cross-checked between Ahoy and OpenDTU; where they disagree it is called out.
   counted. This component follows Ahoy, except for HERF-300 (minimum only).
 - **Power limit**: the DevControl request is identical except for the control
   word. HM: `RelativNonPersistent` `0x0001`, `RelativPersistent` `0x0101`. HMS:
-  `0x0001` / `0x0003` (OpenDTU `_powerLimitControlTypeValues`). Ahoy sends the HM
-  words to HMS inverters too; OpenDTU treats that as a bug, and this component
-  follows OpenDTU.
+  `0x0001` / `0x0003` (OpenDTU `_powerLimitControlTypeValues`). Absolute limits, in
+  watts x 10, are `0x0000` / `0x0100` on HM and `0x0000` / `0x0002` on HMS.
+  Ahoy sends the HM words to HMS inverters too; OpenDTU treats that as a bug, and
+  this component follows OpenDTU.
 - **Serial prefixes** (OpenDTU `HMS_*::isValidSerial`, cross-checked with Ahoy
   `hmSystem.h`): 1124 -> HMS-300/350/400/450/500 (1ch); 1125, 1400 -> HMS-450/500
   v2; 1143, 1144, 114A, 1410 -> HMS-600/700/800/900/1000 (2ch); 1164, 1166, 1420

@@ -42,6 +42,8 @@ static std::vector<std::string> g_log;
     } \
   } while (0)
 
+#define CHECK_NEAR(actual, expected) CHECK(std::fabs((actual) - (expected)) < 0.001f)
+
 #define CHECK_EQ(actual, expected) \
   do { \
     const long long a_ = static_cast<long long>(actual); \
@@ -1258,6 +1260,85 @@ static void test_power_limit_number_shows_the_limit_in_use() {
   CHECK_EQ(limit.states.size(), 1);
 }
 
+static void test_power_limit_in_watts() {
+  FakeInverter fake(HMS_SERIAL);
+  fake.powered = false;
+  fake.dev_info[HM_SYSTEM_CONFIG] = make_fragments(HMS_SERIAL, power_limit_record(505));
+  HmsBench bench(HMS_2CH_LAYOUT, {&fake});
+  sensor::Sensor percent;
+  number::Number watts;
+  bench.inverters[0].set_rated_power(800);
+  bench.inverters[0].set_power_limit_sensor(&percent);
+  bench.inverters[0].set_power_limit_number(&watts);
+  bench.hub.setup();
+  CHECK(watts.states == std::vector<float>{800.0f});
+  // The inverter reports percent.
+  fake.powered = true;
+  bench.run_poll();
+  CHECK_EQ(watts.states.size(), 2);
+  CHECK_NEAR(watts.states.back(), 404.0f);
+
+  bench.inverters[0].set_power_limit_in_watts(200, false);
+  bench.run(3000);
+  CHECK_EQ(fake.limit_requests, 1);
+  CHECK_EQ(count_log("200.0 W (non-persistent)"), 1);
+  CHECK_NEAR(watts.states.back(), 200.0f);
+  CHECK_NEAR(percent.states.back(), 25.0f);
+  // A limit in percent shows on both as well.
+  bench.inverters[0].set_power_limit(50, false);
+  bench.run(3000);
+  CHECK_NEAR(watts.states.back(), 400.0f);
+  CHECK_NEAR(percent.states.back(), 50.0f);
+}
+
+static void test_rated_power_is_checked() {
+  for (const uint16_t rated_power : {0, 800, 2000}) {
+    g_log.clear();
+    FakeInverter fake(HMS_SERIAL);
+    fake.dev_info[HM_DEV_INFO_SIMPLE] = make_fragments(HMS_SERIAL, HARDWARE_RECORD);  // HMS-2000
+    HmsBench bench(HMS_2CH_LAYOUT, {&fake});
+    bench.inverters[0].set_rated_power(rated_power);
+    bench.hub.dump_config();
+    CHECK_EQ(count_log("rated power of"), 0);  // not known yet
+    bench.run_poll();
+    bench.run_poll();
+    // Asked for once, without any hardware sensor.
+    CHECK_EQ(std::count(fake.dev_info_requests.begin(), fake.dev_info_requests.end(), HM_DEV_INFO_SIMPLE),
+             rated_power != 0);
+    CHECK_EQ(count_log("rated power of 2000 W, but rated_power is 800"), rated_power == 800);
+    // Again for each log client.
+    bench.hub.dump_config();
+    CHECK_EQ(count_log("rated power of"), rated_power == 800 ? 2 : 0);
+  }
+}
+
+static void test_power_limit_in_watts_without_rated_power() {
+  FakeInverter fake(HMS_SERIAL);
+  HmsBench bench(HMS_2CH_LAYOUT, {&fake});
+  number::Number percent;
+  bench.inverters[0].set_power_limit_number(&percent);
+  bench.inverters[0].set_power_limit_in_watts(200, false);
+  bench.run(3000);
+  CHECK_EQ(fake.limit_requests, 1);
+  CHECK(percent.states.empty());
+}
+
+static void test_power_limit_from_an_output() {
+  FakeInverter fake(HMS_SERIAL);
+  HmsBench bench(HMS_2CH_LAYOUT, {&fake});
+  number::Number limit;
+  bench.inverters[0].set_power_limit_number(&limit);
+  bench.inverters[0].set_power_limit(NAN, false);
+  bench.run(3000);
+  CHECK(g_air.sent.empty());
+  // Rounded to the tenth that goes on air.
+  bench.inverters[0].set_power_limit(0.33333f * 100.0f, false);
+  bench.run(3000);
+  CHECK_EQ(fake.limit_requests, 1);
+  CHECK_EQ(limit.states.size(), 1);
+  CHECK_NEAR(limit.states.back(), 33.3f);
+}
+
 static void test_power_limit_number_defaults_to_100() {
   FakeInverter fake(HMS_SERIAL);
   fake.powered = false;
@@ -1576,6 +1657,10 @@ int main(int argc, char **argv) {
   RUN(test_power_limit_is_read);
   RUN(test_power_limit_number_shows_the_limit_in_use);
   RUN(test_power_limit_number_defaults_to_100);
+  RUN(test_power_limit_in_watts);
+  RUN(test_rated_power_is_checked);
+  RUN(test_power_limit_in_watts_without_rated_power);
+  RUN(test_power_limit_from_an_output);
   RUN(test_fragments_in_any_order_and_twice);
   RUN(test_missing_fragment_is_requested_again);
   RUN(test_incomplete_record_gives_up);

@@ -128,16 +128,16 @@ static void test_documented_requests() {
 
   const uint8_t limit_hm[19] = {0x51, 0x00, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x81,
                                 0x0B, 0x00, 0x01, 0xF4, 0x00, 0x01, 0xAE, 0x80, 0x81};  // 50 %, not persistent
-  p = hm_build_power_limit_request(radio_id, dtu, 50, false, false);
+  p = hm_build_power_limit_request(radio_id, dtu, {500, false, false}, false);
   CHECK(p.len == 19);
   CHECK(memcmp(pkt, limit_hm, 19) == 0);
   const uint8_t limit_hms[19] = {0x51, 0x00, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x81,
                                  0x0B, 0x00, 0x02, 0xBC, 0x00, 0x03, 0x3D, 0x81, 0x5A};  // 70 %, persistent
-  p = hm_build_power_limit_request(radio_id, dtu, 70, true, true);
+  p = hm_build_power_limit_request(radio_id, dtu, {700, false, true}, true);
   CHECK(p.len == 19);
   CHECK(memcmp(pkt, limit_hms, 19) == 0);
   // 0 % is a valid limit.
-  p = hm_build_power_limit_request(radio_id, dtu, 0, false, false);
+  p = hm_build_power_limit_request(radio_id, dtu, {0, false, false}, false);
   CHECK(p.len == 19);
   CHECK(pkt[12] == 0x00 && pkt[13] == 0x00);
 
@@ -172,7 +172,7 @@ static void test_power_limit_request() {
   const uint64_t radio_id = hm_radio_id_from_serial(0x116182806989ULL);
   HmPacket p;
   const uint8_t *pkt = p.data.data();
-  p = hm_build_power_limit_request(radio_id, 0x83915460UL, 100, true, false);
+  p = hm_build_power_limit_request(radio_id, 0x83915460UL, {1000, false, true}, false);
   CHECK(p.len == 19);
   CHECK(pkt[0] == 0x51);
   const uint8_t inv[4] = {0x82, 0x80, 0x69, 0x89};  // = inverter address[1..4], LSB-first of radio_id>>8
@@ -184,22 +184,33 @@ static void test_power_limit_request() {
   CHECK(pkt[16] == ((crc16 >> 8) & 0xFF) && pkt[17] == (crc16 & 0xFF));
   CHECK(pkt[18] == hm_crc8(pkt, 18));
   // Non-persistent uses control 0x0001, and percent is rejected above 100.
-  p = hm_build_power_limit_request(radio_id, 0x83915460UL, 50, false, false);
+  p = hm_build_power_limit_request(radio_id, 0x83915460UL, {500, false, false}, false);
   CHECK(p.len == 19);
   CHECK(pkt[15] == 0x01 && pkt[14] == 0x00);
-  p = hm_build_power_limit_request(radio_id, 0x83915460UL, 101, true, false);
+  p = hm_build_power_limit_request(radio_id, 0x83915460UL, {1010, false, true}, false);
   CHECK(p.len == 0);
 
   // HMS inverters encode RelativPersistent as 0x0003 instead of the HM 0x0101, and share the
   // 0x0001 non-persistent word (OpenDTU ActivePowerControlCommand).
-  p = hm_build_power_limit_request(radio_id, 0x83915460UL, 70, true, true);
+  p = hm_build_power_limit_request(radio_id, 0x83915460UL, {700, false, true}, true);
   CHECK(p.len == 19);
   CHECK(pkt[12] == 0x02 && pkt[13] == 0xBC);  // 70% -> 700 (0x02BC)
   CHECK(pkt[14] == 0x00 && pkt[15] == 0x03);
   CHECK(pkt[18] == hm_crc8(pkt, 18));
-  p = hm_build_power_limit_request(radio_id, 0x83915460UL, 70, false, true);
+  p = hm_build_power_limit_request(radio_id, 0x83915460UL, {700, false, false}, true);
   CHECK(p.len == 19);
   CHECK(pkt[14] == 0x00 && pkt[15] == 0x01);
+
+  // Watts: only the type differs, and 100 is no bound.
+  for (const bool hms : {false, true}) {
+    p = hm_build_power_limit_request(radio_id, 0x83915460UL, {8000, true, false}, hms);
+    CHECK(p.len == 19);
+    CHECK(pkt[12] == 0x1F && pkt[13] == 0x40);  // 800 W -> 8000 (0x1F40)
+    CHECK(pkt[14] == 0x00 && pkt[15] == 0x00);
+    CHECK(pkt[18] == hm_crc8(pkt, 18));
+    p = hm_build_power_limit_request(radio_id, 0x83915460UL, {8000, true, true}, hms);
+    CHECK(pkt[14] == (hms ? 0x00 : 0x01) && pkt[15] == (hms ? 0x02 : 0x00));
+  }
 }
 
 static void test_channel_change_request() {
@@ -834,6 +845,15 @@ static void test_hardware_model() {
   CHECK(hm_hardware_model(0x101210FF, model) && strcmp(model, "HM-1200-4T") == 0);
   CHECK(hm_hardware_model(0x10127101, model) && strcmp(model, "HMS-2000-4T") == 0);
   CHECK(hm_hardware_model(0xF1012200, model) && strcmp(model, "HERF-1800") == 0);
+
+  CHECK(hm_rated_power(0x10999901) == 0);
+  CHECK(hm_rated_power(0x10121000) == 1200);
+  CHECK(hm_rated_power(0x10023000) == 1500);  // MI-1500-4T Gen3
+  CHECK(hm_rated_power(0x10207100) == 500);   // HMS-500-1T v2
+  CHECK(hm_rated_power(0x10114100) == 800);   // HMS-800-2T-LV
+  CHECK(hm_rated_power(0xF1012200) == 1800);  // HERF-1800
+  CHECK(hm_rated_power(0x10101000) == 300);
+  CHECK(hm_rated_power(0x10101015) == 210);  // limited to 70%
 }
 
 static void test_grid_profile_name() {

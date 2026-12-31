@@ -40,7 +40,8 @@ def test_extra_informations_are_optional(esphome):
         assert f"name: HMS800 {name}" not in result.stdout
 
 
-def test_package_power_limit_control_is_optional(esphome):
+def test_package_power_limit_control(esphome):
+    """None by default, one in percent with power_limit_control, in watts with power_limit_in_watt."""
     result = subprocess.run(
         [esphome, "config", str(CONFIG_DIR / "test.packages.yaml")],
         cwd=REPO,
@@ -51,7 +52,13 @@ def test_package_power_limit_control_is_optional(esphome):
     )
     numbers = re.search(r"^number:\n((?:[ -].*\n)+)", result.stdout, re.MULTILINE)
     assert numbers is not None, result.stdout
-    assert re.findall(r"name: (\w+) Power Limit", numbers[1]) == ["HMS800"]
+    assert re.findall(r"power_limit: *\n +name: (.+)", numbers[1]) == [
+        "HM1200 Power Limit",
+        "HMS800 Power Limit",
+    ]
+    assert re.findall(r"power_limit_in_watt: (\w+)", numbers[1]) == ["true", "false"]
+    assert re.findall(r"rated_power: (\d+)", numbers[1]) == ["1200", "0"]
+    assert re.findall(r"unit_of_measurement: (\S+)", numbers[1]) == ["W", "'%'"]
 
 
 def test_package_irradiation(esphome):

@@ -4,6 +4,7 @@
 #include "esphome/core/helpers.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 
 #ifdef USE_RP2
@@ -95,19 +96,20 @@ HmPacket hm_build_rf_info_request(uint64_t inverter_radio_id, uint32_t dtu_seria
   return packet;
 }
 
-HmPacket hm_build_power_limit_request(uint64_t inverter_radio_id, uint32_t dtu_serial, uint16_t percent,
-                                      bool persistent, bool hms) {
+HmPacket hm_build_power_limit_request(uint64_t inverter_radio_id, uint32_t dtu_serial, const HmPowerLimit &limit,
+                                      bool hms) {
   HmPacket packet;
-  if (percent > 100) {
+  if (!limit.watts && limit.tenths > 1000) {
     return packet;
   }
   uint8_t *buffer = packet.data.data();
   write_request_header(buffer, HM_TX_REQ_DEVCONTROL, inverter_radio_id, dtu_serial);
   buffer[9] = HM_SINGLE_FRAME;
   buffer[10] = HM_DEV_CTRL_ACTIVE_POWER;
-  put_be16(&buffer[12], percent * 10);
-  // Persistent word per OpenDTU; Ahoy sends the HM one to HMS too, which OpenDTU calls a bug.
-  put_be16(&buffer[14], persistent ? (hms ? 0x0003 : 0x0101) : 0x0001);
+  put_be16(&buffer[12], limit.tenths);
+  // Persistent bit per OpenDTU; Ahoy sends the HM one to HMS too, which OpenDTU calls a bug.
+  const uint16_t persistent = hms ? 0x0002 : 0x0100;
+  put_be16(&buffer[14], (limit.watts ? 0x0000 : 0x0001) | (limit.persistent ? persistent : 0x0000));
   packet.len = append_request_crcs(buffer, 16);
   return packet;
 }
@@ -395,6 +397,22 @@ bool hm_hardware_model(uint32_t part_number, char (&model)[HM_HARDWARE_MODEL_SIZ
     }
   }
   return false;
+}
+
+// An HM-300 limited to 70% in the factory (OpenDTU DevInfoParser.cpp).
+static constexpr uint32_t HM_300_LIMITED_PART_NUMBER = 0x10101015;
+
+uint16_t hm_rated_power(uint32_t part_number) {
+  if (part_number == HM_300_LIMITED_PART_NUMBER) {
+    return 210;
+  }
+  char model[HM_HARDWARE_MODEL_SIZE];
+  if (!hm_hardware_model(part_number, model)) {
+    return 0;
+  }
+  // Every name has it after the first dash, e.g. HMS-800-2T.
+  const char *dash = strchr(model, '-');
+  return dash == nullptr ? 0 : static_cast<uint16_t>(strtoul(dash + 1, nullptr, 10));
 }
 
 struct GridProfileName {

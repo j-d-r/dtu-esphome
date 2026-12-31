@@ -181,9 +181,14 @@ uint32_t hm_generate_dtu_serial();
 // `data_type`: one of the HM_TX_REQ_INFO data types above.
 HmPacket hm_build_info_request(uint64_t inverter_radio_id, uint32_t dtu_serial, uint8_t data_type, uint32_t timestamp);
 HmPacket hm_build_rf_info_request(uint64_t inverter_radio_id, uint32_t dtu_serial);
-// `persistent` survives an inverter restart. An empty packet if percent > 100.
-HmPacket hm_build_power_limit_request(uint64_t inverter_radio_id, uint32_t dtu_serial, uint16_t percent,
-                                      bool persistent, bool hms);
+struct HmPowerLimit {
+  uint16_t tenths{1000};  // of a percent of the rated power, or of a watt
+  bool watts{false};
+  bool persistent{false};  // survives an inverter restart
+};
+// An empty packet if the limit is above 100%. `hms`: these inverters encode the limit type differently.
+HmPacket hm_build_power_limit_request(uint64_t inverter_radio_id, uint32_t dtu_serial, const HmPowerLimit &limit,
+                                      bool hms);
 
 // HMS/HMT: move to CMT2300A channel `channel`. Sent on the boot frequency, never answered.
 HmPacket hm_build_channel_change_request(uint64_t inverter_radio_id, uint32_t dtu_serial, HmCmtRegion region,
@@ -208,6 +213,8 @@ bool hm_parse_hardware_info(const uint8_t *payload, uint8_t len, HmHardwareInfo 
 bool hm_parse_power_limit(const uint8_t *payload, uint8_t len, float *percent);
 // Copies the model name of a part number to `model`. False if the part number is not known.
 bool hm_hardware_model(uint32_t part_number, char (&model)[HM_HARDWARE_MODEL_SIZE]);
+// Rated AC power in W. 0 if the part number is not known.
+uint16_t hm_rated_power(uint32_t part_number);
 // `len` excludes the CRC16. False for a record without any section or without a profile.
 bool hm_grid_profile_valid(const uint8_t *record, uint8_t len);
 // The next two take a valid record. False if the profile is not known.

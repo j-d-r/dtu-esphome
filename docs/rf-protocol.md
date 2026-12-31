@@ -78,9 +78,10 @@ due. Nothing in the radio path calls `delay()`.
 
 ## The power-limit path
 
-The `set_power_limit` action or the `power_limit` number builds a DevControl request instead (command `0x51`,
+The `set_power_limit` action, a power limit number or the `power_limit` output builds a DevControl request instead (command `0x51`,
 a single-frame flag rather than "all frames", the `ActivePowerContr` sub-code,
-the requested percentage ×10, and a persistent/non-persistent flag —
+the requested percentage or watts ×10, and a word that tells which of the two and
+whether it is persistent —
 `hm_build_power_limit_request`). It reuses the exact same TX burst and
 channel-rotation machinery as telemetry (`ExchangeKind::DEV_CONTROL` instead
 of `ExchangeKind::TELEMETRY`), but the RX side is deliberately simpler: the
