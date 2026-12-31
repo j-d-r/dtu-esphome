@@ -138,9 +138,9 @@ class Cmt2300a {
   bool set_tx_power();  // false when the value has no table entry
 
   // `work`: a Hoymiles DTU's default. `boot`: where a freshly powered HMS inverter listens.
-  static uint32_t base_frequency_hz(HmCmtRegion region);
-  static uint32_t work_frequency_hz(HmCmtRegion region);
-  static uint32_t boot_frequency_hz(HmCmtRegion region);
+  static uint32_t base_frequency_hz(HmCmtRegion region) { return region == HM_REGION_EU ? 860000000UL : 900000000UL; }
+  static uint32_t work_frequency_hz(HmCmtRegion region) { return region == HM_REGION_EU ? 865000000UL : 918000000UL; }
+  static uint32_t boot_frequency_hz(HmCmtRegion region) { return region == HM_REGION_EU ? 868000000UL : 915000000UL; }
   static uint8_t channel_from_frequency(HmCmtRegion region, uint32_t frequency_hz);  // 0xFF on error
   uint32_t frequency_hz(uint8_t channel) const {
     return base_frequency_hz(region_) + static_cast<uint32_t>(channel) * HM_CMT_CHANNEL_STEP_HZ;
@@ -148,7 +148,7 @@ class Cmt2300a {
 
   bool start_listening();
   void sleep();
-  bool packet_available();
+  bool packet_available() { return (read_register(CMT_REG_INT_FLAG) & CMT_MASK_RX_OK) == CMT_MASK_RX_OK; }
   // `buffer` holds CMT_MAX_PACKET_LEN bytes. Returns 0 when nothing usable was read.
   uint8_t read_packet(uint8_t *buffer);
   // Flushes a bad-CRC packet that would otherwise be read in place of the next good one.

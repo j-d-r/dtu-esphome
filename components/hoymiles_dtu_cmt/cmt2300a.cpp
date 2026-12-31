@@ -62,12 +62,6 @@ static constexpr uint16_t CMT_TX_POWER_WORDS[31] = {
     0x8A18,  // +20 dBm
 };
 
-uint32_t Cmt2300a::base_frequency_hz(HmCmtRegion region) { return region == HM_REGION_EU ? 860000000UL : 900000000UL; }
-
-uint32_t Cmt2300a::work_frequency_hz(HmCmtRegion region) { return region == HM_REGION_EU ? 865000000UL : 918000000UL; }
-
-uint32_t Cmt2300a::boot_frequency_hz(HmCmtRegion region) { return region == HM_REGION_EU ? 868000000UL : 915000000UL; }
-
 uint8_t Cmt2300a::channel_from_frequency(HmCmtRegion region, uint32_t frequency_hz) {
   const uint32_t base = base_frequency_hz(region);
   if (frequency_hz < base || frequency_hz % HM_CMT_CHANNEL_STEP_HZ != 0) {
@@ -250,8 +244,6 @@ void Cmt2300a::sleep() {
   clear_interrupt_flags_();
   switch_state_(CMT_GO_SLEEP, CMT_STA_SLEEP);
 }
-
-bool Cmt2300a::packet_available() { return (read_register(CMT_REG_INT_FLAG) & CMT_MASK_RX_OK) == CMT_MASK_RX_OK; }
 
 uint8_t Cmt2300a::read_packet(uint8_t *buffer) {
   // Variable-length packets are stored length-prefixed, so the first FIFO byte is the payload size.

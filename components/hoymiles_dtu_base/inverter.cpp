@@ -243,8 +243,6 @@ void HoymilesInverter::publish_grid_profile(const uint8_t *record) {
   }
 }
 
-void HoymilesInverter::publish_signal_strength(int8_t rssi_dbm) { PUBLISH_STATE(signal_strength_sensor_, rssi_dbm); }
-
 void HoymilesInverter::mark_offline_if_expired(uint32_t now, uint32_t timeout_ms) {
   // A never-seen inverter (last_seen_ms_ 0) times out counted from boot.
   if ((!online_ && status_published_) || now - last_seen_ms_ < timeout_ms) {

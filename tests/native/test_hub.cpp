@@ -288,9 +288,6 @@ namespace esphome::hoymiles_dtu {
 static constexpr uint32_t CMT_AIRTIME_MS = 30;
 
 bool Cmt2300a::setup() { return true; }
-uint32_t Cmt2300a::base_frequency_hz(HmCmtRegion) { return 860000000; }
-uint32_t Cmt2300a::work_frequency_hz(HmCmtRegion) { return 865000000; }
-uint32_t Cmt2300a::boot_frequency_hz(HmCmtRegion) { return 868000000; }
 uint8_t Cmt2300a::channel_from_frequency(HmCmtRegion region, uint32_t frequency_hz) {
   return (frequency_hz - base_frequency_hz(region)) / HM_CMT_CHANNEL_STEP_HZ;
 }
@@ -305,7 +302,6 @@ bool Cmt2300a::begin_transmit(const uint8_t *payload, uint8_t len) {
   g_air.transmit(payload, len, CMT_AIRTIME_MS, true);
   return true;
 }
-bool Cmt2300a::packet_available() { return g_air.packet_available(); }
 uint8_t Cmt2300a::read_packet(uint8_t *buffer) { return g_air.read_packet(buffer); }
 bool Cmt2300a::drop_bad_packet() { return false; }
 uint8_t Cmt2300a::read_register(uint8_t addr) {
@@ -313,6 +309,9 @@ uint8_t Cmt2300a::read_register(uint8_t addr) {
     const Transmission &tx = g_air.sent.back();
     const bool stuck = g_air.tx_stuck && g_air.tx_stuck(tx);
     return !stuck && g_now_ms - tx.at >= CMT_AIRTIME_MS ? CMT_MASK_TX_DONE_FLG : 0;
+  }
+  if (addr == CMT_REG_INT_FLAG) {
+    return g_air.packet_available() ? CMT_MASK_RX_OK : 0;
   }
   if (addr == CMT_REG_RSSI_DBM) {
     return 128 - 70;

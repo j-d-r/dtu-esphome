@@ -154,7 +154,7 @@ class HoymilesInverter {
   void mark_offline_if_expired(uint32_t now, uint32_t timeout_ms);
   void set_last_error(const char *error) { last_error_ = error; }
   // Only the CMT2300A reports RSSI.
-  void publish_signal_strength(int8_t rssi_dbm);
+  void publish_signal_strength(int8_t rssi_dbm) { PUBLISH_STATE(signal_strength_sensor_, rssi_dbm); }
 
  protected:
   void request_power_limit_(float value, bool watts, bool persistent);
